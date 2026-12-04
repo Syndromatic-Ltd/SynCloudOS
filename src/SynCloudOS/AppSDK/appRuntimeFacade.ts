@@ -2081,7 +2081,7 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
       },
       async openDocument<TModel, TSerialized = TModel>(request: Parameters<SynCloudOSRuntime["documents"]["openDocument"]>[0]): Promise<ApplicationDocumentSnapshot<TModel>> {
         assertLive();
-        if (!runtime.documents.isTypeAvailableToApplication(request.typeId, app.bundleIdentifier)) throw securityError("The document type is not provisioned for this application.");
+        if (!runtime.documents.isTypeAvailableToApplication(request.typeId, app.bundleIdentifier)) throw securityError(`The document type "${request.typeId}" is not provisioned for this application. Register a DocumentType for it in src/Integrations/<Name>.integration.ts via defineIntegration({ owners: [...], applicationDocuments: { initialTypes: [...] } }).`);
         // Open or create: with an initialModel, a location that holds nothing yet gets a new document
         // there from that model (written on its first save), so first launch needs no special case.
         const { initialModel, ...openRequest } = request as typeof request & { readonly initialModel?: TModel };
@@ -2100,7 +2100,7 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
       },
       async newDocument<TModel, TSerialized = TModel>(request: Parameters<SynCloudOSRuntime["documents"]["newDocument"]>[0]): Promise<ApplicationDocumentSnapshot<TModel>> {
         assertLive();
-        if (!runtime.documents.isTypeAvailableToApplication(request.typeId, app.bundleIdentifier)) throw securityError("The document type is not provisioned for this application.");
+        if (!runtime.documents.isTypeAvailableToApplication(request.typeId, app.bundleIdentifier)) throw securityError(`The document type "${request.typeId}" is not provisioned for this application. Register a DocumentType for it in src/Integrations/<Name>.integration.ts via defineIntegration({ owners: [...], applicationDocuments: { initialTypes: [...] } }).`);
         return admitMountedDocument(
           (operationSignal) => runtime.documents.newDocument<TModel, TSerialized>({ ...request, applicationId: app.bundleIdentifier, signal: operationSignal } as never),
           request.signal,
@@ -2119,7 +2119,7 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
       },
       async newProjectionDocument<TModel, TSerialized = TModel>(request: Parameters<SynCloudOSRuntime["documents"]["newProjectionDocument"]>[0]): Promise<ApplicationDocumentSnapshot<TModel>> {
         assertLive();
-        if (!runtime.documents.isTypeAvailableToApplication(request.typeId, app.bundleIdentifier)) throw securityError("The document type is not provisioned for this application.");
+        if (!runtime.documents.isTypeAvailableToApplication(request.typeId, app.bundleIdentifier)) throw securityError(`The document type "${request.typeId}" is not provisioned for this application. Register a DocumentType for it in src/Integrations/<Name>.integration.ts via defineIntegration({ owners: [...], applicationDocuments: { initialTypes: [...] } }).`);
         // Ownership is structural and exclusive: a caller-supplied
         // applicationId (ownership spoofing), location (persistence
         // smuggling), or documentKind (escalation) is rejected before the

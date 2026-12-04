@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseAst } from "rollup/parseAst";
+import { parseAst } from "vite";
 import { convertDispatchClosures, findNonWorkerSafeGlobals } from "../closureConversion.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -19,7 +19,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { transformSync } from "esbuild";
+import { build as viteBuild } from "vite";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -29,10 +29,22 @@ beforeAll(async () => {
   // Only transpile the owned module and installed renderer in memory: no server or package build.
   const source = readFileSync("src/NSE/Graphics/snapshotNSEView.ts", "utf8")
     .replace('import("@zumer/snapdom")', "Promise.resolve(window.SnapshotRenderer)");
-  script = transformSync(source, { loader: "ts", format: "iife", globalName: "SnapshotView" }).code;
-  renderer = transformSync(readFileSync("node_modules/@zumer/snapdom/dist/snapdom.mjs", "utf8"), {
-    format: "iife", globalName: "SnapshotRenderer",
-  }).code;
+  const buildIife = async (virtualId: string, code: string, name: string) => {
+    const out = await viteBuild({
+      configFile: false,
+      publicDir: false,
+      logLevel: "silent",
+      plugins: [{
+        name: "virtual-snapshot-test",
+        resolveId(id) { return (id === virtualId || id.replaceAll("\\", "/").endsWith(`/${virtualId}`)) ? `\0${virtualId}` : null; },
+        load(id) { return id === `\0${virtualId}` ? code : null; },
+      }],
+      build: { write: false, minify: false, lib: { entry: virtualId, formats: ["iife"], name } },
+    }) as { output: Array<{ type: string; code?: string }> }[];
+    return (Array.isArray(out) ? out : [out])[0].output.find(o => o.type === "chunk")!.code!;
+  };
+  script = await buildIife("virtual:snapshot-view.ts", source, "SnapshotView");
+  renderer = await buildIife("virtual:snapdom.mjs", readFileSync("node_modules/@zumer/snapdom/dist/snapdom.mjs", "utf8"), "SnapshotRenderer");
   browser = await chromium.launch({ headless: true });
 });
 afterAll(async () => { await browser?.close(); });

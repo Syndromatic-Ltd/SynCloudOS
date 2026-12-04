@@ -37,6 +37,7 @@ import { build } from "vite";
 import { synWareSdkEntries, synWareSdkGeneratedStyles, synWareSdkStyles, synWarePackageName } from "./sdk-entries.mjs";
 import react from "@vitejs/plugin-react";
 import { builtInThemeCSS } from "./built-in-theme-css.mjs";
+import { standardDecoratorsPlugin } from "./decorators.mjs";
 import { selectorPerformance } from "./selector-performance.mjs";
 import {
   assertReviewedPackageFiles, assertSdkSourceUnchanged, assertFxPackageExports,
@@ -151,9 +152,9 @@ async function bundle({ entry, packageDirectory, themeNames }) {
       mode: "production",
       define: { "process.env.NODE_ENV": JSON.stringify("production") },
       resolve: { alias: publicAliases },
-      esbuild: { jsxDev: false },
+      oxc: { jsx: { development: false } },
       css: { postcss: { plugins: [builtInThemeCSS(), selectorPerformance()] } },
-      plugins: [react(), bundledDependencyNotices(), sdkPackageStyles({
+      plugins: [standardDecoratorsPlugin(), react(), bundledDependencyNotices(), sdkPackageStyles({
         themeNames,
         publicStyleEntries: synWareSdkGeneratedStyles,
         frameworkPublicDirectory: resolve(repositoryRoot, "public"),
@@ -174,24 +175,23 @@ async function bundle({ entry, packageDirectory, themeNames }) {
         formats: ["es"],
         fileName: (_format, entryName) => `${entryName}.js`,
       },
-      rollupOptions: {
+      rolldownOptions: {
         external: browserDependencies.external,
+        preserveEntrySignatures: "allow-extension",
         output: {
           sourcemapExcludeSources: false,
           banner: "/*! SynCloudOS: AGPL-3.0-or-later; SynWare SDK source: Apache-2.0. See LICENSE, NOTICE and licenses/. */",
           // Keep the runtime entry itself in a stable chunk without pulling its
           // entire transitive dependency graph (including AppSDK/AJV) into
           // otherwise independent public entries such as fx/graphics.
-          onlyExplicitManualChunks: true,
-          manualChunks(id) {
-            const moduleId = id.replaceAll("\\", "/");
-            if (
-              moduleId.endsWith("/src/SynCloudOS/SynCloudOS.ts")
-              || moduleId.endsWith("/src/SynCloudOS/Runtime/createSynCloudOS.ts")
-            ) {
-              return "syncloudos-runtime";
-            }
-            return undefined;
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              {
+                name: "syncloudos-runtime",
+                test: /[\\/]src[\\/]SynCloudOS[\\/](?:SynCloudOS|Runtime[\\/]createSynCloudOS)\.ts$/u,
+              },
+            ],
           },
           chunkFileNames: ({ name }) => {
             const safeName = name.replace(/[^A-Za-z0-9_-]+/gu, "-").replace(/^-+|-+$/gu, "");
@@ -259,12 +259,14 @@ function assertNoLeakage(directory) {
     const text = readFileSync(resolve(directory, file), "utf8");
     // PDF.js's Emscripten codec uses this fixed virtual filesystem home; it is not a build-machine path.
     let pathScanText = /^assets\/(?:pdf\.worker\.min|pdf-document\.worker)-[A-Za-z0-9_-]+\.js$/u.test(file)
-      ? text.replaceAll('HOME:"/home/web_user"', 'HOME:"<wasm-virtual-home>"')
+      ? text.replace(/HOME:\s*["'`]\/home\/web_user["'`]/gu, 'HOME:"<wasm-virtual-home>"')
       : text;
     if (file.endsWith(".map")) {
       const map = JSON.parse(text);
-      if (map.version !== 3 || !Array.isArray(map.sources) || !Array.isArray(map.sourcesContent)
-        || map.sources.length !== map.sourcesContent.length || map.sourcesContent.some(source => typeof source !== "string")) {
+      if (map.version !== 3 || !Array.isArray(map.sources)
+        || (map.sources.length > 0 && (!Array.isArray(map.sourcesContent)
+          || map.sources.length !== map.sourcesContent.length
+          || map.sourcesContent.some(source => typeof source !== "string")))) {
         throw new TypeError(`SDK source map must embed its original sources: ${file}.`);
       }
       if ([map.sourceRoot ?? "", ...map.sources].some(path => typeof path !== "string" || /^(?:[A-Za-z]:[\\/]|[\\/])/u.test(path))) {
@@ -309,11 +311,15 @@ function writePackage({ directory, name, exports, dependencies = undefined }) {
   const peerDependencies = {
     react: repositoryManifest.dependencies?.react,
     "react-dom": repositoryManifest.dependencies?.["react-dom"],
+    vite: "^8.0.0",
+  };
+  const peerDependenciesMeta = {
+    vite: { optional: true },
   };
   if (Object.values(peerDependencies).some((version) => typeof version !== "string" || version.length === 0)) {
-    throw new TypeError("SynWare SDK packages require explicit React and ReactDOM dependency ranges.");
+    throw new TypeError("SynWare SDK packages require explicit React, ReactDOM, and Vite peer dependency ranges.");
   }
-  writeFileSync(resolve(directory, "package.json"), `${JSON.stringify(createSdkPackageManifest({ name, exports, files, peerDependencies, dependencies }), null, 2)}\n`, "utf8");
+  writeFileSync(resolve(directory, "package.json"), `${JSON.stringify(createSdkPackageManifest({ name, exports, files, peerDependencies, peerDependenciesMeta, dependencies }), null, 2)}\n`, "utf8");
   assertNoLeakage(directory);
 }
 

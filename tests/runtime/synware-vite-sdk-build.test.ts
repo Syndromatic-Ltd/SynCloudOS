@@ -32,7 +32,7 @@ describe("the SDK build in Vite's pre-bundle key", () => {
   it("leaves the key alone in a source checkout, where no built SDK sits beside the plugin", () => {
     expect(sdkBuildFingerprint(join(import.meta.dirname, "../../scripts/synware"))).toBeNull();
     const plugin = synCloudOS({ webspringEntry: false });
-    expect(plugin.config({}, { command: "serve", mode: "development" })).not.toHaveProperty("optimizeDeps.esbuildOptions.define.__SYNCLOUDOS_SDK_BUILD__");
+    expect(plugin.config({}, { command: "serve", mode: "development" })).not.toHaveProperty("optimizeDeps.rolldownOptions.transform.define.__SYNCLOUDOS_SDK_BUILD__");
   });
 
   it("changes when only the packed FX virtual-module generator changes", () => {

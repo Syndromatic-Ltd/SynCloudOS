@@ -18,12 +18,20 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-export * from "./HFXHapticEvent";
-export * from "./HFXHapticEngine";
-export * from "./HFXHapticPattern";
-export * from "./HFXHapticParameterCurve";
-export * from "./HFXHapticPatternCodec";
-export * from "./HFXHapticAdvancedPatternPlayer";
+export type {
+  HFXFeedbackPresetName,
+  HFXFeedbackRequest,
+  HFXFeedbackOptions,
+  HFXHapticEvent,
+  HFXHapticParameterID,
+  HFXHapticDynamicParameter,
+} from "./HFXHapticEvent";
+export { HFXHapticEngine } from "./HFXHapticEngine";
+export type { HFXAudioResource, HFXHapticPort, HFXHapticCapabilities } from "./HFXHapticEngine";
+export { HFXHapticPattern } from "./HFXHapticPattern";
+export { HFXHapticParameterCurve } from "./HFXHapticParameterCurve";
+export { HFXHapticPatternCodec } from "./HFXHapticPatternCodec";
+export { HFXHapticAdvancedPatternPlayer } from "./HFXHapticAdvancedPatternPlayer";
 export type { HFXHapticPatternPlayer } from "./HFXHapticPatternPlayer";
 export type { HFXHapticSession } from "./HFXHapticSession";
 

@@ -4,9 +4,7 @@ import { NSEViewController } from "../../src/NSE/Application/NSEViewController";
 import { nseUnowned } from "../../src/NSE/Controllers/ownership";
 import { managedTask } from "../../src/NSE/Tasks/managedTask";
 import { registerApplicationHotModule, trackLiveApplicationObject } from "../../src/SynCloudOS/AppHosting/applicationHotReload";
-import { transform } from "esbuild";
-// @ts-expect-error ESM toolchain options.
-import { decoratorEsbuildOptions } from "../../scripts/synware/decorators.mjs";
+import { lowerStandardDecorators } from "../../scripts/synware/decorators.mjs";
 // @ts-expect-error ESM build tooling.
 import { analyseApplicationModule } from "../../scripts/synware/hot-applications.mjs";
 // @ts-expect-error ESM scaffold tooling.
@@ -98,10 +96,12 @@ describe("6E scaffolds", () => {
     const files = scaffoldProjectFiles({ name: "Search", kind: "application", authoring });
     for (const [path, text] of files) {
       if (!path.endsWith(".tsx") || path.includes("__tests__")) continue;
-      const output = await transform(text, { loader: "tsx", target: "esnext", ...decoratorEsbuildOptions });
-      expect(output.code).not.toContain("@observable");
-      expect(output.code).not.toContain("@action");
-      expect(output.warnings).toEqual([]);
+      const output = lowerStandardDecorators(text, path);
+      if (text.includes("@observable") || text.includes("@action")) {
+        expect(output).not.toBeNull();
+        expect(output!.code).not.toContain("@observable");
+        expect(output!.code).not.toContain("@action");
+      }
     }
   });
 });

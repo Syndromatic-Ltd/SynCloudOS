@@ -45,6 +45,15 @@ body,
   margin: 0;
 }
 
+/* Standalone single-application hosts fill the viewport even when the host HTML
+   does not declare explicit height: 100% rules on html, body, or its mount root. */
+html:has([data-syncloudos-host-root="application"]),
+body:has([data-syncloudos-host-root="application"]),
+[data-syncloudos-host-root="application"] {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
 html {
   overflow-x: hidden;
 }

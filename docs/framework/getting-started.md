@@ -14,9 +14,7 @@ npm install @syndromatic/syncloudos@beta
 
 `@syndromatic/syncloudos` ships on npm under the `beta` tag (and release tarballs are also attached to GitHub Releases). To test an unreleased framework checkout instead, run `npm ci --ignore-scripts && npm run sdk:build` in the framework repo and install the generated archive from `.artifacts/synapp-sdk/archives/`. The Vite template supplies React, ReactDOM, TypeScript, their types, Vite and its React plugin. Each application declares its own version in `Info.ts`; the framework never falls back to the project's package version.
 
-SynCloudOS `1.0.0-beta.2` is built with TypeScript 6.0.3. Pin your compiler to match with `npm install --save-dev --save-exact typescript@6.0.3`. Keep ambient types explicit for each environment and keep standard decorators enabled. The authoring model needs no TypeScript 7 API.
-
-If npm reports a blocked esbuild install script, check your local npm policy; the SDK isn't at fault. If the platform binary is missing, approve only scripts you trust. npm 12 provides `npm approve-scripts esbuild`.
+SynCloudOS `1.0.0-beta.3` targets **Vite 8** (`vite@^8.0.0`, `@vitejs/plugin-react@^6.0.0`, `vitest@^5.1.0`) and is built with TypeScript 6.0.3. Pin your compiler to match with `npm install --save-dev --save-exact typescript@6.0.3`. Keep ambient types explicit for each environment and keep standard decorators enabled. The authoring model needs no TypeScript 7 API.
 
 ## Enable folder discovery
 

@@ -702,6 +702,7 @@ async function mountInternal(options: ResolvedMountOptions, projectBundles: bool
         installationAbort.abort(reason);
         try { root?.unmount(); } catch (error) { errors.push(error); }
         root = undefined;
+        try { options.element.removeAttribute("data-syncloudos-host-root"); } catch { /* detached element */ }
         // Join the active disposal even when a caller disposed the runtime
         // directly. Keep its owner registered until every commit completes.
         void disposeHost(reason);
@@ -864,6 +865,7 @@ async function mountInternal(options: ResolvedMountOptions, projectBundles: bool
       ? (await import("../Webspring/WebspringHost")).WebspringHost
       : undefined;
     assertMountCurrent(options.element, attempt);
+    options.element.setAttribute("data-syncloudos-host-root", home ? "application" : "shell");
     root = renderHost(
       options.element,
       runtime,

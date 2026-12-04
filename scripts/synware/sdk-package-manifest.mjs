@@ -124,10 +124,10 @@ export function assertSdkFingerprint(value, label) {
 }
 
 /** Build the small, reviewed package manifests used by the portable SDK. */
-export function createSdkPackageManifest({ name, exports, files, peerDependencies, dependencies = undefined }) {
+export function createSdkPackageManifest({ name, exports, files, peerDependencies, peerDependenciesMeta = undefined, dependencies = undefined }) {
   return {
     name,
-    version: "1.0.0-beta.2",
+    version: "1.0.0-beta.3",
     private: false,
     type: "module",
     license: "AGPL-3.0-or-later AND Apache-2.0",
@@ -138,6 +138,7 @@ export function createSdkPackageManifest({ name, exports, files, peerDependencie
     exports,
     files: [...files].sort(),
     peerDependencies,
+    ...(peerDependenciesMeta && Object.keys(peerDependenciesMeta).length > 0 ? { peerDependenciesMeta } : {}),
     ...(dependencies && Object.keys(dependencies).length > 0 ? { dependencies } : {}),
   };
 }

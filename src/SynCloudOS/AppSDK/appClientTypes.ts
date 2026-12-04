@@ -39,7 +39,7 @@ import type { AUFXAudioFile, AUFXAudioFileCapabilities, AUFXAudioFileExport, AUF
 import type { SynCloudOSTranslationParams } from "../LocaleServices/localeTypes";
 import type { AppWindowCloseResult } from "./appDefinitionTypes";
 import type { SynWareServiceToken } from "./serviceToken";
-import type { CommandDispatchOptions, CommandDispatchPreparation, CommandValidationOptions } from "../SynCloudOS";
+import type { CommandDispatchOptions, CommandDispatchPreparation, CommandValidationOptions, PasteboardRepresentation, PasteboardRepresentationInput, PasteboardWriteResult } from "../SynCloudOS";
 import type { DocumentAssetReference, DocumentAssetStoreCapabilities } from "../Documents";
 import type { DocumentResourceDescriptor, DocumentResourceInput, DocumentResourceInvalidation } from "../Documents";
 import type { DocumentEditOptions, DocumentEditResourceRetention, DocumentEditResult } from "../Documents";
@@ -420,10 +420,10 @@ export interface AppPasteboard {
   readonly name: string;
   readonly context: AppPasteboardContext;
   readonly changeCount: number;
-  snapshot(signal?: AbortSignal): Promise<readonly unknown[]>;
-  write(values: readonly unknown[], signal?: AbortSignal): Promise<unknown>;
-  read(types: readonly string[], signal?: AbortSignal): Promise<readonly unknown[]>;
-  readFirst(types: readonly string[], signal?: AbortSignal): Promise<unknown | null>;
+  snapshot(signal?: AbortSignal): Promise<readonly PasteboardRepresentation[]>;
+  write(values: readonly PasteboardRepresentationInput[], signal?: AbortSignal): Promise<void | PasteboardWriteResult>;
+  read(types: readonly string[], signal?: AbortSignal): Promise<readonly PasteboardRepresentation[]>;
+  readFirst(types: readonly string[], signal?: AbortSignal): Promise<PasteboardRepresentation | null>;
   clear(): unknown;
 }
 

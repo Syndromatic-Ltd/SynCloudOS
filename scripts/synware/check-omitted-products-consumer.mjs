@@ -139,7 +139,7 @@ async function main() {
     write(root, "src/main.tsx", probeSource);
     write(root, "index.html", '<!doctype html><html><head><link rel="icon" href="data:,"></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>');
     write(root, "vite.config.mjs", `import { writeFileSync } from "node:fs";
-export default { plugins: [{ name: "record-independent-inputs", generateBundle() { writeFileSync("resolved-modules.json", JSON.stringify([...this.getModuleIds()].sort(), null, 2)); } }], esbuild: { jsx: "automatic" }, build: { sourcemap: false } };`);
+export default { plugins: [{ name: "record-independent-inputs", generateBundle() { writeFileSync("resolved-modules.json", JSON.stringify([...this.getModuleIds()].sort(), null, 2)); } }], build: { sourcemap: false } };`);
     runNode([join(root, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"], root, { log: join(root, "typecheck.log") });
     evidence.typecheck = true;
     runNode([join(root, "node_modules/vite/bin/vite.js"), "build"], root, { log: join(root, "build.log") });

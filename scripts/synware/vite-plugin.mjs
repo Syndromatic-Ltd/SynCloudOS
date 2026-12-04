@@ -33,10 +33,9 @@ import {
   statSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { parseAst } from "rollup/parseAst";
-import { loadConfigFromFile } from "vite";
+import ts from "typescript";
+import { loadConfigFromFile, parseAst } from "vite";
 import { composeSourceMaps, convertDispatchClosures, findNonWorkerSafeGlobals } from "./dispatch/closureConversion.mjs";
 import { captureFontDeclaration, fontDeclarationCSS } from "../../src/NSE/Typography/fontDeclaration.mjs";
 import { installedApplicationBuild } from "./pwa-plugin.mjs";
@@ -713,25 +712,33 @@ export function __dfxContinuation(id, fn) {
 `;
 }
 
-const requireFromHere = createRequire(import.meta.url);
-let cachedEsbuild = null;
-function loadEsbuild() {
-  if (!cachedEsbuild) {
-    const viteRequire = createRequire(requireFromHere.resolve("vite"));
-    cachedEsbuild = viteRequire("esbuild");
-  }
-  return cachedEsbuild;
-}
-
 const scriptExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 const scriptExtensionSet = new Set(scriptExtensions);
 
-function esbuildLoaderFor(filePath) {
+function transpileScriptWithTs(rawCode, filePath, options = {}) {
   const ext = extname(filePath).toLowerCase();
-  if (ext === ".tsx") return "tsx";
-  if (ext === ".jsx") return "jsx";
-  if (ext === ".ts" || ext === ".mts" || ext === ".cts") return "ts";
-  return "js";
+  const isJsx = ext === ".tsx" || ext === ".jsx";
+  let jsxEmit = ts.JsxEmit.None;
+  if (isJsx) {
+    if (options.jsx === "preserve") jsxEmit = ts.JsxEmit.Preserve;
+    else jsxEmit = options.jsxDev ? ts.JsxEmit.ReactJSXDev : ts.JsxEmit.ReactJSX;
+  }
+  const out = ts.transpileModule(rawCode, {
+    fileName: filePath,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      jsx: jsxEmit,
+      jsxImportSource: options.jsxImportSource ?? "react",
+      experimentalDecorators: false,
+      useDefineForClassFields: true,
+      sourceMap: Boolean(options.sourceMap),
+      inlineSources: Boolean(options.sourceMap),
+    },
+  });
+  const code = out.outputText.replace(/\r?\n\/\/# sourceMappingURL=[^\r\n]*$/u, "");
+  const map = options.sourceMap && out.sourceMapText ? JSON.parse(out.sourceMapText) : null;
+  return { code, map };
 }
 
 function isRegularFile(candidate) {
@@ -798,14 +805,7 @@ export function createWorkerSafeClassifier(importerFile) {
       const raw = readFileSync(target, "utf8");
       let stripped;
       try {
-        stripped = loadEsbuild().transformSync(raw, {
-          sourcefile: target,
-          loader: esbuildLoaderFor(target),
-          format: "esm",
-          target: "es2022",
-          jsx: "automatic",
-          supported: { decorators: false },
-        }).code;
+        stripped = transpileScriptWithTs(raw, target, { jsxDev: false }).code;
       } catch {
         return false;
       }
@@ -968,26 +968,21 @@ export function synCloudOS(options) {
       })),
     }));
 
-  const transpileWithProjectEsbuild = (rawCode, cleanPath) => {
+  const transpileForDispatch = (rawCode, cleanPath) => {
     if (!/\.(?:[cm]?tsx?|jsx)$/u.test(cleanPath)) return { code: rawCode, map: null };
-    const esbuildConfig = typeof resolvedConfig?.esbuild === "object" && resolvedConfig.esbuild ? resolvedConfig.esbuild : {};
+    const oxcJsx = typeof resolvedConfig?.oxc === "object" && resolvedConfig.oxc && typeof resolvedConfig.oxc.jsx === "object"
+      ? resolvedConfig.oxc.jsx
+      : {};
     const jsxDev =
-      typeof esbuildConfig.jsxDev === "boolean"
-        ? esbuildConfig.jsxDev
+      typeof oxcJsx?.development === "boolean"
+        ? oxcJsx.development
         : (resolvedConfig?.command === "serve" && resolvedConfig?.mode !== "production");
-    const out = loadEsbuild().transformSync(rawCode, {
-      sourcefile: cleanPath,
-      loader: esbuildLoaderFor(cleanPath),
-      format: "esm",
-      target: esbuildConfig.target ?? "esnext",
-      jsx: esbuildConfig.jsx === "preserve" ? "preserve" : "automatic",
+    return transpileScriptWithTs(rawCode, cleanPath, {
+      jsx: resolvedConfig?.oxc && typeof resolvedConfig.oxc === "object" && resolvedConfig.oxc.jsx === "preserve" ? "preserve" : "automatic",
       jsxDev,
-      jsxImportSource: esbuildConfig.jsxImportSource ?? "react",
-      supported: { decorators: false, ...(esbuildConfig.supported ?? {}) },
-      sourcemap: true,
-      sourcesContent: true,
+      jsxImportSource: oxcJsx?.importSource ?? "react",
+      sourceMap: true,
     });
-    return { code: out.code, map: out.map ? JSON.parse(out.map) : null };
   };
 
   const extractDispatchClosures = (pluginContext, rawCode, cleanId, owningBundle, emitWarnings = true) => {
@@ -997,7 +992,7 @@ export function synCloudOS(options) {
       extractedDispatchClosures.delete(cleanId);
       return null;
     }
-    const lowered = transpileWithProjectEsbuild(rawCode, cleanId);
+    const lowered = transpileForDispatch(rawCode, cleanId);
     const closureIdPrefix = slash(relative(dirname(dirname(owningBundle.entryPath)), cleanId));
     const result = convertDispatchClosures(lowered.code, cleanId, {
       closureIdPrefix,
@@ -1117,7 +1112,7 @@ export function synCloudOS(options) {
           exclude: ["@syndromatic/syncloudos"],
           // These are the CommonJS React peer entries imported by the emitted SDK.
           include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"],
-          ...(build ? { esbuildOptions: { define: { __SYNCLOUDOS_SDK_BUILD__: JSON.stringify(build) } } } : {}),
+          ...(build ? { rolldownOptions: { transform: { define: { __SYNCLOUDOS_SDK_BUILD__: JSON.stringify(build) } } } } : {}),
         },
       };
     },

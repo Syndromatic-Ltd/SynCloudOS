@@ -18,32 +18,30 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import ts from "typescript";
+
 /**
- * Standard (TC39) decorators in the toolchain.
+ * Standard (TC39 Stage 3) decorators in the Vite 8 toolchain.
  *
- * TypeScript compiles `@action` and `@observable accessor` without any flag
- * (the project does not set `experimentalDecorators`), but three tools in the
- * chain need telling:
- *
- * - esbuild leaves decorators in the output when it targets `esnext`, which is
- *   what the dev server and Vitest ask for; no browser or Node release parses
- *   them yet. Marking the `decorators` feature unsupported makes esbuild lower
- *   them for every target.
- * - `@vitejs/plugin-react` runs a Babel pass over `.tsx` files in the dev
- *   server (for Fast Refresh) with no `decorators` parser plugin, so a
- *   decorated class in a `.tsx` file would fail to parse.
- * - Vitest uses esbuild through Vite, so its config needs the first fix too.
+ * TypeScript compiles `@action`, `@observes`, and `@observable accessor`
+ * natively without `experimentalDecorators`. Vite 8's OXC transformer does not
+ * yet lower TC39 Stage 3 decorators or `accessor` fields, so SynCloudOS lowers
+ * decorated modules cleanly in a pre-transform pass using TypeScript's
+ * compiler API before OXC / `@vitejs/plugin-react` / Vitest see them.
  */
 
-/** esbuild options that make it lower standard decorators. Spread into `esbuild` in a Vite or Vitest config. */
+const scriptFilePattern = /\.(?:[cm]?[jt]sx?)$/u;
+const decoratorSyntaxHint = /@[A-Za-z_$]|\baccessor\s+[A-Za-z_$#[]/u;
+
+/** Legacy esbuild options kept for compatibility with external Vite 7 configs. */
 export const decoratorEsbuildOptions = { supported: { decorators: false } };
 
 const parserPlugins = Object.freeze(["decorators", "decoratorAutoAccessors"]);
 
 /**
  * Adds the Babel parser plugins that read decorators and `accessor` fields.
- * Has the shape of `@vitejs/plugin-react`'s `api.reactBabel` hook, which hands
- * every transform its Babel options to adjust.
+ * Has the shape of `@vitejs/plugin-react`'s `api.reactBabel` hook for
+ * Babel-based React plugins.
  */
 export function addDecoratorParserPlugins(babelOptions) {
   babelOptions.parserOpts ??= {};
@@ -55,12 +53,91 @@ export function addDecoratorParserPlugins(babelOptions) {
   }
 }
 
-/** The Vite plugin hooks that make decorators work: esbuild lowering and the React plugin's parser. */
+function hasStandardDecoratorsOrAccessors(code, filePath) {
+  if (!decoratorSyntaxHint.test(code)) return false;
+  const isJsx = /\.[jt]sx$/u.test(filePath);
+  const sf = ts.createSourceFile(
+    filePath,
+    code,
+    ts.ScriptTarget.Latest,
+    false,
+    isJsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.canHaveDecorators(node) && (ts.getDecorators(node)?.length ?? 0) > 0) {
+      found = true;
+      return;
+    }
+    if (ts.isPropertyDeclaration(node) && ts.canHaveModifiers(node)) {
+      const mods = ts.getModifiers(node);
+      if (mods?.some(mod => mod.kind === ts.SyntaxKind.AccessorKeyword)) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+/**
+ * Lower TC39 Stage 3 decorators and auto-accessor fields using TypeScript's
+ * compiler API while preserving JSX for downstream React/Fast Refresh plugins.
+ * Returns null if the module contains no decorators or `accessor` fields.
+ */
+export function lowerStandardDecorators(code, filePath, options = {}) {
+  const cleanPath = filePath.split("?")[0];
+  if (!scriptFilePattern.test(cleanPath)) return null;
+  if (!options.force && !hasStandardDecoratorsOrAccessors(code, cleanPath)) return null;
+  const isJsx = /\.[cm]?[jt]sx$/u.test(cleanPath);
+  const result = ts.transpileModule(code, {
+    fileName: cleanPath,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      jsx: isJsx ? ts.JsxEmit.Preserve : ts.JsxEmit.None,
+      experimentalDecorators: false,
+      useDefineForClassFields: true,
+      sourceMap: true,
+      inlineSources: true,
+    },
+  });
+  const stripped = result.outputText.replace(/\r?\n\/\/# sourceMappingURL=[^\r\n]*$/u, "");
+  const map = result.sourceMapText ? JSON.parse(result.sourceMapText) : null;
+  return { code: stripped, map };
+}
+
+/** Standalone Vite / Vitest pre-plugin that lowers TC39 Stage 3 decorators. */
+export function standardDecoratorsPlugin() {
+  return {
+    name: "syncloudos:standard-decorators",
+    enforce: "pre",
+    transform(code, id) {
+      const cleanId = id.split("?")[0];
+      if (cleanId.startsWith("\0") || cleanId.includes("/node_modules/") || cleanId.includes("\\node_modules\\")) {
+        return null;
+      }
+      return lowerStandardDecorators(code, cleanId);
+    },
+  };
+}
+
+/** The Vite plugin hooks that make standard decorators work in Vite 8 and Vitest. */
 export function createDecoratorHooks() {
   return {
     config() {
-      return { esbuild: { supported: { decorators: false } } };
+      return {};
     },
     api: { reactBabel: addDecoratorParserPlugins },
+    transform(code, id) {
+      const cleanId = id.split("?")[0];
+      if (cleanId.startsWith("\0") || cleanId.includes("/node_modules/") || cleanId.includes("\\node_modules\\")) {
+        return null;
+      }
+      return lowerStandardDecorators(code, cleanId);
+    },
   };
 }

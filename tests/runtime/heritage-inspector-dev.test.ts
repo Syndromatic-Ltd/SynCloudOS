@@ -19,7 +19,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { build } from "esbuild";
+import { build as viteBuild } from "vite";
 import * as entry from "../../src/SynCloudOS/Inspector/inspectorDevEntry";
 import { createTestRuntime, registerTrustedTestSynWare } from "./helpers";
 import diagnosticsManifest from "./diagnostics-fixture";
@@ -48,14 +48,32 @@ describe("heritage development boundary", () => {
     remove(); inspector.dispose(); await runtime.dispose();
   });
   it("excludes the lazy Inspector graph and CSS from the production host region", async () => {
-    const compile = (dev: boolean) => build({ entryPoints: ["src/SynCloudOSReact/DevInspectorRegion.tsx"],
-      bundle: true, write: false, metafile: true, format: "esm", platform: "browser", minifySyntax: true,
-      external: ["react", "react/jsx-runtime", "../../NSE/*"], loader: { ".css": "empty" }, define: { "import.meta.env.DEV": String(dev) } });
+    const compile = async (dev: boolean) => {
+      let inputs: string[] = [];
+      const built = await viteBuild({
+        configFile: false,
+        publicDir: false,
+        logLevel: "silent",
+        define: { "import.meta.env.DEV": String(dev) },
+        plugins: [{
+          name: "record-inspector-inputs",
+          generateBundle() { inputs = [...this.getModuleIds()].map(id => id.replaceAll("\\", "/")); },
+        }],
+        build: {
+          write: false,
+          minify: false,
+          lib: { entry: "src/SynCloudOSReact/DevInspectorRegion.tsx", formats: ["es"] },
+          rolldownOptions: { external: [/^react(?:\/.*)?$/u, /\/NSE\//u] },
+        },
+      }) as { output: Array<{ type: string; code?: string }> }[];
+      const chunks = (Array.isArray(built) ? built : [built])[0].output.filter(o => o.type === "chunk");
+      return { inputs, code: chunks.map(c => c.code ?? "").join("\n") };
+    };
     const development = await compile(true); const production = await compile(false);
-    expect(Object.keys(development.metafile!.inputs).some(path => path.endsWith("InspectorView.tsx"))).toBe(true);
-    expect(Object.keys(development.metafile!.inputs).some(path => path.endsWith("inspector.css"))).toBe(true);
-    expect(Object.keys(production.metafile!.inputs).filter(path => path.includes("/Inspector/"))).toEqual([]);
-    expect(production.outputFiles![0].text).not.toMatch(/inspectorDevEntry|InspectorView|syncloudos-inspector|loadInspector/);
+    expect(development.inputs.some(path => path.endsWith("InspectorView.tsx"))).toBe(true);
+    expect(development.inputs.some(path => path.endsWith("inspector.css"))).toBe(true);
+    expect(production.inputs.filter(path => path.includes("/Inspector/"))).toEqual([]);
+    expect(production.code).not.toMatch(/inspectorDevEntry|InspectorView|syncloudos-inspector|loadInspector/);
   });
   it("has a development-only lazy host entry", () => {
     expect(entry.loadInspector).toBeTypeOf("function");
@@ -79,16 +97,33 @@ describe("heritage development boundary", () => {
     await runtime.dispose();
   });
   it("removes the bridge and UI from the production import graph without a package rebuild", async () => {
-    const compile = (dev: boolean) => build({ entryPoints: ["src/SynCloudOS/Inspector/inspectorDevEntry.ts"],
-      bundle: true, write: false, metafile: true, format: "esm", platform: "browser", minifySyntax: true,
-      external: ["react", "react/jsx-runtime", "../../NSE/*"], loader: { ".css": "empty" }, define: { "import.meta.env.DEV": String(dev) } });
+    const compile = async (dev: boolean) => {
+      let inputs: string[] = [];
+      const built = await viteBuild({
+        configFile: false,
+        publicDir: false,
+        logLevel: "silent",
+        define: { "import.meta.env.DEV": String(dev) },
+        plugins: [{
+          name: "record-entry-inputs",
+          generateBundle() { inputs = [...this.getModuleIds()].map(id => id.replaceAll("\\", "/")); },
+        }],
+        build: {
+          write: false,
+          minify: false,
+          lib: { entry: "src/SynCloudOS/Inspector/inspectorDevEntry.ts", formats: ["es"] },
+          rolldownOptions: { external: [/^react(?:\/.*)?$/u, /\/NSE\//u] },
+        },
+      }) as { output: Array<{ type: string; code?: string }> }[];
+      const chunks = (Array.isArray(built) ? built : [built])[0].output.filter(o => o.type === "chunk");
+      return { inputs, code: chunks.map(c => c.code ?? "").join("\n") };
+    };
     const production = await compile(false);
     const development = await compile(true);
-    const moduleGraph = (result: Awaited<ReturnType<typeof compile>>) => Object.keys(result.metafile!.inputs);
-    expect(moduleGraph(development).some(path => path.endsWith("inspectorDevHost.ts"))).toBe(true);
-    expect(moduleGraph(development).some(path => path.endsWith("InspectorView.tsx"))).toBe(true);
-    expect(moduleGraph(production)).toEqual(["src/SynCloudOS/Inspector/inspectorDevEntry.ts"]);
-    const compiled = await import(`data:text/javascript;base64,${Buffer.from(production.outputFiles![0].text).toString("base64")}`);
+    expect(development.inputs.some(path => path.endsWith("inspectorDevHost.ts"))).toBe(true);
+    expect(development.inputs.some(path => path.endsWith("InspectorView.tsx"))).toBe(true);
+    expect(production.inputs.filter(path => !path.startsWith("\0")).every(path => path.endsWith("src/SynCloudOS/Inspector/inspectorDevEntry.ts"))).toBe(true);
+    const compiled = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(production.code).toString("base64")}`);
     expect(await compiled.loadInspector({ enabled: true })).toBeNull();
   });
   it("revokes an open inspector when trusted bundle provenance is removed", async () => {
