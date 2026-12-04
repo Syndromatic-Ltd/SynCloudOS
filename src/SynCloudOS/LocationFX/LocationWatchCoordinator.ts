@@ -55,6 +55,7 @@ type Subscriber = {
   readonly maximumAgeSeconds: number;
   readonly minimumIntervalSeconds: number;
   readonly listener: (location: LFXLocation) => void;
+  readonly onError?: (error: unknown) => void;
   readonly signal?: AbortSignal;
   onAbort: () => void;
   lastDeliveredMonotonicSeconds: number | null;
@@ -85,8 +86,13 @@ function accuracy(value: LFXAccuracy | undefined): LFXAccuracy {
   throw new TypeError("Location watch accuracy is invalid.");
 }
 
-function abortError(message: string): DOMException {
-  return new DOMException(message, "AbortError");
+function isTerminalLocationError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { readonly name?: unknown; readonly code?: unknown };
+  if (candidate.name === "NotAllowedError" || candidate.name === "SecurityError") return true;
+  // GeolocationPositionError.PERMISSION_DENIED === 1
+  if (candidate.code === 1) return true;
+  return false;
 }
 
 /**
@@ -111,9 +117,14 @@ export class LocationWatchCoordinator {
   subscribe(
     options: LocationWatchCoordinatorSubscriptionOptions,
     listener: (location: LFXLocation) => void,
+    onError?: (error: unknown) => void,
   ): LFXLocationWatch {
-    if (this.#disposed) throw abortError("Location watch coordinator is disposed.");
+    if (this.#disposed) throw new DOMException("Location watch coordinator is disposed.", "AbortError");
     if (typeof listener !== "function") throw new TypeError("Location watch listener must be a function.");
+    const errorCallback = onError ?? options.onError;
+    if (errorCallback !== undefined && typeof errorCallback !== "function") {
+      throw new TypeError("Location watch onError handler must be a function.");
+    }
     options.signal?.throwIfAborted();
     const record: Subscriber = {
       id: ++this.#sequence,
@@ -130,6 +141,7 @@ export class LocationWatchCoordinator {
         "Minimum location watch interval",
       ),
       listener,
+      onError: errorCallback,
       signal: options.signal,
       onAbort: () => undefined,
       lastDeliveredMonotonicSeconds: null,
@@ -261,9 +273,12 @@ export class LocationWatchCoordinator {
           if (this.#disposed || this.#hostWatch?.generation !== generation) return;
           this.#publish(location);
         },
-        () => {
+        error => {
           if (this.#disposed || this.#hostWatch?.generation !== generation) return;
-          this.#stopHostWatch();
+          this.#publishError(error);
+          // Keep the shared browser watch alive across transient signal loss (POSITION_UNAVAILABLE / TIMEOUT).
+          // Only terminate on terminal permission denial.
+          if (isTerminalLocationError(error)) this.#stopHostWatch();
         },
       );
       this.#hostWatch = {
@@ -291,7 +306,18 @@ export class LocationWatchCoordinator {
     if (current.stopped) return;
     current.stopped = true;
     if (!current.controller.signal.aborted)
-      current.controller.abort(abortError("Shared location watch was reconfigured."));
+      current.controller.abort(new DOMException("Shared location watch was reconfigured.", "AbortError"));
+  }
+
+  #publishError(error: unknown): void {
+    for (const record of this.#activeSubscribers()) {
+      if (!record.onError) continue;
+      try {
+        record.onError(error);
+      } catch {
+        // A consumer error callback cannot break the shared host watch or another app.
+      }
+    }
   }
 
   #publish(location: LFXLocation): void {

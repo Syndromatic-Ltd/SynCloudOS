@@ -48,7 +48,7 @@ function mainQueueForLifetime(Base: typeof DFXQueue, lifetime: DispatchLifetime)
   const queues = cache(lifetime);
   if (!queues.main) {
     const Queue = classForLifetime(Base, lifetime);
-    queues.main = new Queue("com.apple.main-thread", { qos: DFXQoS.userInteractive });
+    queues.main = new Queue("org.syncloudos.main-thread", { qos: DFXQoS.userInteractive });
     objectState(queues.main).main = true;
   }
   return queues.main;
@@ -217,6 +217,16 @@ function submitScheduledAsync(params: {
           settled = true;
           stopRelease();
           releaseWorkerInFlight(held);
+          const errorMessage = error instanceof Error ? error.message : String(error ?? "");
+          const isChunkImportFailure = /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/iu.test(errorMessage);
+          if (isChunkImportFailure && !lifetime.ended && !itemData?.cancelled) {
+            try {
+              runInRealm();
+            } finally {
+              cleanupTracking(job, false);
+            }
+            return;
+          }
           const wrapped = new Error(`DispatchFX queue "${queue.label}": work item threw`, { cause: error });
           if (item && !lifetime.ended) {
             performWorkItem(item, () => reportDispatchError(wrapped), lifetime);
@@ -290,7 +300,7 @@ export class DFXQueue extends DFXObject {
     let queue = globals.get(qos);
     if (!queue) {
       const Queue = classForLifetime(this, lifetime);
-      queue = new Queue(`com.apple.root.${qos}`, { qos: new DFXQoS(qos, 0), attributes: [DFXQueueAttributes.concurrent] });
+      queue = new Queue(`org.syncloudos.root.${qos}`, { qos: new DFXQoS(qos, 0), attributes: [DFXQueueAttributes.concurrent] });
       objectState(queue).global = true;
       globals.set(qos, queue);
     }

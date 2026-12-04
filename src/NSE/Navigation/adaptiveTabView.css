@@ -29,7 +29,7 @@
 .nse-adaptive-tab-panel,
 :where(:scope):is(.nse-adaptive-tab-panel) { flex: 1 1 auto; }
 .nse-adaptive-tab-panel>[data-nse-view-controller],
-:where(:scope):is(.nse-adaptive-tab-panel)>[data-nse-view-controller] { flex: 1 1 auto; min-block-size: 0; }
+:where(:scope):is(.nse-adaptive-tab-panel)>[data-nse-view-controller] { display: flex; flex-direction: column; flex: 1 1 auto; min-inline-size: 0; min-block-size: 0; block-size: 100%; }
 .nse-adaptive-tab-controller [hidden],
 :where(:scope):is(.nse-adaptive-tab-controller) [hidden] { display: none; }
 .nse-adaptive-tab-controller:is([data-navigation-renderer="tabs"],[data-navigation-renderer="rail"],[data-navigation-renderer="none"])>.nse-adaptive-tab-split,

@@ -108,8 +108,8 @@ export function TransitionSlot({ transition, Renderer, className }: {
   }, [transition, animator, reducedMotion, viewId]);
   const moving = transition.from !== null;
   const inert = moving && !(transition.options & NSEViewControllerTransitionOptions.allowUserInteraction);
-  return <div ref={presence} data-nse-child-transition="" style={{ display: "grid", minWidth: 0, minHeight: 0, width: "100%", height: "100%", overflow: moving ? "hidden" : undefined }} inert={inert || undefined}>
-    {transition.from && transition.backend !== "viewTransition" ? <div key={childViewKey(transition.from)} ref={outgoing} style={{ gridArea: "1 / 1", minWidth: 0, minHeight: 0 }} aria-hidden="true"><Renderer controller={transition.from} className={className} /></div> : null}
-    <div key={childViewKey(transition.to)} ref={incoming} style={{ gridArea: "1 / 1", minWidth: 0, minHeight: 0 }}><Renderer controller={transition.to} className={className} /></div>
+  return <div ref={presence} data-nse-child-transition="" style={{ display: "grid", gridTemplateRows: "minmax(0, 1fr)", gridTemplateColumns: "minmax(0, 1fr)", flex: "1 1 auto", minWidth: 0, minHeight: 0, width: "100%", height: "100%", overflow: moving ? "hidden" : undefined }} inert={inert || undefined}>
+    {transition.from && transition.backend !== "viewTransition" ? <div key={childViewKey(transition.from)} ref={outgoing} style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }} aria-hidden="true"><Renderer controller={transition.from} className={className} /></div> : null}
+    <div key={childViewKey(transition.to)} ref={incoming} style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}><Renderer controller={transition.to} className={className} /></div>
   </div>;
 }

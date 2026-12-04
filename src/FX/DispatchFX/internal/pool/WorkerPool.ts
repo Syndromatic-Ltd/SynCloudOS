@@ -80,10 +80,44 @@ export interface WorkerPoolOptions {
   readonly createWorker?: () => PoolWorkerLike;
 }
 
+let cachedBlobWorkerUrl: string | null = null;
+
+function decodeDataUriScript(dataUri: string): string {
+  const comma = dataUri.indexOf(",");
+  if (comma < 0) return "";
+  const header = dataUri.slice(0, comma);
+  const body = dataUri.slice(comma + 1);
+  if (/;base64$/iu.test(header)) {
+    const binary = atob(body);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  return decodeURIComponent(body);
+}
+
+/** @internal Ensure an inlined `data:` worker URL runs in the page's origin rather than an opaque `null` origin. */
+export function resolveSameOriginWorkerUrl(url: string | URL): URL | string {
+  const href = typeof url === "string" ? url : url.href;
+  if (!href.startsWith("data:")) return url;
+  if (!cachedBlobWorkerUrl && typeof Blob === "function" && typeof URL.createObjectURL === "function") {
+    const source = decodeDataUriScript(href);
+    cachedBlobWorkerUrl = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+  }
+  return cachedBlobWorkerUrl ?? url;
+}
+
 function defaultWorkerFactory(): PoolWorkerLike {
-  if (typeof Worker !== "function") {
+  const NativeWorker = globalThis.Worker;
+  if (typeof NativeWorker !== "function") {
     throw new Error("DispatchFX WorkerPool requires Web Worker support");
   }
+  // Keep the literal `new Worker(new URL("./poolWorker.ts", import.meta.url), ...)` call intact
+  // so Vite's worker plugin compiles poolWorker.ts into a standalone module; if a consumer build
+  // later inlines the prebuilt worker asset as a `data:` URI, wrap it into a same-origin Blob URL (#44).
+  const Worker = function SameOriginPoolWorker(url: string | URL, options?: WorkerOptions) {
+    return new NativeWorker(resolveSameOriginWorkerUrl(url), options);
+  } as unknown as typeof globalThis.Worker;
   return new Worker(new URL("./poolWorker.ts", import.meta.url), {
     type: "module",
     name: "syncloudos-dfx-worker",

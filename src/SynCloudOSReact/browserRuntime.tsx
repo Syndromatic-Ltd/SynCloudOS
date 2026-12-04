@@ -112,6 +112,8 @@ interface BrowserHostOptions {
   /** What the project's folders declare. Defaults to `virtual:syncloudos/project`,
    * which the Vite plugin generates; pass one to host a build without it. */
   readonly composition?: SynCloudOSProjectComposition;
+  /** Mount the OS notification banner presenter in standalone single-application mode. Defaults to true. */
+  readonly mountNotificationBanner?: boolean;
 }
 
 /** Present the primary full screen or use its declared presentation. */
@@ -415,7 +417,7 @@ function renderHost(
               {frameworkTest
                 ? <DevelopmentFrameworkTestHost {...frameworkTest} />
                 : home
-                  ? <ApplicationHost applicationId={home.primaryId} authentication={options.authentication ?? "disabled"} home={home} />
+                  ? <ApplicationHost applicationId={home.primaryId} authentication={options.authentication ?? "disabled"} home={home} mountNotificationBanner={options.mountNotificationBanner} />
                   : Shell && <Shell shell={options.shell!} shellResources={options.shellResources} authentication={options.authentication} />}
               {!home ? <SCOSAlertPresenter center={runtime.alerts} presentation={runtime.presentationTraits} /> : null}
             </RootRecoveryBoundary></RubberBandProvider>

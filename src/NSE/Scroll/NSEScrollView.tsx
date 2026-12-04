@@ -23,7 +23,7 @@ import { useNSERubberBandScroll } from "./index";
 import { NSEScroller } from "./NSEScroller";
 import { NSEScrollViewController, type ScrollerPolicy } from "./scrollTypes";
 import { NSEEdgeInsetsZero, type NSEEdgeInsets } from "../Layout/NSEEdgeInsets";
-import { ViewSafeAreaContext, useNSEViewSafeArea } from "../Layout/useNSESafeArea";
+import { ViewSafeAreaContext, nseEqualInsets, useNSEViewSafeArea } from "../Layout/useNSESafeArea";
 import { nseUnowned } from "../Controllers/ownership";
 import { NSEClipView } from "./NSEClipView";
 import type { NSEClipViewHandle, NSEScrollRect } from "./scrollTypes";
@@ -86,6 +86,7 @@ export const NSEScrollView = forwardRef<NSEScrollViewHandle, NSEScrollViewProps>
   const controller = useRef<NSEScrollViewController | null>(null);
   const callbacks = useRef({ onScrollSnapshot, onGeometryChange });
   const [geometry, setGeometry] = useState<ScrollViewGeometrySnapshot>(() => ({ viewport: { width: 0, height: 0 }, content: { width: 0, height: 0 }, position: { left: 0, top: 0 }, insets: { top: 0, right: 0, bottom: 0, left: 0 } }));
+  const lastGeometryRef = useRef<ScrollViewGeometrySnapshot>(geometry);
   callbacks.current = { onScrollSnapshot, onGeometryChange };
   const insets = automaticallyAdjustsContentInsets ? safeArea.value.safeAreaInsets : contentInsets;
   const trackInsets = {
@@ -97,12 +98,26 @@ export const NSEScrollView = forwardRef<NSEScrollViewHandle, NSEScrollViewProps>
   const publishGeometry = () => {
     const host = scrollRef.current;
     if (!host) return;
-    const next = {
+    const prev = lastGeometryRef.current;
+    const currentInsets = insetsRef.current;
+    if (
+      prev.viewport.width === host.clientWidth
+      && prev.viewport.height === host.clientHeight
+      && prev.content.width === host.scrollWidth
+      && prev.content.height === host.scrollHeight
+      && prev.position.left === host.scrollLeft
+      && prev.position.top === host.scrollTop
+      && nseEqualInsets(prev.insets, currentInsets)
+    ) {
+      return;
+    }
+    const next: ScrollViewGeometrySnapshot = {
       viewport: { width: host.clientWidth, height: host.clientHeight },
       content: { width: host.scrollWidth, height: host.scrollHeight },
       position: { left: host.scrollLeft, top: host.scrollTop },
-      insets: insetsRef.current,
+      insets: currentInsets,
     };
+    lastGeometryRef.current = next;
     setGeometry(next);
     callbacks.current.onGeometryChange?.(next);
   };

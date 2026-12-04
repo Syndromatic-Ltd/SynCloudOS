@@ -95,19 +95,29 @@ export function createMountedLocationClient(
             requireCapability("location.request");
             return privacy ? privacy.request(signal => manager.current({ ...options, signal }), { signal: options.signal }) : manager.current(options);
           },
-          watch(options: LFXLocationWatchOptions, listener) {
+          watch(options: LFXLocationWatchOptions, listener, onError) {
             requireCapability("location.request");
+            const errorHandler = onError ?? options.onError;
             const watchOwner = new AbortController();
             const watchSignal = options.signal ? AbortSignal.any([options.signal, watchOwner.signal]) : watchOwner.signal;
             let underlying: ReturnType<LFXLocationManager["watch"]> | undefined;
             let unbindWatch = () => {};
             const watch = { dispose() { watchOwner.abort(); underlying?.dispose(); unbindWatch(); } };
             const startWatch = (signal: AbortSignal) => {
-              underlying = manager.watch({ ...options, signal }, location => {
-                if (signal.aborted || lease.aborted) return;
-                try { privacy?.assertRequestAllowed(); } catch { return; }
-                listener(location);
-              });
+              underlying = manager.watch(
+                { ...options, signal, onError: undefined },
+                location => {
+                  if (signal.aborted || lease.aborted) return;
+                  try { privacy?.assertRequestAllowed(); } catch { return; }
+                  listener(location);
+                },
+                errorHandler
+                  ? error => {
+                      if (signal.aborted || lease.aborted) return;
+                      errorHandler(error);
+                    }
+                  : undefined,
+              );
               return underlying;
             };
             if (privacy) {

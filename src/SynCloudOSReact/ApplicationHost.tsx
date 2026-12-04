@@ -25,6 +25,7 @@ import { useHostSiteBranding } from "./siteBrandingContext";
 import { SystemAlert } from "./SystemAlert";
 import { WSStageWindowHost } from "../Webspring/WSStageWindowHost";
 import { WindowPresentationContent } from "../Webspring/WindowPresentationContent";
+import { NotificationCentrePresenter } from "../Webspring/NotificationCentrePresenter";
 
 /** An application-only host has no Webspring to return to: every recovery
  * offer drops "Return to Webspring" and gains a page reload. */
@@ -39,6 +40,7 @@ const selectActiveAppId = (snapshot: RuntimeSnapshot) => snapshot.application.ac
 const selectRoutePath = (snapshot: RuntimeSnapshot) => snapshot.application.routePath;
 const selectStatechart = (snapshot: RuntimeSnapshot) => snapshot.statechart;
 const selectLoginServices = (snapshot: RuntimeSnapshot) => snapshot.loginServices;
+const selectNotifications = (snapshot: RuntimeSnapshot) => snapshot.notifications;
 const selectLatestError = (snapshot: RuntimeSnapshot) => snapshot.errors.at(-1) ?? null;
 
 /** Commands the application host adds for its primary's application menu. */
@@ -60,10 +62,12 @@ export interface ApplicationHostProps {
   readonly applicationId: string;
   readonly authentication: AuthenticationInput;
   readonly home: ApplicationHostHome;
+  /** Mount the SynCloudOS 3D notification banner presenter in standalone mode. Defaults to true. */
+  readonly mountNotificationBanner?: boolean;
 }
 
 /** Application-only shell using the shared stage, without Webspring return. */
-export function ApplicationHost({ applicationId, authentication, home }: ApplicationHostProps) {
+export function ApplicationHost({ applicationId, authentication, home, mountNotificationBanner = true }: ApplicationHostProps) {
   const runtime = useKernelSynCloudOS();
   const appInfo = useRuntimeSelector(selectAppInfo);
   const state = useRuntimeSelector(useCallback((snapshot: RuntimeSnapshot) => snapshot.lifecycle[normalizeBundleIdentifier(applicationId)], [applicationId]));
@@ -71,7 +75,10 @@ export function ApplicationHost({ applicationId, authentication, home }: Applica
   const routePath = useRuntimeSelector(selectRoutePath);
   const statechart = useRuntimeSelector(selectStatechart);
   const loginServices = useRuntimeSelector(selectLoginServices);
+  const notifications = useRuntimeSelector(selectNotifications);
   const latest = useRuntimeSelector(selectLatestError);
+  const traits = useSyncExternalStore(runtime.presentationTraits.subscribe, runtime.presentationTraits.getSnapshot, runtime.presentationTraits.getSnapshot);
+  const notificationSnapshot = useMemo(() => ({ appInfo, notifications }), [appInfo, notifications]);
   const appearance = useResolvedMode();
   const branding = useHostSiteBranding();
   const locale = useWebspringLocale();
@@ -133,6 +140,13 @@ export function ApplicationHost({ applicationId, authentication, home }: Applica
     {app && state === "closed" ? <ApplicationQuitSurface iconSrc={app.icon.src} name={appName}
       reopenLabel={locale.t("apps.reopen", "Reopen")} onReopen={() => { void home.open().result.catch(() => undefined); }} /> : null}
     <SystemUILayer siteName={appName} onLogOut={authenticationPolicy === "disabled" ? undefined : logOut} account={account} />
+    {mountNotificationBanner ? (
+      <NotificationCentrePresenter
+        snapshot={notificationSnapshot}
+        reducedMotion={traits.reducedMotion}
+        presentationReady={presented || state === "active"}
+      />
+    ) : null}
     <HostLoginGate
       runtime={runtime}
       snapshot={gateSnapshot}

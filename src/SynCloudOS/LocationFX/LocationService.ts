@@ -135,7 +135,7 @@ export class LocationService {
           linked.dispose();
         }
       },
-      watch(request: LFXLocationWatchOptions, listener: (location: LFXLocation) => void) {
+      watch(request: LFXLocationWatchOptions, listener: (location: LFXLocation) => void, onError?: (error: unknown) => void) {
         owner.signal.throwIfAborted();
         const linked = linkedSignal(owner.signal, request.signal);
         let subscription;
@@ -143,6 +143,7 @@ export class LocationService {
           subscription = thisService.#watchCoordinator.subscribe(
             { ...request, ownerKey, signal: linked.signal },
             listener,
+            onError,
           );
         } catch (error) {
           linked.dispose();

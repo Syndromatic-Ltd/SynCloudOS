@@ -37,7 +37,7 @@ export function useLocation(): LFXLocationManager {
     const facade = Object.freeze<LFXLocationManager>({
       getAuthorizationStatus: () => current?.getAuthorizationStatus() ?? Promise.resolve("unavailable"),
       current: (options?: LFXLocationRequestOptions) => requireManager().current(options),
-      watch: (options: LFXLocationWatchOptions, listener) => requireManager().watch(options, listener),
+      watch: (options: LFXLocationWatchOptions, listener, onError) => requireManager().watch(options, listener, onError),
       dispose: () => current?.dispose(),
     });
     return {
