@@ -84,9 +84,16 @@
   pointer-events: none;
 }
 
+.nse-outline-view,
+:where(:scope):is(.nse-outline-view) {
+  box-sizing: border-box;
+  padding-block-start: var(--nse-safe-area-inset-top, 0px);
+}
+
 .nse-outline-view[data-style="source-list"],
 :where(:scope):is(.nse-outline-view[data-style="source-list"]) {
-  padding-block: 12px 16px;
+  padding-block-start: calc(var(--nse-safe-area-inset-top, 0px) + 12px);
+  padding-block-end: calc(var(--nse-safe-area-inset-bottom, 0px) + 16px);
   scrollbar-width: none;
 }
 

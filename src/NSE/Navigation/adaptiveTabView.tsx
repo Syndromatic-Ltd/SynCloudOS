@@ -8,6 +8,7 @@
 import { isNSEDOMNode } from "../Focus/domRealm";
 import { useNSEAppearance } from "../Appearance/NSEAppearanceProvider";
 import { WindowLayoutContext, useNSEWindowChromeElement } from "../Layout/windowObstructions";
+import { WindowTitleSlotContext } from "../Windows/windowTitlebarContext";
 import { useNSEViewSafeArea } from "../Layout/useNSESafeArea";
 import { useContext, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { NSEOutlineView } from "../DataViews/Outline/NSEOutlineView";
@@ -47,6 +48,7 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
   const chrome = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLDivElement>(null);
   const layout = useContext(WindowLayoutContext);
+  const titleSlot = useContext(WindowTitleSlotContext);
   const safeArea = useNSEViewSafeArea(root);
   const [allocation, setAllocation] = useState<Bounds | null>(null);
   const traits = controller.traitCollection.presentation;
@@ -108,6 +110,35 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
   useLayoutEffect(() => {
     if (selected) outline.select([selected.identifier]);
   }, [outline, selected?.identifier]);
+
+  // Report desktop sidebar width to the metal title bar just like a root NSESplitViewController (#30).
+  const publishSidebarWidth = titleSlot?.setSidebarWidth;
+  useLayoutEffect(() => {
+    if (!publishSidebarWidth) return undefined;
+    if (renderer !== "source-list-content") {
+      publishSidebarWidth(undefined);
+      return undefined;
+    }
+    const element = sidebar.current;
+    if (!element) {
+      publishSidebarWidth(264);
+      return () => publishSidebarWidth(undefined);
+    }
+    const report = () => {
+      const width = element.getBoundingClientRect().width || element.offsetWidth || 264;
+      publishSidebarWidth(width > 0.01 ? width : undefined);
+    };
+    report();
+    const stopLayout = layout ? layout.observeElement(element, report) : undefined;
+    const Observer = !stopLayout ? element.ownerDocument.defaultView?.ResizeObserver : undefined;
+    const observer = Observer ? new Observer(report) : null;
+    observer?.observe(element);
+    return () => {
+      stopLayout?.();
+      observer?.disconnect();
+      publishSidebarWidth(undefined);
+    };
+  }, [layout, publishSidebarWidth, renderer]);
 
   useLayoutEffect(() => {
     const element = root.current;

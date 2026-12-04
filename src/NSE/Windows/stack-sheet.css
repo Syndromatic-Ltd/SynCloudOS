@@ -1,0 +1,115 @@
+/* SynCloudOS — Copyright © 2026 Syndromatic Ltd. All rights reserved.
+ * Designed by Kavish Krishnakumar in Manchester.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+@layer nse.structure {
+  .nse-stack-sheet-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    pointer-events: auto;
+    isolation: isolate;
+  }
+
+  .nse-stack-sheet-layer[data-fixed="true"] {
+    position: fixed;
+  }
+
+  .nse-stack-sheet-dim {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: auto;
+    will-change: opacity;
+  }
+
+  .nse-stack-sheet-card {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: calc(100% - max(18px, var(--nse-safe-area-inset-top, 12px)) - 8px);
+    min-height: 160px;
+    border-radius: 16px 16px 0 0;
+    overflow: hidden;
+    box-shadow: 0 -8px 28px rgb(0 0 0 / 32%), 0 0 0 1px rgb(255 255 255 / 14%);
+    background: var(--nse-colour-window-background, #eceef1);
+    color: var(--nse-colour-label, #1d2229);
+    outline: none;
+    will-change: transform, opacity;
+    transform-origin: center bottom;
+  }
+
+  [data-nse-colour-scheme-resolved="dark"] .nse-stack-sheet-card,
+  .nse-stack-sheet-card[data-nse-colour-scheme-resolved="dark"] {
+    background: var(--nse-colour-window-background, #232830);
+    color: var(--nse-colour-label, #eef2f7);
+    box-shadow: 0 -10px 32px rgb(0 0 0 / 56%), 0 0 0 1px rgb(255 255 255 / 12%);
+  }
+
+  .nse-stack-sheet-handle {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 8px 0 4px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .nse-stack-sheet-handle:active {
+    cursor: grabbing;
+  }
+
+  .nse-stack-sheet-grabber {
+    display: block;
+    width: 38px;
+    height: 5px;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.28;
+  }
+
+  .nse-stack-sheet-header {
+    flex: 0 0 auto;
+    padding: 2px 16px 10px;
+    text-align: center;
+  }
+
+  .nse-stack-sheet-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .nse-stack-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    text-align: start;
+    padding-bottom: max(var(--nse-stack-sheet-keyboard-inset, 0px), env(safe-area-inset-bottom, 0px));
+  }
+
+  .nse-stack-sheet-body > [data-nse-view-controller] {
+    min-block-size: 0;
+    block-size: auto;
+    flex: 1 1 auto;
+  }
+
+  .nse-stack-sheet-backdrop-sunk {
+    border-radius: 14px;
+    overflow: hidden;
+    transform-origin: center top;
+    will-change: transform;
+  }
+}

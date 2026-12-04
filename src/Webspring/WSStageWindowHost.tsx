@@ -501,7 +501,13 @@ function StageWindow({
     controls={returnControl}
     sidebar={sidebarRail}
     leading={navigationBack ? <NavigationChromeSlot className="webspring-application-navigation-back-slot" enter={stageMotion.navigationBack}>
-      <ApplicationNavigationBackButton label={navigationBack.label} onActivate={navigationBack.onActivate} />
+      <ApplicationNavigationBackButton
+        label={navigationBack.label}
+        onActivate={navigationBack.onActivate}
+        showLabel={navigationBack.showLabel}
+        controlSize={navigationBack.controlSize}
+        bezelStyle={navigationBack.bezelStyle}
+      />
     </NavigationChromeSlot> : undefined}
     titleAction={quickSwitchAction && !navigationBack && !sidebarRail ? quickSwitchTitle(currentTitle) : undefined}
   /> : null;

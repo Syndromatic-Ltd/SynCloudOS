@@ -34,6 +34,11 @@ export class AFXSpringAnimation {
   readonly mass: number;
   readonly stiffness: number;
   readonly damping: number;
+  /**
+   * Initial velocity of the spring in **progress per second towards `to`** (not pixels or units per second).
+   * To convert a physical velocity `v` (in units/s) to spring `initialVelocity`, divide by the travel distance:
+   * `v / Math.abs(to - from)` (positive moves towards `to`, negative moves away from `to`).
+   */
   readonly initialVelocity: number;
   readonly settlingDuration: number;
   /** Core Animation's perceptual duration: the period of the undamped spring. */
@@ -54,6 +59,10 @@ export class AFXSpringAnimation {
       mass?: number;
       stiffness?: number;
       damping?: number;
+      /**
+       * Initial spring velocity in **progress per second towards `to`** (not units/px per second).
+       * Convert a physical speed `v` (units/s) via `v / Math.abs(to - from)`.
+       */
       initialVelocity?: number;
       perceptualDuration?: number;
       bounce?: number;

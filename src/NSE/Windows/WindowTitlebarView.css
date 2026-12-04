@@ -113,6 +113,8 @@
 .nse-window-titlebar-view__toolbar-row,
 .nse-window-titlebar-view__bottom,
 .nse-window-titlebar-view__menu { position: relative; z-index: 4; display: flex; min-width: 0; flex: none; }
+.nse-window-titlebar-view__bottom { flex-direction: column; width: 100%; }
+.nse-window-titlebar-view__bottom > .nse-window-titlebar-accessory { width: 100%; height: auto; flex: 0 0 auto; }
 .nse-window-titlebar-view[data-titlebar-layout="expanded"] > .nse-window-titlebar-view__row .nse-window-titlebar-view__title,
 .nse-window-titlebar-view[data-titlebar-layout="preference"] > .nse-window-titlebar-view__row .nse-window-titlebar-view__title { flex: 1 1 auto; max-width: none; }
 .nse-window-titlebar-view[data-titlebar-layout="preference"] > .nse-window-titlebar-view__toolbar-row { justify-content: center; }

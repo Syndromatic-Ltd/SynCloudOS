@@ -19,7 +19,7 @@
  */
 
 import { useId, type ReactNode } from "react";
-import { NSEViewController, type NSEViewControllerOptions } from "../Application/NSEViewController";
+import { NSEViewController, nseNotifyVisibilityChange, type NSEViewControllerOptions } from "../Application/NSEViewController";
 import { useObserve } from "../Objects/useObserve";
 import { ChildViewControllerView } from "../Application/viewControllerRenderer";
 import { TabBar } from "./TabBar";
@@ -90,8 +90,13 @@ export interface NSETabViewControllerSnapshot {
   readonly selectedIdentifier: string | null;
 }
 
+/** Optional transition style when switching tabs in `NSETabViewController` (#33). */
+export type NSETabViewControllerTransition = "none" | "crossfade" | "slide";
+
 export interface NSETabViewControllerOptions extends NSEViewControllerOptions {
   readonly tabStyle?: NSETabViewControllerTabStyle;
+  /** Optional transition animation when switching between tabs. Defaults to `"none"`. */
+  readonly tabTransition?: NSETabViewControllerTransition;
   /**
    * Remembers the selected tab across launches. `capture` receives the snapshot; `restore` usually calls
    * `selectTabViewItem(withIdentifier)`. It connects once the subclass constructor has added its items.
@@ -111,6 +116,7 @@ export class NSETabViewController extends NSEViewController<NSETabViewController
   readonly #items: NSETabViewItem[] = [];
   #selectedIndex = -1;
   #tabStyle: NSETabViewControllerTabStyle;
+  #tabTransition: NSETabViewControllerTransition;
   #model: TabBarController<ReactNode> | null = null;
   #unsubscribeModel: (() => void) | null = null;
   #outline: NSETreeController<AdaptiveTabOutlineItem, string> | null = null;
@@ -118,6 +124,7 @@ export class NSETabViewController extends NSEViewController<NSETabViewController
   constructor(options: NSETabViewControllerOptions = {}) {
     super(options);
     this.#tabStyle = options.tabStyle ?? "segmentedControlOnTop";
+    this.#tabTransition = options.tabTransition ?? "none";
     registerTabViewProjection(this, { control: () => this.#model, outline: () => this.#tabOutlineModel() });
     if (options.restoration) registerNSEAuthoringFinalizer(this, () => connectNSENavigationRestoration(this, options.restoration!), 15);
   }
@@ -142,6 +149,17 @@ export class NSETabViewController extends NSEViewController<NSETabViewController
     if (style === this.#tabStyle) return;
     this.#tabStyle = style;
     this.#rebuild();
+  }
+
+  /** Transition mode played when switching between tabs (`"none" | "crossfade" | "slide"`). */
+  get tabTransition(): NSETabViewControllerTransition { return this.#tabTransition; }
+  set tabTransition(transition: NSETabViewControllerTransition) {
+    if (transition !== "none" && transition !== "crossfade" && transition !== "slide") {
+      throw new TypeError(`Unknown tabTransition "${String(transition)}".`);
+    }
+    if (transition === this.#tabTransition) return;
+    this.#tabTransition = transition;
+    this.notifyObservers();
   }
 
   /** NSTabViewController.tabViewItems. */
@@ -229,9 +247,20 @@ export class NSETabViewController extends NSEViewController<NSETabViewController
   }
 
   #select(index: number): void {
+    const previousItem = this.#items[this.#selectedIndex] ?? null;
+    const nextItem = this.#items[index]!;
+    // Only kept-mounted tab styles (AdaptiveTabView) need synthetic visibility lifecycle notifications;
+    // segmentedControlOnTop/Bottom unmount & remount via ChildViewControllerView transitions (#33).
+    const keepsTabsMounted = this.#tabStyle === "sidebarAdaptable" || this.#tabStyle === "unspecified" || this.#tabStyle === "toolbar";
+    if (keepsTabsMounted && previousItem && previousItem !== nextItem) {
+      previousItem.viewController[nseNotifyVisibilityChange](false);
+    }
     this.#selectedIndex = index;
     this.notifyObservers();
-    this.didSelect(this.#items[index]!);
+    if (keepsTabsMounted && previousItem !== nextItem) {
+      nextItem.viewController[nseNotifyVisibilityChange](true);
+    }
+    this.didSelect(nextItem);
   }
 
   #rebuild(): void {
