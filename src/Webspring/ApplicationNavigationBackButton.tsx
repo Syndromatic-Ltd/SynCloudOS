@@ -38,7 +38,7 @@ export function ApplicationNavigationBackButton({ label, onActivate, showLabel, 
     imagePosition={showLabel ? "imageLeading" : "imageOnly"}
     className="webspring-application-navigation-back"
     data-nse-role="back"
-    data-nse-back-style={barMatched ? "bar" : undefined}
+    data-nse-style={barMatched ? "bar" : undefined}
     onClick={onActivate}
   />;
 }

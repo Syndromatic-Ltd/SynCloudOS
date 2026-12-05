@@ -19,7 +19,8 @@ import {bindFXFamily,fxAttributedClass,createFXSessionBinding} from "./sdk-copy/
 it("does not share mounted sessions with a separate SDK copy",async()=>{
  class CopyProbe {
    static [fxAttributedClass]=true;
-   session=createFXSessionBinding(new.target,reason=>Object.assign(new Error(reason),{reason}));
+   session;
+   constructor(){this.session=createFXSessionBinding(new.target,reason=>Object.assign(new Error(reason),{reason}));}
    use(){return this.session.resolve();}
  }
  const Bound=bindFXFamily({CopyProbe},"com.example.first").CopyProbe;

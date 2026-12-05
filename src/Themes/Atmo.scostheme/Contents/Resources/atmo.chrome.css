@@ -95,8 +95,8 @@
   background: linear-gradient(180deg, rgb(255 255 255 / 12%), rgb(255 255 255 / 2%) 80%, rgb(255 255 255 / 0%));
 }
 
-[data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"]) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-back-style="bar"]),
-:where(:scope):is([data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"])) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-back-style="bar"]) {
+[data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"]) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]),
+:where(:scope):is([data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"])) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]) {
   --nse-atmo-bar-h: 50px;
   --nse-control-minimum-inline-size: 50px;
   min-width: revert-layer;
@@ -106,8 +106,8 @@
   overflow: revert-layer;
 }
 
-[data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"]) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-back-style="bar"]) > [data-nse-part="image"],
-:where(:scope):is([data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"])) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-back-style="bar"]) > [data-nse-part="image"] {
+[data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"]) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]) > [data-nse-part="image"],
+:where(:scope):is([data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"])) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]) > [data-nse-part="image"] {
   width: revert-layer;
   height: revert-layer;
   margin: revert-layer;
@@ -628,4 +628,46 @@
 [data-nse-part="split-divider"]:where([data-nse-control="split-view"] *):focus-visible::after,
 :where(:scope):is([data-nse-part="split-divider"]:where([data-nse-control="split-view"] *):focus-visible)::after {
   outline-color: var(--nse-colour-control-accent);
+}
+
+/* Detached-window transfer control paint. */
+[data-nse-control="window"] [data-nse-part="accessory"][data-nse-role="transfer"],
+:where(:scope):is([data-nse-control="window"]) [data-nse-part="accessory"][data-nse-role="transfer"] {
+  background: color-mix(in srgb, var(--nse-colour-window-background, #eceef1) 76%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+  opacity: 0.72;
+}
+
+[data-nse-control="window"] [data-nse-part="accessory"][data-nse-role="transfer"]:is(:hover, :focus-within),
+:where(:scope):is([data-nse-control="window"]) [data-nse-part="accessory"][data-nse-role="transfer"]:is(:hover, :focus-within) {
+  opacity: 1;
+}
+
+/* #48: Adaptive phone stack-sheet surface paint. */
+[data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="backdrop"],
+:where(:scope):is([data-nse-control="sheet"][data-nse-style="stack"]) > [data-nse-part="backdrop"] {
+  background: #000;
+  opacity: 0;
+}
+
+[data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"],
+:where(:scope):is([data-nse-control="sheet"][data-nse-style="stack"]) > [data-nse-part="sheet"] {
+  background: var(--nse-colour-window-background, #eceef1);
+  color: var(--nse-colour-label, #1d2229);
+  box-shadow: 0 -8px 28px rgb(0 0 0 / 32%), 0 0 0 1px rgb(255 255 255 / 14%);
+}
+
+[data-nse-colour-scheme-resolved="dark"] [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"],
+[data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"][data-nse-colour-scheme-resolved="dark"],
+:where(:scope):is([data-nse-colour-scheme-resolved="dark"]) [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"] {
+  background: var(--nse-colour-window-background, #232830);
+  color: var(--nse-colour-label, #eef2f7);
+  box-shadow: 0 -10px 32px rgb(0 0 0 / 56%), 0 0 0 1px rgb(255 255 255 / 12%);
+}
+
+[data-nse-control="sheet"][data-nse-style="stack"] [data-nse-part="handle"] > [data-nse-part="indicator"],
+:where(:scope):is([data-nse-control="sheet"][data-nse-style="stack"]) [data-nse-part="handle"] > [data-nse-part="indicator"] {
+  background: currentColor;
+  opacity: 0.28;
 }

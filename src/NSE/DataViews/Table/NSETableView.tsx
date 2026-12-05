@@ -614,6 +614,7 @@ export function NSETableView<T, TId extends string | number>({
                 <div data-nse-part="row-menu" className="nse-table-view-row-menu-wrap" onClick={(event) => event.stopPropagation()}>
                   <button
                     type="button"
+                    data-nse-part="button"
                     className="nse-table-view-row-menu-trigger"
                     aria-label="Row Actions"
                     aria-haspopup="menu"
@@ -623,12 +624,14 @@ export function NSETableView<T, TId extends string | number>({
                     ⋯
                   </button>
                   {isMenuOpen ? (
-                    <div role="menu" className="nse-table-view-row-menu-popover">
+                    <div role="menu" data-nse-part="menu" className="nse-table-view-row-menu-popover">
                       {rowMenuItems.map((menuItem) => (
                         <button
                           key={menuItem.id}
                           type="button"
                           role="menuitem"
+                          data-nse-part="item"
+                          data-nse-role={menuItem.role ?? "default"}
                           disabled={menuItem.isEnabled === false}
                           data-role={menuItem.role ?? "default"}
                           className="nse-table-view-row-menu-item"
@@ -650,6 +653,8 @@ export function NSETableView<T, TId extends string | number>({
                     <button
                       key={action.id}
                       type="button"
+                      data-nse-part="button"
+                      data-nse-role={action.role ?? "default"}
                       data-role={action.role ?? "default"}
                       className="nse-table-view-swipe-action"
                       onClick={() => {

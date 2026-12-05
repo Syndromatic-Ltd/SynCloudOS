@@ -2664,7 +2664,7 @@ meter:scope[data-nse-control="level-indicator"]::-moz-meter-bar {
   inline-size: 100%;
 }
 
-/* #36: borderless & inline NSEButton structure. */
+/* #36: borderless & inline NSEButton geometry. */
 :where(:scope) [data-nse-control="button"]:is([data-nse-bordered="false"], [data-nse-bezel-style="inline"]),
 :where(:scope):is([data-nse-control="button"]:is([data-nse-bordered="false"], [data-nse-bezel-style="inline"])) {
   min-inline-size: 0;
@@ -2672,11 +2672,6 @@ meter:scope[data-nse-control="level-indicator"]::-moz-meter-bar {
   block-size: auto;
   padding: 0;
   border: 0;
-  border-image: none;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  text-shadow: none;
 }
 }
 }

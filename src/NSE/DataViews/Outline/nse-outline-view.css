@@ -48,9 +48,7 @@
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: var(--nse-colour-secondary-label, #5c6673);
-  background: color-mix(in srgb, var(--nse-colour-control-background, #e8ecf1) 60%, transparent);
-  border-block-end: 1px solid color-mix(in srgb, var(--nse-colour-separator, rgb(0 0 0 / 12%)) 100%, transparent);
+  border-block-end: 1px solid;
 }
 
 .nse-outline-view [data-nse-part="disclosure"],
@@ -64,7 +62,6 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -119,7 +116,6 @@
 .nse-outline-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
 :where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
   font-size: 0.85em;
-  opacity: 0.72;
 }
 
 /* Pane-less mode (`drawsBackground={false}`): drops sidebar pane fill, grain & inset seam shadow (#41). */

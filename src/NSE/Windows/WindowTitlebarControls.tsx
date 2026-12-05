@@ -103,7 +103,7 @@ export function WindowTitlebarControls({
   // when it does, suppress duplicate traffic lights and duplicate title text.
   if (nativeChrome && !document?.hasToolbar) {
     return presentationControl
-      ? <div className="nse-window__detached-transfer" data-window-no-drag="">{presentationControl}</div>
+      ? <div className="nse-window__detached-transfer" data-nse-part="accessory" data-nse-role="transfer" data-window-no-drag="">{presentationControl}</div>
       : null;
   }
   const effectiveDocument = nativeChrome

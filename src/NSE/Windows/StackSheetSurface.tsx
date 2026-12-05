@@ -267,6 +267,7 @@ export function StackSheetSurface({
       <div
         className="nse-stack-sheet-layer"
         data-nse-control="sheet"
+        data-nse-style="stack"
         data-nse-sheet-presentation="stack"
         data-fixed={host.fixed ? "true" : undefined}
         onKeyDown={(event) => {
@@ -306,7 +307,7 @@ export function StackSheetSurface({
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
           >
-            <span className="nse-stack-sheet-grabber" />
+            <span className="nse-stack-sheet-grabber" data-nse-part="indicator" />
           </div>
           {title && !fullSizeContentView ? (
             <div className="nse-stack-sheet-header">

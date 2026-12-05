@@ -140,6 +140,15 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
           // Preserve this boundary through the consuming application's build too.
           return `url("__VITE_ASSET__${reference}__?no-inline")`;
         });
+      // Keep relative .svg paint assets out of downstream consumer data-URI inlining too
+      // (Vite 8's CSS URL rewriter corrupts internal SVG url(#id) fragments when inlined).
+      rewritten = rewritten.replace(/url\(\s*(["']?)(\.[^"')?#]+\.svg)(\?[^"')#]*)?(#[^"')]*)?\1\s*\)/giu,
+        (match, quote, pathname, query = "", hash = "") => {
+          if (/(?:^|[?&])no-inline(?:=|&|$)/u.test(query)) return match;
+          const delimiter = quote || '"';
+          const suffix = query ? `${query}&no-inline` : "?no-inline";
+          return `url(${delimiter}${pathname}${suffix}${hash}${delimiter})`;
+        });
       return rewritten === source ? null : { code: rewritten, map: null };
     },
     generateBundle(_options, output) {
@@ -174,6 +183,23 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
       };
       const neutral = cssFor("nse/styles.js");
       if (neutral.length === 0) throw new Error("Expected the neutral NSE style entry to own emitted CSS.");
+      // Preserve ?no-inline on emitted relative .svg assets inside packaged CSS so
+      // consuming Vite 8 builds do not inline SVG files containing url(#id) fragments
+      // into CSS data URIs (where Vite's CSS URL rewriter breaks LightningCSS).
+      for (const asset of Object.values(output)) {
+        if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
+        const text = typeof asset.source === "string" ? asset.source : Buffer.from(asset.source).toString("utf8");
+        const preserved = text.replace(
+          /url\(\s*(["']?)(\.[^"')?#]+\.svg)(\?[^"')#]*)?(#[^"')]*)?\1\s*\)/giu,
+          (match, quote, pathname, query = "", hash = "") => {
+            if (/(?:^|[?&])no-inline(?:=|&|$)/u.test(query)) return match;
+            const delimiter = quote || '"';
+            const suffix = query ? `${query}&no-inline` : "?no-inline";
+            return `url(${delimiter}${pathname}${suffix}${hash}${delimiter})`;
+          },
+        );
+        if (preserved !== text) asset.source = preserved;
+      }
       publishStyles("nse/styles.css", neutral);
       delete output["nse/styles.js"];
       for (const [fileName, entryName] of Object.entries(publicStyleEntries)) {

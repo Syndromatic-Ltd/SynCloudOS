@@ -738,6 +738,7 @@ function transpileScriptWithTs(rawCode, filePath, options = {}) {
   });
   const code = out.outputText.replace(/\r?\n\/\/# sourceMappingURL=[^\r\n]*$/u, "");
   const map = options.sourceMap && out.sourceMapText ? JSON.parse(out.sourceMapText) : null;
+  if (map) map.sources = [filePath];
   return { code, map };
 }
 
@@ -1142,6 +1143,7 @@ export function synCloudOS(options) {
     async transform(code, id) {
       const hotResult = await toolchain.transform.call(this, code, id);
       const hotCode = (typeof hotResult === "string" ? hotResult : hotResult?.code) ?? code;
+      const hotMap = typeof hotResult === "object" && hotResult?.map ? hotResult.map : null;
       const cleanId = id.split("?")[0];
       if (cleanId.startsWith("\0") || !/\.(?:[cm]?[jt]sx?)$/u.test(cleanId) || cleanId.includes("/node_modules/") || cleanId.includes("\\node_modules\\")) {
         return hotResult;
@@ -1149,7 +1151,7 @@ export function synCloudOS(options) {
       const current = discovery ?? refresh();
       const owningBundle = findOwningBundle(current, cleanId);
       const result = extractDispatchClosures(this, hotCode, cleanId, owningBundle, true);
-      if (result) return { code: result.code, map: result.map };
+      if (result) return { code: result.code, map: hotMap ? composeSourceMaps(hotMap, result.map) : result.map };
       return hotResult;
     },
 

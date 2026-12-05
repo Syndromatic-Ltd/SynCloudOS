@@ -303,7 +303,7 @@ describe("Phase 3 chrome, metal bar, bottom accessories, responder routing & ada
 
       // #40: Bar-matched navigation back button shows label & isn't forced to 50x50 circular
       await page.getByRole("button", { name: "Drill In" }).click();
-      const backBtn = page.locator('[data-nse-role="back"][data-nse-back-style="bar"]');
+      const backBtn = page.locator('[data-nse-role="back"][data-nse-style="bar"]');
       await backBtn.waitFor({ state: "visible" });
       expect(await backBtn.textContent()).toContain("Workout");
       await backBtn.click();

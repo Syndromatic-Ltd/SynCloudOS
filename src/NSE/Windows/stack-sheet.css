@@ -23,8 +23,6 @@
   .nse-stack-sheet-dim {
     position: absolute;
     inset: 0;
-    background: #000;
-    opacity: 0;
     pointer-events: auto;
     will-change: opacity;
   }
@@ -39,19 +37,9 @@
     min-height: 160px;
     border-radius: 16px 16px 0 0;
     overflow: hidden;
-    box-shadow: 0 -8px 28px rgb(0 0 0 / 32%), 0 0 0 1px rgb(255 255 255 / 14%);
-    background: var(--nse-colour-window-background, #eceef1);
-    color: var(--nse-colour-label, #1d2229);
     outline: none;
     will-change: transform, opacity;
     transform-origin: center bottom;
-  }
-
-  [data-nse-colour-scheme-resolved="dark"] .nse-stack-sheet-card,
-  .nse-stack-sheet-card[data-nse-colour-scheme-resolved="dark"] {
-    background: var(--nse-colour-window-background, #232830);
-    color: var(--nse-colour-label, #eef2f7);
-    box-shadow: 0 -10px 32px rgb(0 0 0 / 56%), 0 0 0 1px rgb(255 255 255 / 12%);
   }
 
   .nse-stack-sheet-handle {
@@ -75,8 +63,6 @@
     width: 38px;
     height: 5px;
     border-radius: 999px;
-    background: currentColor;
-    opacity: 0.28;
   }
 
   .nse-stack-sheet-header {

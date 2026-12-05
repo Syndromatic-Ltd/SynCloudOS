@@ -107,6 +107,7 @@ export function lowerStandardDecorators(code, filePath, options = {}) {
   });
   const stripped = result.outputText.replace(/\r?\n\/\/# sourceMappingURL=[^\r\n]*$/u, "");
   const map = result.sourceMapText ? JSON.parse(result.sourceMapText) : null;
+  if (map) map.sources = [cleanPath];
   return { code: stripped, map };
 }
 

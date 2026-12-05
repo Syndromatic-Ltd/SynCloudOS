@@ -40,7 +40,12 @@
     "NSEPopoverBehavior": "NSPopover.Behavior",
     "NSEScroller": "NSScroller",
     "NSETableHeaderView": "NSTableHeaderView",
-    "NSETrackingOption": "NSTrackingArea.Options"
+    "NSETrackingOption": "NSTrackingArea.Options",
+    "NSEApplicationNavigationChromeBackAction": "NSButton",
+    "NSESheetPresentationStyle": "NSViewController.presentAsSheet(_:)",
+    "NSETabViewControllerTransition": "NSTabViewController.TransitionOptions",
+    "NSETableViewRowMenuItem": "NSTableView.menu",
+    "NSETableViewSwipeAction": "NSTableViewRowAction"
   },
   "members": {
     "SCAuthorization.copyRights": "AuthorizationCopyRights",
@@ -851,6 +856,22 @@
     },
     "NSEUnicodePropertyName": {
       "none": "A supported Unicode property spelling used to construct a character set, not an additional Cocoa class."
+    },
+    "NSEButtonAlignment": "NSControl.alignment",
+    "NSEPickerView": {
+      "none": "Multi-column cylindrical drum/wheel picker inspired by UIPickerView; AppKit has no built-in wheel picker control."
+    },
+    "NSEPickerViewComponent": {
+      "none": "Column descriptor for NSEPickerView inspired by UIPickerViewDataSource; AppKit has no built-in wheel picker control."
+    },
+    "NSEPickerViewDetentEvent": {
+      "none": "Detent callback payload for NSEPickerView; AppKit has no built-in wheel picker control."
+    },
+    "NSEPickerViewHandle": {
+      "none": "Imperative scroll/selection handle for NSEPickerView; AppKit has no built-in wheel picker control."
+    },
+    "NSEPickerViewRow": {
+      "none": "Row descriptor for NSEPickerView inspired by UIPickerViewDelegate; AppKit has no built-in wheel picker control."
     }
   }
 }

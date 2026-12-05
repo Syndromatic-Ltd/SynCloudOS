@@ -726,3 +726,50 @@
 :scope [data-nse-control="table-view"] [data-nse-part="font-list-label"] {
   color: inherit;
 }
+
+/* #39: Regular-style NSEOutlineView group row headers and secondary cell ink. */
+:scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]) [data-nse-part="group-row"],
+:scope:is([data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"])) [data-nse-part="group-row"] {
+  color: var(--nse-colour-secondary-label, #5c6673);
+  background: color-mix(in srgb, var(--nse-colour-control-background, #e8ecf1) 60%, transparent);
+  border-block-end-color: var(--nse-colour-separator, rgb(0 0 0 / 12%));
+}
+
+:scope [data-nse-control="outline-view"] [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
+:scope:is([data-nse-control="outline-view"]) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+  opacity: 0.72;
+}
+
+/* #26: NSETableView rowMenu popover and trailingSwipeActions paint. */
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] > [data-nse-part="button"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] > [data-nse-part="button"] {
+  color: inherit;
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] > [data-nse-part="menu"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] > [data-nse-part="menu"] {
+  background: var(--nse-colour-window-background, #f4f6f9);
+  color: var(--nse-colour-label, #1d2229);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 28%), 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] [data-nse-part="item"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] [data-nse-part="item"] {
+  color: inherit;
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] [data-nse-part="item"][data-nse-role="destructive"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] [data-nse-part="item"][data-nse-role="destructive"] {
+  color: #d93025;
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="swipe-actions"] > [data-nse-part="button"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="swipe-actions"] > [data-nse-part="button"] {
+  color: #fff;
+  background: var(--nse-atmo-accent, #2e7de1);
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="swipe-actions"] > [data-nse-part="button"][data-nse-role="destructive"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="swipe-actions"] > [data-nse-part="button"][data-nse-role="destructive"] {
+  background: #d93025;
+}

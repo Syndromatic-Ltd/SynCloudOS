@@ -168,6 +168,7 @@ async function bundle({ entry, packageDirectory, themeNames }) {
       // shared NSE styles/chunks into multi-megabyte base64 blobs.
       assetsInlineLimit: 0,
       outDir: packageDirectory,
+      minify: false,
       sourcemap: true,
       cssCodeSplit: true,
       lib: {

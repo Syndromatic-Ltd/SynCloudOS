@@ -166,10 +166,10 @@
 }
 
 /* Same 50px circular end-cap geometry as the NSE Preferences Back control, unless bar-matched (#40). */
-.nse-app-topbar-slot-left .webspring-application-navigation-back:not([data-nse-back-style="bar"]).nse-control-button.nse-extended-tool-button,
-:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back:not([data-nse-back-style="bar"]).nse-control-button.nse-extended-tool-button,
-.nse-app-topbar-metal-leading .webspring-application-navigation-back:not([data-nse-back-style="bar"]).nse-control-button.nse-extended-tool-button,
-:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back:not([data-nse-back-style="bar"]).nse-control-button.nse-extended-tool-button {
+.nse-app-topbar-slot-left .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+.nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
   position: relative;
   width: 50px;
   min-width: 50px;
@@ -180,10 +180,10 @@
   overflow: visible;
 }
 
-.nse-app-topbar-slot-left .webspring-application-navigation-back:not([data-nse-back-style="bar"]) .nse-control-button-icon,
-:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back:not([data-nse-back-style="bar"]) .nse-control-button-icon,
-.nse-app-topbar-metal-leading .webspring-application-navigation-back:not([data-nse-back-style="bar"]) .nse-control-button-icon,
-:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back:not([data-nse-back-style="bar"]) .nse-control-button-icon {
+.nse-app-topbar-slot-left .webspring-application-navigation-back .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back .nse-control-button-icon,
+.nse-app-topbar-metal-leading .webspring-application-navigation-back .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back .nse-control-button-icon {
   position: absolute;
   inset: 0 -25px;
   width: auto;
@@ -192,6 +192,15 @@
   display: grid;
   place-items: center;
   pointer-events: none;
+}
+
+.nse-app-topbar-slot-left .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+.nse-app-topbar-metal-leading .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon {
+  position: static;
+  inset: auto;
+  display: inline-flex;
 }
 
 .webspring-application-navigation-chrome-balance,

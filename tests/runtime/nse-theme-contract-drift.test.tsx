@@ -99,6 +99,10 @@ import { ChronosphereEnvironmentProvider, type ChronosphereEnvironment } from ".
 import { createChronosphereAppSubject } from "../../src/NSE/Chronosphere/chronosphereSubject";
 import { defaultChronosphereLabels } from "../../src/NSE/Chronosphere/chronosphereViewTypes";
 import { NSEButton } from "../../src/NSE/Controls/Buttons/NSEButton";
+import { NSEImageView } from "../../src/NSE/public/controls";
+import { NSEPickerView } from "../../src/NSE/Controls/Values/NSEPickerView";
+import { NSEStepper } from "../../src/NSE/Controls/Values/NSEStepper";
+import { NSETableView } from "../../src/NSE/DataViews/Table";
 import { NSESegmentedControl } from "../../src/NSE/Controls/Values/NSESegmentedControl";
 import { NSEBox, NSESwitch } from "../../src/NSE/Controls/Fields/NSEFields";
 import { NSEPopUpButton } from "../../src/NSE/Menus/NSEPopUpButton";
@@ -1145,6 +1149,7 @@ it("renders the archive preparation, grid, timeline and version detail hooks", a
       DetailFocusScopeComponent={({ children }) => <>{children}</>} PushButtonComponent={NSEButton} />
   </ChronosphereEnvironmentProvider></Host>);
   try {
+    collect();
     const stack = document.querySelector('[data-nse-control="chronosphere"][data-nse-style="stack"]');
     const card = stack?.querySelector('[data-nse-part="cell"][data-nse-role="stack"][data-nse-selected]');
     expect(card).toBeTruthy();
@@ -1189,6 +1194,81 @@ it("renders the instance colour hooks", async () => {
   expect(view.container.querySelectorAll('[data-nse-custom-bezel="true"]').length).toBeGreaterThanOrEqual(3);
   await waitFor(() => expect(view.container.querySelector('[data-nse-control="toolbar-item"][data-nse-selected]')).toBeTruthy());
   collect();
+});
+
+it("renders Beta 3 picker-view, button alignment/borderless, large stepper, pane-less outline, table rowMenu/swipe and bar back hooks", () => {
+  const tree = new NSETreeController({
+    id: "beta3-contract-outline",
+    content: [{ id: "g1", label: "Group", children: [{ id: "a", label: "Alpha", children: [] }] }],
+    getId: (item: { id: string }) => item.id,
+    getChildren: (item: { children: { id: string; label: string; children: never[] }[] }) => item.children,
+    withChildren: (item, children) => ({ ...item, children }),
+    owner: nseUnowned,
+  });
+  const rows = new NSEArrayController({
+    id: "beta3-contract-table",
+    content: [{ id: "r1", title: "Bench Press" }],
+    getId: (item: { id: string }) => item.id,
+    owner: nseUnowned,
+  });
+  try {
+    const view = render(<Host>
+      <NSEPickerView
+        aria-label="Weight"
+        components={[{ id: "kg", rows: [{ label: "60" }, { label: "62.5", disabled: true }], selectedRow: 0 }]}
+      />
+      <NSEPickerView
+        aria-label="Disabled Weight"
+        disabled
+        components={[{ id: "kg", rows: [{ label: "60" }], selectedRow: 0 }]}
+      />
+      <NSEButton title="Borderless" isBordered={false} />
+      <NSEButton title="Inline" bezelStyle="inline" />
+      <NSEButton title="Left" alignment="left" />
+      <NSEButton title="Right" alignment="right" />
+      <NSEButton title="Centre" alignment="centre" />
+      <NSEButton title="Justified" alignment="justified" />
+      <NSEButton title="Natural" alignment="natural" />
+      <NSEStepper aria-label="Reps" controlSize="large" value={8} minimum={1} maximum={20} onValueChange={() => {}} />
+      <NSEStepper aria-label="Mini Reps" controlSize="mini" value={8} minimum={1} maximum={20} onValueChange={() => {}} />
+      <NSEImageView src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Zoomable" controls />
+      <NSEOutlineView
+        controller={tree}
+        aria-label="Pane-less Outline"
+        drawsBackground={false}
+        idForItem={item => item.id}
+        labelForItem={item => item.label}
+        childrenForItem={item => item.children}
+      />
+      <NSETableView
+        adapter={{ controller: rows, idForItem: item => item.id, labelForItem: item => item.title }}
+        viewportBlockSize="content"
+        aria-label="Exercises"
+        columns={[{ id: "title", title: "Exercise", width: { min: 80, ideal: 160, max: 320 }, value: item => item.title }]}
+        rowMenu={() => [{ id: "edit", title: "Edit", onSelect: () => {} }, { id: "delete", title: "Delete", role: "destructive", onSelect: () => {} }]}
+        trailingSwipeActions={() => [{ id: "del", title: "Delete", role: "destructive", onTrigger: () => {} }]}
+      />
+      <ApplicationNavigationBackButton label="Workouts" showLabel onActivate={() => {}} />
+      <div data-nse-control="sheet" data-nse-style="stack">
+        <div data-nse-part="backdrop" />
+        <section data-nse-part="sheet">
+          <div data-nse-part="handle"><span data-nse-part="indicator" /></div>
+        </section>
+      </div>
+    </Host>);
+    const menuTrigger = view.container.querySelector<HTMLButtonElement>('[data-nse-part="row-menu"] > [data-nse-part="button"]');
+    if (menuTrigger) fireEvent.click(menuTrigger);
+    const row = view.container.querySelector<HTMLElement>('[data-nse-control="table-view"] [data-nse-part="row"]');
+    if (row) {
+      fireEvent.pointerDown(row, { pointerId: 1, clientX: 200, clientY: 20 });
+      fireEvent.pointerMove(row, { pointerId: 1, clientX: 100, clientY: 20 });
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: 100, clientY: 20 });
+    }
+    collect();
+  } finally {
+    tree.dispose();
+    rows.dispose();
+  }
 });
 
 // A chosen menu row flashes before its menu acts and fades: drive the real flash on each open menu's first row.
