@@ -61,7 +61,10 @@ export function createFakeVideoCapture(now: () => number): FakeVideoCaptureBundl
   const run = async <T>(operation: SynWareFakeVideoOperation, signal: AbortSignal | undefined, action: () => T): Promise<T> => {
     signal?.throwIfAborted();
     calls.push(Object.freeze({ operation, at: now() }));
-    if (mode === "deny") throw new DOMException(denialReason, "SecurityError");
+    if (mode === "deny") {
+      const message = denialReason.includes(operation) ? denialReason : `Fake capability "video.${operation}" is denied. ${denialReason}`;
+      throw new DOMException(message, "SecurityError");
+    }
     if (mode === "fail") throw failure;
     if (mode === "interrupt") throw new DOMException("The deterministic video capture fake was interrupted.", "AbortError");
     return action();

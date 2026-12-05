@@ -11,7 +11,7 @@ import { createSynWareValidator, deriveManifestForFolder, discoverProjectFolders
 import { deriveSynWareManifest, kebabCase, titleFromFolderName, assertUniqueBundleIdentifiers } from "../synware/project-derivation.mjs";
 import { scaffoldProjectFiles, scaffoldBundleIdentifier } from "../synware/create-synware.mjs";
 import { auditSynWareIdioms } from "../synware/idiom-audit.mjs";
-import { hostEntryFor, runLaunchCheck } from "./launch-check.mjs";
+import { hostEntryFor, runBrowserLaunchCheck, runLaunchCheck } from "./launch-check.mjs";
 import { normalizeBundleIdentifier } from "../../src/SynCloudOS/Identity/bundleIdentifier.mjs";
 import { applicationHostHints, bundlePaths, discoveryKeys, inside, json, projectContext, sdkName, slash, viteHints } from "./project.mjs";
 import { docSections, lookupSdk, similarity } from "./lookup.mjs";
@@ -99,7 +99,13 @@ export async function validateProject(input={}) {
   let launch={ran:false,reason:"Skipped by launch: false."};
   if (input.launch!==false) {
     const checked=await runLaunchCheck(root);
-    launch={ran:checked.ran,...(checked.entry ? {entry:checked.entry} : {}),...(checked.limits ? {limits:checked.limits} : {}),...(checked.reason ? {reason:checked.reason} : {})};
+    launch={ran:checked.ran,...(checked.entry ? {entry:checked.entry} : {}),...(checked.limits ? {limits:checked.limits} : {}),...(checked.diagnostics ? {diagnostics:checked.diagnostics} : {}),...(checked.reason ? {reason:checked.reason} : {})};
+    findings.push(...checked.findings);
+  }
+  let browserLaunch={ran:false,reason:"Skipped unless browserLaunch: true."};
+  if (input.browserLaunch===true) {
+    const checked=await runBrowserLaunchCheck(root);
+    browserLaunch={ran:checked.ran,...(checked.entry ? {entry:checked.entry} : {}),...(checked.viewports ? {viewports:checked.viewports} : {}),...(checked.reason ? {reason:checked.reason} : {})};
     findings.push(...checked.findings);
   }
   // Audit the host and shell as well as applications: Webspring sites follow the same contract.
@@ -109,7 +115,7 @@ export async function validateProject(input={}) {
   if (shellEntry) for (const file of [shellEntry,resolve(dirname(shellEntry),"Info.ts")]) if (existsSync(file)) findings.push(...retiredWebspringNameFindings(file).map(finding=>({...finding,file:slash(relative(root,finding.file))})));
   const audit=input.idioms===false ? {findings:[],idiomAudit:null} : auditSynWareIdioms({root,sdkRoot:context.sdkRoot,applications:bundles.filter(bundle=>bundle.kind==="application" && bundle.ok),entries});
   findings.push(...audit.findings);
-  return {ok:findings.every(finding=>finding.severity==="warning"),idiomatic:audit.idiomAudit?.idiomatic ?? null,findings,bundles:bundles.map(({findings,...bundle})=>bundle),typescript,launch,host,idiomAudit:audit.idiomAudit};
+  return {ok:findings.every(finding=>finding.severity==="warning"),idiomatic:audit.idiomAudit?.idiomatic ?? null,findings,bundles:bundles.map(({findings,...bundle})=>bundle),typescript,launch,browserLaunch,host,idiomAudit:audit.idiomAudit};
 }
 /** Warn when an app opens or creates a document typeId not registered by any project integration. */
 function unprovisionedDocumentTypeWarnings(root, bundles) {

@@ -158,6 +158,21 @@ const figure = context.displayList;
 
 `drawDisplayList` scales the cached figure into its destination rectangle. To keep the figure's aspect ratio in view bounds of a different shape, pass an aspect-fitted destination rectangle. `layerContentsPlacement` positions the whole drawing layer; it doesn't move individual drawing commands. See [Graphics contexts](fx/graphics/contexts.md).
 
+## Application menu & Preferences
+
+Every windowed application exposes its application menu through `this.mainMenu` or `NSEToolbarItem.applicationMenu("gear")`. To add an application-specific Preferences item directly above System Preferences in the application menu, declare a `showPreferences()` action on your `NSEApplication` (or active window/view controller):
+
+```ts
+export default class NotesApplication extends NSEApplication {
+  @action({ title: "Notes Settings…" })
+  showPreferences() {
+    this.openPreferencesSheet();
+  }
+}
+```
+
+The framework automatically wires `<bundleIdentifier>.showPreferences` into the application menu whenever a handler is registered. If `@action({ title })` provides a custom title, that title is shown as the menu item label; otherwise the label defaults to `"Preferences…"`.
+
 ## Scaffolds and validation
 
 `npm run synware:create -- src/SynWare/Search.app` generates the separate-view pattern by default, with `Contents/Views/SearchView.tsx`; `--authoring inline` keeps the view in `index.tsx`. Add `--application-menu-toolbar` to create an `NSEWindowController` with `NSEToolbarItem.applicationMenu("gear")`. `--authoring function` opts into a function-component app, and it's the default for the hook-based `--fx` recipe scaffolds. Class views can use those recipe components, but asking for a class scaffold together with `--fx` is reported as an error before any file is written. The Developer MCP `scaffold` tool uses the same templates.

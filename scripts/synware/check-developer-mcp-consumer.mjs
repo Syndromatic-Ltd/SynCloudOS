@@ -52,9 +52,9 @@ try {
     assert.equal(dial.symbols[0]?.galleryExample,"Wrapping angle dial");
   }
   const created=await call("scaffold",{bundleIdentifier:"org.example.hello",name:"Hello",route:"/hello"});
-  // The default scaffold is class authoring: Info, index (NSEApplication), locale, test and Views/SearchView.
+  // The default scaffold is class authoring: Info, index (NSEApplication), locale, test and Views/HelloView.
   assert.equal(created.createdPaths.length,5);
-  assert(created.createdPaths.some(path=>path.endsWith("Contents/Views/SearchView.tsx")),JSON.stringify(created.createdPaths));
+  assert(created.createdPaths.some(path=>path.endsWith("Contents/Views/HelloView.tsx")),JSON.stringify(created.createdPaths));
   // A host entry that mounts the scaffold, so validate's launch check starts the packed app for real.
   writeFileSync(resolve(consumer.root,"index.html"),'<!doctype html><html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>\n');
   const hostEntry=(bundleIdentifier)=>'import { mountSynCloudOS } from "@syndromatic/syncloudos/browser";\nawait mountSynCloudOS({ element: document.getElementById("root")!, application: { bundleIdentifier: "'+bundleIdentifier+'" }, authentication: "disabled" });\n';
@@ -83,7 +83,7 @@ try {
   const atmo=await call("validate_theme",{path:"node_modules/@syndromatic/syncloudos/themes/Atmo.scostheme"});
   assert.equal(atmo.ok,true,JSON.stringify(atmo.errors));
   assert.deepEqual(atmo.warnings,[],JSON.stringify(atmo.warnings.slice(0,20)));
-  const view=resolve(consumer.root,"src/SynWare/Hello.app/Contents/Views/SearchView.tsx");
+  const view=resolve(consumer.root,"src/SynWare/Hello.app/Contents/Views/HelloView.tsx");
   const originalView=readFileSync(view,"utf8");
   writeFileSync(view,originalView+"\nconst invalidControl = <button>Save</button>;\n");
   const misuse=await call("validate",{typescript:false,launch:false});

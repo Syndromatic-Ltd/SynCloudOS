@@ -157,31 +157,42 @@ function referencesIn(file) {
     return references;
   }
   const stripped = text.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/<!--[\s\S]*?-->/gu, "");
-  return [...stripped.matchAll(/["']([^"']+)["']|url\(\s*([^)'"\s]+)\s*\)/gu)].map(match => match[1] ?? match[2]);
+  return [...stripped.matchAll(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^)'"\s]+))\s*\)|["']([^"']+)["']/gu)].map(match => match[1] ?? match[2] ?? match[3] ?? match[4]);
 }
 
 /** Warn only about static references, never claim that dynamic assets can safely be deleted. */
 export function inspectUnusedResources({ root, applications, files }) {
   const resources = [], metadata = [];
-  const visit = directory => {
+  const visitResources = directory => {
     if (!existsSync(directory)) return;
     for (const item of readdirSync(directory, { withFileTypes: true })) {
       if (item.isSymbolicLink()) continue;
       const file = resolve(directory, item.name);
-      if (item.isDirectory()) visit(file);
+      if (item.isDirectory()) visitResources(file);
       else if (RESOURCE_EXTENSIONS.has(extname(item.name).toLowerCase())) resources.push(file);
+    }
+  };
+  const visitStylesAndMarkup = directory => {
+    if (!existsSync(directory)) return;
+    for (const item of readdirSync(directory, { withFileTypes: true })) {
+      if (item.isSymbolicLink() || item.name === "node_modules" || item.name === "__tests__") continue;
+      const file = resolve(directory, item.name);
+      if (item.isDirectory()) visitStylesAndMarkup(file);
+      else if (extname(item.name).toLowerCase() === ".css") metadata.push(file);
     }
   };
   for (const application of applications) {
     const directory = resolve(root, application.directory);
-    visit(resolve(directory, "Contents/Resources"));
+    visitResources(resolve(directory, "Contents/Resources"));
+    visitStylesAndMarkup(resolve(directory, "Contents"));
     metadata.push(resolve(directory, "Contents/Info.ts"));
   }
   const references = [...new Set([...files, ...metadata])].flatMap(referencesIn);
   const used = (file, refs) => {
     const name = basename(file), stem = basename(file, extname(file));
     return refs.some(reference => {
-      const cleaned = reference.replace(/[?#].*$/u, "").replaceAll("\\", "/");
+      let cleaned = reference.replace(/[?#].*$/u, "").replaceAll("\\", "/");
+      try { cleaned = decodeURIComponent(cleaned); } catch {}
       const tail = cleaned.split("/").pop();
       return tail === name || tail === stem || (tail?.length >= 5 && (tail.endsWith("-") || tail.startsWith("-")) && name.includes(tail));
     });

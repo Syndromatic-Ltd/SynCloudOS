@@ -128,40 +128,42 @@ ${selected.length ? '      <NSEStackItem id="result" visibilityPriority={100}><p
 function scaffoldClassFiles(bundleIdentifier, title, authoring, applicationMenuToolbar) {
   const files = scaffoldFiles(bundleIdentifier, [], title, "function");
   const separate = authoring === "separate";
+  const viewName = pascalClassName(title, "View");
+  const controllerName = pascalClassName(title, "ViewController");
   const view = `  return <section aria-label={${JSON.stringify(title)}}>
     <NSESearchField aria-label="Search" binding={controller.queryBinding} />
     <NSEButton title="Clear search" action={controller.clearSearchAction} />
   </section>;`;
   files.set("Contents/index.tsx", `import { NSEApplication, NSEViewController, observable, bind, action, actionRef, type NSEBinding${applicationMenuToolbar ? ", NSEWindowController" : ", SCOS"} } from "@syndromatic/syncloudos";
-${applicationMenuToolbar ? 'import { NSEToolbar, NSEToolbarItem } from "@syndromatic/syncloudos/nse";\n' : 'import { NSEMenu } from "@syndromatic/syncloudos/nse";\n'}${separate ? 'import { SearchView } from "./Views/SearchView";' : 'import { NSESearchField, NSEButton } from "@syndromatic/syncloudos/nse/controls";'}
-export class SearchViewController extends NSEViewController {
+${applicationMenuToolbar ? 'import { NSEToolbar, NSEToolbarItem } from "@syndromatic/syncloudos/nse";\n' : 'import { NSEMenu } from "@syndromatic/syncloudos/nse";\n'}${separate ? `import { ${viewName} } from "./Views/${viewName}";` : 'import { NSESearchField, NSEButton } from "@syndromatic/syncloudos/nse/controls";'}
+export class ${controllerName} extends NSEViewController {
   @observable accessor query = "";
-  readonly queryBinding: NSEBinding<string> = bind<SearchViewController, "query">(this, "query");
-  readonly clearSearchAction = actionRef(SearchViewController, "clearSearch");
+  readonly queryBinding: NSEBinding<string> = bind<${controllerName}, "query">(this, "query");
+  readonly clearSearchAction = actionRef(${controllerName}, "clearSearch");
   @action clearSearch() { this.query = ""; return this.query; }
-${separate ? '  static override view = SearchView;' : `  override renderView() {
+${separate ? `  static override view = ${viewName};` : `  override renderView() {
     const controller = this;
 ${view}
   }`}
 }
 
 ${applicationMenuToolbar ? `class MainWindow extends NSEWindowController {
-  static override contentViewControllerClass = SearchViewController;
+  static override contentViewControllerClass = ${controllerName};
   override windowDidLoad() {
     const menu = NSEToolbarItem.applicationMenu("gear");
     this.window.toolbar = new NSEToolbar({ identifier: "main-toolbar", items: [menu], defaultItemIdentifiers: [menu.id] });
   }
 }\n\n` : ""}export default class SynWareApplication extends NSEApplication {
-${applicationMenuToolbar ? "  static override mainWindow = MainWindow;" : `  static override mainViewController = SearchViewController;
+${applicationMenuToolbar ? "  static override mainWindow = MainWindow;" : `  static override mainViewController = ${controllerName};
   override applicationDidFinishLaunching() {
     this.mainMenu = new NSEMenu({ owner: this, runtime: SCOS.menus.runtime, title: ${JSON.stringify(title)}, items: [] });
   }`}
 }
 `);
-  if (separate) files.set("Contents/Views/SearchView.tsx", `import { NSESearchField, NSEButton } from "@syndromatic/syncloudos/nse/controls";
-import type { SearchViewController } from "../index";
+  if (separate) files.set(`Contents/Views/${viewName}.tsx`, `import { NSESearchField, NSEButton } from "@syndromatic/syncloudos/nse/controls";
+import type { ${controllerName} } from "../index";
 
-export function SearchView({ controller }: { readonly controller: SearchViewController }) {
+export function ${viewName}({ controller }: { readonly controller: ${controllerName} }) {
 ${view}
 }
 `);

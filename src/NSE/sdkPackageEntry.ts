@@ -577,6 +577,8 @@ export {
  * Use presentAsPopover for the view-controller presentation's adaptive policy. */
 export { NSEPopover } from "./Overlays/NSEPopover";
 export type { NSEPopoverProps } from "./Overlays/NSEPopover";
+export { StandaloneControlHost } from "./Overlays/NSEStandaloneControlHost";
+export type { StandaloneControlHostProps } from "./Overlays/NSEStandaloneControlHost";
 export { useNSEOverlayProvider } from "./Overlays/OverlayProvider";
 export type {
   NSEPopupProps,

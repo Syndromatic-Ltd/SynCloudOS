@@ -29,6 +29,7 @@ export {
   createFakeWindowClient,
   createSynWareTestHost,
   createSynWareTesting,
+  StandaloneControlHost,
 } from "./index";
 export type {
   CreateSynWareTestingOptions,
@@ -39,6 +40,7 @@ export type {
   FakeClipboardAdapter,
   FakeStorageAdapter,
   FakeWindowClientControl,
+  StandaloneControlHostProps,
   SynWareFakeAnimationOperation,
   SynWareFakeAudioOperation,
   SynWareFakeBrowserOperation,

@@ -12,6 +12,35 @@ npm install --save-dev vitest jsdom @testing-library/react
 
 Mark DOM tests with `// @vitest-environment jsdom` (or set `environment: "jsdom"` in the Vitest config) and pass that environment's `document` to the host.
 
+When consuming `@syndromatic/syncloudos` from `node_modules` in Vitest, inline the SDK package so Vite transforms its CSS and TypeScript/JSX entries cleanly inside Vitest's module runner:
+
+```ts
+// vitest.config.ts
+export default {
+  test: {
+    environment: "jsdom",
+    server: {
+      deps: {
+        inline: [/@syndromatic\/syncloudos/],
+      },
+    },
+  },
+};
+```
+
+For unit tests that render individual NSE controls (such as `NSEPopUpButton`, `NSEMenu`, or `NSEPopover`) outside a full `createSynWareTestHost`, wrap them in `StandaloneControlHost` from `@syndromatic/syncloudos/sdk/testing` so overlay, focus, and scheduler authorities are provided cleanly:
+
+```tsx
+import { StandaloneControlHost } from "@syndromatic/syncloudos/sdk/testing";
+import { NSEPopUpButton } from "@syndromatic/syncloudos/nse/controls";
+
+render(
+  <StandaloneControlHost>
+    <NSEPopUpButton items={[{ value: "a", title: "Alpha" }]} value="a" />
+  </StandaloneControlHost>,
+);
+```
+
 In a framework checkout, `npm test` runs the suite in two Vitest projects, one after the other: `heavy` (CPU-heavy source scanners, counterpart checks and timing budgets) and then `unit` (everything else). Tests that install the packed SDK archive into a temporary project run separately: `npm run sdk:build`, then `npm run test:packaging`.
 
 ## A first test
