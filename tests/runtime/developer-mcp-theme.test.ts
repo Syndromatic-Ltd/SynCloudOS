@@ -6,6 +6,7 @@ import { scaffoldTheme, validateTheme } from "../../scripts/developer-mcp/themes
 import { assertReviewedPackageFiles } from "../../scripts/synware/sdk-package-manifest.mjs";
 
 const repository = resolve(import.meta.dirname, "../..");
+const sdkVersion = JSON.parse(readFileSync(resolve(repository, "package.json"), "utf8")).version as string;
 const contract = JSON.parse(readFileSync(resolve(repository, "tooling/nse-theme-contract.json"), "utf8"));
 const atmo = JSON.parse(readFileSync(resolve(repository, "src/Themes/Atmo.scostheme/Contents/Theme.json"), "utf8"));
 const structuralParts = new Set<string>(contract.structuralParts ?? []);
@@ -16,7 +17,7 @@ beforeEach(() => {
   writeFileSync(join(project, "package.json"), JSON.stringify({ name: "theme-consumer" }));
   const installed = join(project, "node_modules/@syndromatic/syncloudos");
   mkdirSync(join(installed, "tooling"), { recursive: true });
-  writeFileSync(join(installed, "package.json"), JSON.stringify({ name: "@syndromatic/syncloudos", version: "1.0.0-beta.2" }));
+  writeFileSync(join(installed, "package.json"), JSON.stringify({ name: "@syndromatic/syncloudos", version: sdkVersion }));
   cpSync(resolve(repository, "tooling/nse-theme-contract.json"), join(installed, "tooling/nse-theme-contract.json"));
   mkdirSync(join(installed, "themes/Atmo.scostheme/Contents"), { recursive: true });
   cpSync(resolve(repository, "src/Themes/Atmo.scostheme/Contents/Theme.json"), join(installed, "themes/Atmo.scostheme/Contents/Theme.json"));

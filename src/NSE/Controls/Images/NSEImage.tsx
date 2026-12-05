@@ -241,7 +241,7 @@ export interface NSEImageViewProps extends Omit<SizeableImageProps, "ref" | "aut
   wantsLayer?: boolean;
   /** NSImageView.imageScaling. Default `proportionallyUpOrDown`. */
   imageScaling?: NSEImageScaling;
-  /** Show the +/− zoom controls. Default true. */
+  /** Show the +/− zoom controls. Default false (matching AppKit NSImageView) (#5). */
   controls?: boolean;
   zoomInLabel?: string;
   zoomOutLabel?: string;
@@ -260,7 +260,7 @@ optional +/− zoom controls. Wheel and double-click zoom; drag pans once the im
 export const NSEImageView = forwardRef<NSEImageViewHandle, NSEImageViewProps>(function NSEImageView({
   wantsLayer = false,
   imageScaling = "proportionallyUpOrDown",
-  controls = true,
+  controls = false,
   zoomInLabel = "Zoom in",
   zoomOutLabel = "Zoom out",
   className = "",

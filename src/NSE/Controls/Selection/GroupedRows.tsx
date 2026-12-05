@@ -25,9 +25,15 @@ import { classes } from "../Core/nseControlsShared";
 
 export type GroupedRowsEdge = "first" | "middle" | "last" | "only";
 
-export interface GroupedRowsProps extends Omit<NSEBoxProps, "children"> {
+export interface GroupedRowsProps extends Omit<NSEBoxProps, "children" | "onToggle"> {
   /** Direct GroupedRow children; adjacent row bevels form the shared seams. */
   readonly children: ReactNode;
+  /** Optional disclosure state; when paired with `onToggle`, toggles row visibility (#38). */
+  readonly expanded?: boolean;
+  /** Optional toggle callback for collapsible grouped sections. */
+  readonly onToggle?: (nextExpanded: boolean) => void;
+  /** Optional footer row rendered beneath the rows inside the group box. */
+  readonly footer?: ReactNode;
 }
 
 function edgeFor(index: number, count: number): GroupedRowsEdge {
@@ -45,22 +51,37 @@ function edgeFor(index: number, count: number): GroupedRowsEdge {
  * It also publishes the frame-minus-inset edge geometry for every selected,
  * held, and focused paint layer.
  */
-export function GroupedRows({ children, className = "", ...props }: GroupedRowsProps) {
+export function GroupedRows({ children, className = "", expanded = true, onToggle, footer, title, ...props }: GroupedRowsProps) {
   const items = Children.toArray(children).filter(isValidElement) as Array<ReactElement<Record<string, unknown>>>;
+  const resolvedTitle = onToggle ? (
+    <button
+      type="button"
+      className="nse-control-grouped-list-disclosure"
+      data-nse-part="disclosure"
+      aria-expanded={expanded}
+      onClick={() => onToggle(!expanded)}
+      style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}
+    >
+      <span aria-hidden="true" style={{ display: "inline-block", fontSize: "0.75em", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 140ms ease" }}>▸</span>
+      <span>{title}</span>
+    </button>
+  ) : title;
 
   return (
     <NSEBox
       {...props}
+      title={resolvedTitle}
       className={classes("nse-control-grouped-list", className)}
       data-nse-style="grouped" data-nse-grouped-list="true"
       data-nse-grouped-list-inner-radius="frame-minus-row-inset"
-
+      data-nse-expanded={expanded ? "true" : "false"}
     >
-      {items.map((item, index) => cloneElement(item, {
+      {expanded ? items.map((item, index) => cloneElement(item, {
         "data-nse-grouped-list-edge": edgeFor(index, items.length),
         "data-nse-position": items.length === 1 ? "single" : edgeFor(index, items.length),
         key: item.key ?? `nse-grouped-list-item-${index}`,
-      }))}
+      })) : null}
+      {expanded && footer ? <div data-nse-part="footer" className="nse-control-grouped-list-footer">{footer}</div> : null}
     </NSEBox>
   );
 }

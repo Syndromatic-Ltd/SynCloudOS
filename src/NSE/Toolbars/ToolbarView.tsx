@@ -264,9 +264,13 @@ function ConfiguredToolbar({
           );
         }
         const tint = item.bordered ? item.backgroundTintColour : undefined;
-        // The allocation is the whole slot, including its inline margins.
+        const intrinsicLabelOnly = snapshot.displayMode === "label-only" && item.minimumWidth === undefined && item.idealWidth === undefined;
+        // The allocation is the whole slot, including its inline margins; label-only items without explicit widths size intrinsically (#6).
         const itemStyle: CSSVarStyle = {
-          inlineSize: `calc(${entry.allocatedWidth}px - 2 * var(--nse-toolbar-item-inline-margin, 0px))`,
+          inlineSize: intrinsicLabelOnly
+            ? "max-content"
+            : `calc(${entry.allocatedWidth}px - 2 * var(--nse-toolbar-item-inline-margin, 0px))`,
+          ...(intrinsicLabelOnly ? { minInlineSize: "max-content", paddingInline: "10px" } : {}),
           ...(tint === undefined ? {} : { "--nse-background-tint-colour": tint }),
         };
         const itemAppearanceState: ChromeVisualState = !item.enabled

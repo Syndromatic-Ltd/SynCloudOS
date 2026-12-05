@@ -63,7 +63,10 @@ export type NSEButtonType = "momentaryPushIn" | "pushOnPushOff" | "toggle" | "sw
  * - `texturedRounded` is the toolbar and inspector button;
  * - `disclosure` is the triangle that shows and hides a section, used with `pushOnPushOff`.
  */
-export type NSEBezelStyle = "rounded" | "texturedRounded" | "disclosure";
+export type NSEBezelStyle = "rounded" | "texturedRounded" | "disclosure" | "inline";
+
+/** NSControl.Alignment for button title and image layout (#28). `"justified"` places title leading and image trailing. */
+export type NSEButtonAlignment = "natural" | "left" | "centre" | "center" | "right" | "justified";
 
 /** NSControl.ImagePosition: where the image sits against the title. */
 export type NSEImagePosition = "noImage" | "imageOnly" | "imageLeading" | "imageTrailing";
@@ -87,6 +90,10 @@ export interface NSEButtonProps<Payload = unknown>
   readonly title?: ReactNode;
   readonly buttonType?: NSEButtonType;
   readonly bezelStyle?: NSEBezelStyle;
+  /** NSButton.isBordered. Set `false` (or `bezelStyle="inline"`) for a borderless button at container height (#36). */
+  readonly isBordered?: boolean;
+  /** NSControl.alignment: aligns title/image (`"justified"` puts title leading and image trailing) (#28). */
+  readonly alignment?: NSEButtonAlignment;
   /** One CSS colour for the bezel. */
   readonly bezelColour?: string;
   /** One CSS colour for the title and template image. */
@@ -190,6 +197,8 @@ const PushButtonCell = forwardRef<HTMLButtonElement, NSEButtonProps>(function Pu
     title,
     buttonType = "momentaryPushIn",
     bezelStyle = "rounded",
+    isBordered = true,
+    alignment,
     bezelColour,
     contentTintColour,
     image,
@@ -247,6 +256,8 @@ const PushButtonCell = forwardRef<HTMLButtonElement, NSEButtonProps>(function Pu
   const shownImage = position === "noImage" || image == null ? null : <ControlImage image={image} />;
   const label = accessibleTitle(title);
   const disclosure = bezelStyle === "disclosure";
+  const borderless = isBordered === false || bezelStyle === "inline";
+  const normalizedAlignment = alignment === "center" ? "centre" : alignment;
   const { style, ...colourHooks } = buttonColourOverrides(bezelColour, contentTintColour, props.style);
 
   return (
@@ -254,14 +265,17 @@ const PushButtonCell = forwardRef<HTMLButtonElement, NSEButtonProps>(function Pu
       ref={element}
       className={classes(
         disclosure ? "nse-control-disclosure-button" : "nse-control-button",
-        bezelStyle === "texturedRounded" && "nse-extended-tool-button",
-        bezelStyle === "rounded" && position === "imageOnly" && "nse-control-icon-button",
+        bezelStyle === "texturedRounded" && !borderless && "nse-extended-tool-button",
+        bezelStyle === "rounded" && !borderless && position === "imageOnly" && "nse-control-icon-button",
+        borderless && "nse-control-button-borderless",
         className,
       )}
       type={type}
       title={toolTip ?? (position === "imageOnly" ? label : undefined)}
-      data-tone={disclosure ? undefined : tone}
+      data-tone={disclosure || borderless ? undefined : tone}
       data-bezel-style={bezelStyle}
+      data-bordered={borderless ? "false" : undefined}
+      data-alignment={normalizedAlignment}
       data-pressed={drawnPressed ? "true" : "false"}
       data-press-active={press.active ? "true" : "false"}
       data-key-equivalent={keyEquivalent === "\r" ? "default" : undefined}
@@ -283,10 +297,10 @@ const PushButtonCell = forwardRef<HTMLButtonElement, NSEButtonProps>(function Pu
         triggerNSEControlHapticForEvent(resolveNSEControlHaptic(haptic, TONE_HAPTICS[tone]), event, !disabled);
       }}
       {...props}
-      style={nseMinimumControlProperties(style)}
+      style={borderless ? style : nseMinimumControlProperties(style)}
       {...colourHooks}
       {...theme.events}
-      {...nseControlHooks({ control: (props as { "data-nse-control"?: NSEThemeControlName })["data-nse-control"] ?? "button", state: presentation?.state ?? state ?? "off", highlighted: isHighlighted || press.active, selected: drawnPressed, tracking: press.active, enabled: !disabled, hovered: theme.hovered, focused: theme.focused, variants: { "bezel-style": bezelStyle, "control-size": controlSize ?? "regular", "button-type": buttonType, "image-position": position, ...(appearance ? { "appearance-name": appearance } : {}), ...(keyEquivalent ? { "key-equivalent": keyEquivalent, ...(keyEquivalent === "\r" ? { role: "default" } : {}) } : {}), ...(hasDestructiveAction ? { "has-destructive-action": "true" } : {}) } })}
+      {...nseControlHooks({ control: (props as { "data-nse-control"?: NSEThemeControlName })["data-nse-control"] ?? "button", state: presentation?.state ?? state ?? "off", highlighted: isHighlighted || press.active, selected: drawnPressed, tracking: press.active, enabled: !disabled, hovered: theme.hovered, focused: theme.focused, variants: { "bezel-style": bezelStyle, "control-size": controlSize ?? "regular", "button-type": buttonType, "image-position": position, ...(borderless ? { bordered: "false" } : {}), ...(normalizedAlignment ? { alignment: normalizedAlignment } : {}), ...(appearance ? { "appearance-name": appearance } : {}), ...(keyEquivalent ? { "key-equivalent": keyEquivalent, ...(keyEquivalent === "\r" ? { role: "default" } : {}) } : {}), ...(hasDestructiveAction ? { "has-destructive-action": "true" } : {}) } })}
       data-nse-part={(props as Record<string, unknown>)["data-nse-part"] as string ?? "background"}
     >
       <span data-nse-part="bezel" aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />

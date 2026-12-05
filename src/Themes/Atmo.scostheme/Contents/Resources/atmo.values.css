@@ -619,26 +619,39 @@
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"],
 :scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]),
 :where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"] {
+  display:inline-block;
+  box-sizing:border-box;
   min-block-size:11px;
   inline-size:160px;
   max-inline-size:100%;
   block-size:11px;
-  border:solid transparent;
-  border-width:0 6px;
-  border-image:var(--nse-atmo-pg-track)0 6 0 6 fill stretch;
+  overflow:hidden;
+  border-radius:5.5px;
+  border:1px solid rgba(0, 0, 0, 0.34);
+  background:linear-gradient(180deg, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.05) 55%, rgba(255, 255, 255, 0.36));
+  box-shadow:inset 0 1px 2px rgba(0, 0, 0, 0.24), 0 1px 0 rgba(255, 255, 255, 0.45);
+  --nse-atmo-level-fill:linear-gradient(180deg, color-mix(in srgb, var(--nse-atmo-accent, #4e9ae3), white 24%) 0%, var(--nse-atmo-accent, #3182d0) 56%, color-mix(in srgb, var(--nse-atmo-accent, #226ab3), black 14%) 100%);
   --nse-atmo-level-tint:none;
+}
+
+:scope[data-nse-colour-scheme-resolved="dark"] :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"],
+:scope [data-nse-colour-scheme-resolved="dark"] :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"],
+:scope:is([data-nse-colour-scheme-resolved="dark"]) :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"] {
+  border-color:rgba(0, 0, 0, 0.72);
+  background:linear-gradient(180deg, rgba(0, 0, 0, 0.48), rgba(14, 18, 24, 0.36) 60%, rgba(255, 255, 255, 0.06));
+  box-shadow:inset 0 1px 2px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"][data-nse-level="warning"],
 :scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"][data-nse-level="warning"]),
 :where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"][data-nse-level="warning"] {
-  --nse-atmo-level-tint:hue-rotate(185deg) saturate(1.9) brightness(1.08);
+  --nse-atmo-level-fill:linear-gradient(180deg, #f7d56b 0%, #e4a924 56%, #c6860f 100%);
 }
 
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"][data-nse-level="critical"],
 :scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"][data-nse-level="critical"]),
 :where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"][data-nse-level="critical"] {
-  --nse-atmo-level-tint:hue-rotate(150deg) saturate(2.4) brightness(0.92);
+  --nse-atmo-level-fill:linear-gradient(180deg, #f2746c 0%, #d4372f 56%, #a81f18 100%);
 }
 
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-webkit-meter-inner-element,
@@ -647,9 +660,13 @@
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-webkit-meter-bar,
 :scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-webkit-meter-bar),
 :where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"]::-webkit-meter-bar {
-  margin-inline:-6px;
+  margin:0;
+  inline-size:100%;
+  block-size:100%;
   background:transparent;
   border:0;
+  border-radius:inherit;
+  overflow:hidden;
 }
 
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-webkit-meter-optimum-value,
@@ -661,21 +678,38 @@
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-webkit-meter-even-less-good-value,
 :scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-webkit-meter-even-less-good-value),
 :where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"]::-webkit-meter-even-less-good-value {
-  min-inline-size:12px;
-  border:solid transparent;
-  border-width:0 6px;
-  border-image:var(--nse-atmo-pg-fill)0 6 0 6 fill stretch;
-  background:none;
+  min-inline-size:0;
+  block-size:100%;
+  border:0;
+  border-image:none;
+  border-radius:4px;
+  background:var(--nse-atmo-level-fill);
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, 0.36);
   filter:var(--nse-atmo-level-tint);
+}
+
+:scope [data-nse-control="level-indicator"][data-nse-type="discrete"]::-webkit-meter-bar,
+:scope:is([data-nse-control="level-indicator"][data-nse-type="discrete"])::-webkit-meter-bar {
+  -webkit-mask-image:repeating-linear-gradient(
+    to right,
+    #000 0 calc((100% / var(--nse-level-segments, 5)) - 2px),
+    transparent calc((100% / var(--nse-level-segments, 5)) - 2px) calc(100% / var(--nse-level-segments, 5))
+  );
+  mask-image:repeating-linear-gradient(
+    to right,
+    #000 0 calc((100% / var(--nse-level-segments, 5)) - 2px),
+    transparent calc((100% / var(--nse-level-segments, 5)) - 2px) calc(100% / var(--nse-level-segments, 5))
+  );
 }
 
 :scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-moz-meter-bar,
 :scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]::-moz-meter-bar),
 :where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"]::-moz-meter-bar {
-  border:solid transparent;
-  border-width:0 6px;
-  border-image:var(--nse-atmo-pg-fill)0 6 0 6 fill stretch;
-  background:none;
+  border:0;
+  border-image:none;
+  border-radius:4px;
+  background:var(--nse-atmo-level-fill);
+  box-shadow:inset 0 1px 0 rgba(255, 255, 255, 0.36);
   filter:var(--nse-atmo-level-tint);
 }
 
@@ -988,4 +1022,62 @@
 
 :scope [data-nse-control="segmented-control"] [data-nse-part="divider"] {
   background: transparent;
+}
+
+/* #18: Large touch-sized horizontal stepper (Atmo light & dark). */
+:scope [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"],
+:scope:is([data-nse-control="stepper"][data-nse-orientation="horizontal"]) > [data-nse-part="bezel"] {
+  border: 1px solid rgba(0, 0, 0, 0.34);
+  background: linear-gradient(180deg, #fafbfc 0%, #e1e4e8 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+:scope [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"]),
+:scope:is([data-nse-control="stepper"][data-nse-orientation="horizontal"]) > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"]) {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  color: #1f2833;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+:scope [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"])::before,
+:scope:is([data-nse-control="stepper"][data-nse-orientation="horizontal"]) > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"])::before {
+  content: none;
+}
+
+:scope [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > [data-nse-part="decrement"],
+:scope:is([data-nse-control="stepper"][data-nse-orientation="horizontal"]) > [data-nse-part="bezel"] > [data-nse-part="decrement"] {
+  border-inline-end: 1px solid rgba(0, 0, 0, 0.18);
+}
+
+:scope [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"]):active:not(:disabled),
+:scope:is([data-nse-control="stepper"][data-nse-orientation="horizontal"]) > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"]):active:not(:disabled) {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.06));
+}
+
+:scope [data-nse-control="stepper"][data-nse-orientation="horizontal"]:focus-visible > [data-nse-part="bezel"],
+:scope:is([data-nse-control="stepper"][data-nse-orientation="horizontal"]:focus-visible) > [data-nse-part="bezel"] {
+  box-shadow: var(--nse-atmo-focus-ring);
+}
+
+:scope[data-nse-colour-scheme-resolved="dark"] [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"],
+:scope [data-nse-colour-scheme-resolved="dark"] [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"],
+:scope:is([data-nse-colour-scheme-resolved="dark"]) [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] {
+  border-color: rgba(0, 0, 0, 0.72);
+  background: linear-gradient(180deg, #4b525c 0%, #30363f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+:scope[data-nse-colour-scheme-resolved="dark"] [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"]),
+:scope [data-nse-colour-scheme-resolved="dark"] [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"]),
+:scope:is([data-nse-colour-scheme-resolved="dark"]) [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > :is([data-nse-part="decrement"], [data-nse-part="increment"]) {
+  color: #edf1f6;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.65);
+}
+
+:scope[data-nse-colour-scheme-resolved="dark"] [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > [data-nse-part="decrement"],
+:scope [data-nse-colour-scheme-resolved="dark"] [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > [data-nse-part="decrement"],
+:scope:is([data-nse-colour-scheme-resolved="dark"]) [data-nse-control="stepper"][data-nse-orientation="horizontal"] > [data-nse-part="bezel"] > [data-nse-part="decrement"] {
+  border-inline-end-color: rgba(0, 0, 0, 0.45);
 }

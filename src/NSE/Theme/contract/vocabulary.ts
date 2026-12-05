@@ -6,7 +6,7 @@ export const nseThemeControls = Object.freeze([
   "progress-indicator", "text-field", "secure-text-field", "search-field", "combo-box", "token-field", "text-view",
   "box", "visual-effect-view", "matrix", "image-view", "stack-view", "split-view", "drawer", "grid-view", "scroll-view", "clip-view", "scroller",
   "table-view", "table-cell-view", "outline-view", "collection-view", "browser", "rule-editor", "predicate-editor",
-  "date-picker",
+  "date-picker", "picker-view",
   "menu", "menu-item", "menu-bar", "toolbar", "toolbar-item", "toolbar-customisation-palette", "path-control",
   "tab-view", "page-controller", "ruler-view", "window", "panel", "sheet", "popover", "alert", "tooltip",
   "colour-panel", "colour-well", "colour-sliders", "colour-swatches", "colour-wheel", "font-panel", "open-panel",
@@ -27,7 +27,7 @@ export const nseThemeParts = Object.freeze([
   "reveal", "reveal-glyph", "token-label", "token-disclosure", "indent", "tab-stop", "tab-stops",
   "circular-body", "linear-alternative", "segment-image",
   "increment", "decrement", "next", "previous", "cancel", "choose", "prompt", "recovery", "notice",
-  "actions", "effects", "swatch", "palette", "wheel", "crayon", "opacity", "brightness", "focus-indicator",
+  "actions", "effects", "swatch", "palette", "wheel", "crayon", "opacity", "brightness", "focus-indicator", "lens", "well", "row-menu", "swipe-actions",
 ] as const);
 
 export const nseThemeStates = Object.freeze(["state", "highlighted", "enabled", "selected", "hovered", "focused", "key-window", "tracking"] as const);
@@ -36,7 +36,7 @@ export const nseThemeVariants = Object.freeze([
   "login-presentation", "notification-presentation", "appearance-name", "key-equivalent", "has-destructive-action", "image-position",
   "sort-direction", "selection-highlight-style", "highlight-style", "material", "transparent", "custom-fill", "custom-border", "border-colour", "custom-bezel", "content-tint", "background-tint", "shadow", "shadow-suppressed", "validation", "value-state", "revealed", "indeterminate", "height", "expanded", "orientation", "alignment", "position", "placement", "flow", "style", "role", "type", "edge", "level",
   "pulls-down", "title-position", "border-type", "image-scaling", "text-role", "text-colour", "background-style", "editable", "date-picker-style", "date-picker-mode", "date-picker-elements", "navigation-placement", "navigation-flow", "distribution", "menu-flash", "menu-chosen", "brightness-placement", "toolbar-size-mode", "toolbar-bordered", "presentation", "content-border", "view-layer", "corner-curve", "surface-ink", "focus-style",
-  "suspended", "motion", "overlay-state", "transition", "titlebar",
+  "suspended", "motion", "overlay-state", "transition", "titlebar", "bordered", "draws-background",
 ] as const);
 
 export type NSEThemeControlName = typeof nseThemeControls[number];

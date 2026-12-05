@@ -195,14 +195,25 @@
         "tracking=true"
       ],
       "variants": {
+        "alignment": [
+          "centre",
+          "justified",
+          "left",
+          "natural",
+          "right"
+        ],
         "appearance-name": [
           "dark",
           "light"
         ],
         "bezel-style": [
           "disclosure",
+          "inline",
           "rounded",
           "texturedRounded"
+        ],
+        "bordered": [
+          "false"
         ],
         "button-type": [
           "momentaryPushIn",
@@ -969,6 +980,9 @@
         "selected"
       ],
       "variants": {
+        "draws-background": [
+          "false"
+        ],
         "expanded": [
           "false",
           "true"
@@ -1142,6 +1156,24 @@
           "native"
         ]
       }
+    },
+    "picker-view": {
+      "parts": [
+        "background",
+        "column",
+        "effects",
+        "label",
+        "lens",
+        "row",
+        "separator",
+        "well",
+        "wheel"
+      ],
+      "states": [
+        "enabled=false",
+        "selected"
+      ],
+      "variants": {}
     },
     "popover": {
       "parts": [
@@ -1609,8 +1641,13 @@
       ],
       "variants": {
         "control-size": [
+          "large",
+          "mini",
           "regular",
           "small"
+        ],
+        "orientation": [
+          "horizontal"
         ]
       }
     },

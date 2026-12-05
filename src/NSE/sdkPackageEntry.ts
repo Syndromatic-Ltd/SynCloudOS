@@ -142,6 +142,7 @@ export {
 } from "./Controls/Buttons/NSEButton";
 export type {
   NSEBezelStyle,
+  NSEButtonAlignment,
   NSEButtonControlSize,
   NSEButtonProps,
   NSEButtonType,
@@ -180,6 +181,11 @@ export {
 export {
   NSESegmentedControl,
 } from "./Controls/Values/NSESegmentedControl";
+export {
+  NSEPickerView,
+} from "./Controls/Values/NSEPickerView";
+export { GroupedRow } from "./Controls/Selection/GroupedRow";
+export { GroupedRows } from "./Controls/Selection/GroupedRows";
 export {
   NSESlider,
 } from "./Controls/Values/NSESlider";
@@ -714,6 +720,15 @@ export type {
   NSEComboBoxProps,
   NSETokenFieldProps,
 } from "./Controls/Completion/completionTypes";
+export type {
+  NSEPickerViewComponent,
+  NSEPickerViewDetentEvent,
+  NSEPickerViewHandle,
+  NSEPickerViewProps,
+  NSEPickerViewRow,
+} from "./Controls/Values/NSEPickerView";
+export type { GroupedRowProps } from "./Controls/Selection/GroupedRow";
+export type { GroupedRowsEdge, GroupedRowsProps } from "./Controls/Selection/GroupedRows";
 export type {
   NSENumericValueContract,
   NSEStepperValueContract,

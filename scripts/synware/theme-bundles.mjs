@@ -104,8 +104,11 @@ function validateSvg(source,label) {
 function localPath(root,from,url) {
   const svgData=/^data:image\/svg\+xml(?:;charset=utf-8)?(;base64)?,([\s\S]*)$/iu.exec(url);
   if(svgData) {
-    if(svgData[1]&&!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(svgData[2]))throw new TypeError('Invalid base64 SVG resource.');
-    const source=svgData[1]?new TextDecoder('utf-8',{fatal:true}).decode(Buffer.from(svgData[2],'base64')):decodeURIComponent(svgData[2]);
+    const rawPayload=svgData[2];
+    const fragmentMatch=/#[A-Za-z_][\w:.-]*$/u.exec(rawPayload);
+    const payload=fragmentMatch?rawPayload.slice(0,fragmentMatch.index):rawPayload;
+    if(svgData[1]&&!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(payload))throw new TypeError('Invalid base64 SVG resource.');
+    const source=svgData[1]?new TextDecoder('utf-8',{fatal:true}).decode(Buffer.from(payload,'base64')):decodeURIComponent(payload);
     validateSvg(source,from);return null;
   }
   if(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/u.test(url)) return null;

@@ -29,14 +29,110 @@
 .nse-outline-view [data-nse-part="row"],
 :where(:scope):is(.nse-outline-view) [data-nse-part="row"] {
   box-sizing: border-box;
-  padding-inline-start: calc(var(--nse-outline-level, 0) * var(--nse-outline-indentation, 16px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: calc(var(--nse-outline-level, 0) * var(--nse-outline-indentation, 16px) + 8px);
+  padding-inline-end: 10px;
+}
+
+/* Regular-style (non-source-list) outline view group rows, disclosure triangles & stacked cell text (#39). */
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="group-row"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="group-row"] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--nse-colour-secondary-label, #5c6673);
+  background: color-mix(in srgb, var(--nse-colour-control-background, #e8ecf1) 60%, transparent);
+  border-block-end: 1px solid color-mix(in srgb, var(--nse-colour-separator, rgb(0 0 0 / 12%)) 100%, transparent);
 }
 
 .nse-outline-view [data-nse-part="disclosure"],
 :where(:scope):is(.nse-outline-view) [data-nse-part="disclosure"] {
-  inline-size: 44px;
-  block-size: 44px;
+  inline-size: 24px;
+  block-size: 24px;
+  min-inline-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
   touch-action: manipulation;
+}
+
+.nse-outline-view [data-nse-part="label"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="label"] {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* Stacked NSETableCellView text and constrained 22px icons in both regular and source-list outlines (#11, #39). */
+.nse-outline-view [data-nse-part="cell-content"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.nse-outline-view [data-nse-part="cell-content"] > [data-nse-part="image"],
+.nse-outline-view [data-nse-part="leading"] > [data-nse-part="image"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] > [data-nse-part="image"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="leading"] > [data-nse-part="image"] {
+  flex: 0 0 auto;
+  inline-size: 22px;
+  block-size: 22px;
+  max-inline-size: 24px;
+  max-block-size: 24px;
+  object-fit: contain;
+}
+
+.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="text-content"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="text-content"] {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  line-height: 1.25;
+}
+
+.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="primary-text"],
+.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="primary-text"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+  font-size: 0.85em;
+  opacity: 0.72;
+}
+
+/* Pane-less mode (`drawsBackground={false}`): drops sidebar pane fill, grain & inset seam shadow (#41). */
+.nse-outline-container[data-nse-draws-background="false"]::after,
+:where(:scope):is(.nse-outline-container[data-nse-draws-background="false"])::after {
+  display: none;
+}
+
+.nse-outline-view[data-nse-draws-background="false"],
+:where(:scope):is(.nse-outline-view[data-nse-draws-background="false"]) {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding-block: 0;
 }
 
 .nse-outline-status,

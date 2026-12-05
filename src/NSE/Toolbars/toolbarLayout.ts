@@ -39,10 +39,14 @@ function commandWidth(
   item: Extract<NSEToolbarItem | ToolbarPresentedItem, { readonly kind: "command" }>,
   options: ToolbarLayoutOptions,
 ): number {
+  const hasExplicitWidth = item.minimumWidth !== undefined || item.idealWidth !== undefined;
   const minimum = finiteWidth(item.minimumWidth ?? 32);
   const ideal = finiteWidth(item.idealWidth ?? minimum);
   if (options.displayMode === "icon-only") return Math.max(28, Math.min(ideal, Math.max(minimum, 32)));
-  if (options.displayMode === "label-only") return Math.max(minimum, ideal);
+  if (options.displayMode === "label-only" && !hasExplicitWidth) {
+    const labelLen = typeof item.label === "string" ? item.label.length : 8;
+    return Math.max(56, Math.ceil(labelLen * 8 + 28));
+  }
   return Math.max(minimum, ideal);
 }
 

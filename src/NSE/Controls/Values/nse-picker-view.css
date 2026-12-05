@@ -1,0 +1,155 @@
+/* SynCloudOS — Copyright © 2026 Syndromatic Ltd. All rights reserved.
+ * Designed by Kavish Krishnakumar in Manchester.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+@layer nse.structure {
+  @scope ([data-nse-theme]) to ([data-nse-theme]) {
+    .nse-picker-view {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      border-radius: 12px;
+      padding: 6px;
+    }
+
+    .nse-picker-view[data-nse-enabled="false"] {
+      opacity: 0.52;
+      pointer-events: none;
+    }
+
+    .nse-picker-view-well {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      width: 100%;
+      height: var(--nse-picker-height, 216px);
+      overflow: hidden;
+      border-radius: 8px;
+      isolation: isolate;
+    }
+
+    .nse-picker-view-column {
+      position: relative;
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nse-picker-view-separator {
+      flex: 0 0 1px;
+      width: 1px;
+      align-self: stretch;
+      position: relative;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .nse-picker-view-wheel {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+      cursor: ns-resize;
+      outline: none;
+      perspective: 680px;
+      perspective-origin: 50% 50%;
+    }
+
+    .nse-picker-view-wheel:focus-visible {
+      box-shadow: inset 0 0 0 2px var(--nse-colour-control-accent, #2e7de1);
+      border-radius: 6px;
+    }
+
+    .nse-picker-view-fade {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+    }
+
+    .nse-picker-view-cylinder {
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: var(--nse-picker-row-height, 40px);
+      margin-top: calc(var(--nse-picker-row-height, 40px) / -2);
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .nse-picker-view-row {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-inline: 12px;
+      box-sizing: border-box;
+      font-variant-numeric: tabular-nums;
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      pointer-events: none;
+    }
+
+    .nse-picker-view-column[data-alignment="leading"] .nse-picker-view-row {
+      justify-content: flex-start;
+    }
+
+    .nse-picker-view-column[data-alignment="trailing"] .nse-picker-view-row {
+      justify-content: flex-end;
+    }
+
+    .nse-picker-view-row[data-nse-selected] {
+      font-weight: 700;
+    }
+
+    .nse-picker-view-row[data-nse-enabled="false"] {
+      opacity: 0.35;
+    }
+
+    .nse-picker-view-shade {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      border-radius: inherit;
+    }
+
+    .nse-picker-view-lens {
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: var(--nse-picker-row-height, 40px);
+      transform: translateY(-50%);
+      z-index: 4;
+      pointer-events: none;
+      box-sizing: border-box;
+    }
+
+    .nse-picker-view-unit {
+      position: absolute;
+      inset-inline-end: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 5;
+      pointer-events: none;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+  }
+}

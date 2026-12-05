@@ -137,6 +137,7 @@ function TexturedSegments({ props }: { readonly props: NSESegmentedControlProps 
           <NSEButton
             key={item.id}
             bezelStyle="texturedRounded"
+            controlSize={props.controlSize}
             buttonType={mode === "momentary" ? "momentaryPushIn" : "pushOnPushOff"}
             title={item.image ? itemName(item) : item.label}
             image={item.image}
@@ -172,6 +173,7 @@ function MenuSegment({ item, menu, props }: { readonly item: NSESegmentedItem; r
         ref={setAnchor}
         id={`${baseId}-button`}
         bezelStyle="texturedRounded"
+        controlSize={props.controlSize}
         title={item.image ? itemName(item) : item.label}
         image={item.image}
         imagePosition={item.image ? "imageOnly" : undefined}

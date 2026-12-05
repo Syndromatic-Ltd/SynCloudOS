@@ -880,6 +880,16 @@ export function synCloudOS(options) {
       `\nexport { fontDeclaration };\nexport const fontResourceUrls = Object.freeze({${typography.resources.map((resource, index) => `${quote(resource.path)}:font${index}`).join(",")}});`;
   };
 
+  let themeCompileError = null;
+
+  const isThemePath = (file) => {
+    if (!file) return false;
+    const themesRoot = pluginOptions.themesDirectory === false ? null : resolve(resolvedConfig.root, pluginOptions.themesDirectory ?? "src/Themes");
+    if (themesRoot && isPathInside(themesRoot, file)) return true;
+    if (themeBundles.some(bundle => isPathInside(bundle.bundlePath, file))) return true;
+    return /\.scostheme(?:[\\/]|$)/iu.test(file);
+  };
+
   const refresh = () => {
     discovery = discover(resolvedConfig.root, pluginOptions);
     const systemThemes = pluginOptions.themesDirectory === false
@@ -894,6 +904,7 @@ export function synCloudOS(options) {
     }
     themeBundles = [...systemThemes, ...appThemes];
     selectedThemes = referencedThemeIdentifiers(resolvedConfig.root, themeBundles);
+    themeCompileError = null;
     installationBuild = null;
     return discovery;
   };
@@ -915,24 +926,35 @@ export function synCloudOS(options) {
 
   const sendWatcherError = (error) => {
     const message = error instanceof Error ? error.message : String(error);
+    if (server?.config?.logger?.error) {
+      server.config.logger.error(`[syncloudos] ${message}`, { error: error instanceof Error ? error : undefined });
+    } else {
+      console.error(`[syncloudos] ${message}`);
+    }
     server?.ws?.send({
       type: "error",
       err: {
         message,
         stack: error instanceof Error ? error.stack : undefined,
+        plugin: "syncloudos",
       },
     });
   };
 
   const refreshFromWatcher = (file) => {
     const current = discovery ?? refresh();
-    const themesRoot = pluginOptions.themesDirectory === false ? null : resolve(resolvedConfig.root, pluginOptions.themesDirectory ?? "src/Themes");
-    if (!isWatchedFile(file, current.watchRoots) && !(themesRoot && isPathInside(themesRoot, file)) && !(isPathInside(resolvedConfig.root, file) && /\.(?:tsx?|jsx?|mjs|mts)$/u.test(file))) return false;
+    if (!isWatchedFile(file, current.watchRoots) && !isThemePath(file) && !(isPathInside(resolvedConfig.root, file) && /\.(?:tsx?|jsx?|mjs|mts)$/u.test(file))) return false;
     try {
       const next = refresh();
       server?.watcher.add(next.watchPaths);
+      server?.watcher.add(themeBundles.flatMap(bundle => bundle.files));
       invalidateVirtualModule();
     } catch (error) {
+      if (isThemePath(file)) themeCompileError = error;
+      for (const id of [resolvedThemesModuleId, ...themeBundles.map(bundle => "\0" + themeStylePrefix + bundle.theme.bundleIdentifier + ".css")]) {
+        const moduleNode = server?.moduleGraph?.getModuleById(id);
+        if (moduleNode) server.moduleGraph.invalidateModule(moduleNode);
+      }
       sendWatcherError(error);
     }
     return true;
@@ -1180,8 +1202,17 @@ export function synCloudOS(options) {
         return publishedStylesheetFiles(id.slice(publishedStylesheetPrefix.length, -3)).map(file => `import ${JSON.stringify(file)};`).join("\n") + "\n";
       }
       if (id === resolvedDispatchSendableModuleId) return createDispatchSendableSource();
-      if (id === resolvedThemesModuleId) return themeModuleSource(themeBundles, selectedThemes, toViteFileImport, themeStylePrefix);
-      if (id.startsWith("\0" + themeStylePrefix)) { const bundleIdentifier = id.slice(themeStylePrefix.length + 1, -4); const bundle = themeBundles.find(bundle => bundle.theme.bundleIdentifier === bundleIdentifier); if (!bundle) throw new Error("Unknown theme: " + bundleIdentifier); return themeStylesheet(bundle, toViteFileImport); }
+      if (id === resolvedThemesModuleId) {
+        if (themeCompileError) throw themeCompileError;
+        return themeModuleSource(themeBundles, selectedThemes, toViteFileImport, themeStylePrefix);
+      }
+      if (id.startsWith("\0" + themeStylePrefix)) {
+        if (themeCompileError) throw themeCompileError;
+        const bundleIdentifier = id.slice(themeStylePrefix.length + 1, -4);
+        const bundle = themeBundles.find(bundle => bundle.theme.bundleIdentifier === bundleIdentifier);
+        if (!bundle) throw new Error("Unknown theme: " + bundleIdentifier);
+        return themeStylesheet(bundle, toViteFileImport);
+      }
       const cleanVirtual = id.split("?")[0];
       if (cleanVirtual.startsWith(`\0${appModulePrefix}`)) {
         const app = cleanVirtual.slice(appModulePrefix.length + 1);
@@ -1259,10 +1290,21 @@ export function synCloudOS(options) {
       if (typography?.watchPaths.some(path => caseKey(path) === caseKey(cleanFile))) {
         await refreshTypography(); invalidateVirtualModule(); return [];
       }
-      if (!isWatchedFile(context.file, current.watchRoots)) return undefined;
-      const next = refresh();
-      server?.watcher.add(next.watchPaths);
-      invalidateVirtualModule();
+      const themeUpdate = isThemePath(context.file);
+      if (!themeUpdate && !isWatchedFile(context.file, current.watchRoots)) return undefined;
+      try {
+        const next = refresh();
+        server?.watcher.add(next.watchPaths);
+        server?.watcher.add(themeBundles.flatMap(bundle => bundle.files));
+        invalidateVirtualModule();
+      } catch (error) {
+        if (themeUpdate) themeCompileError = error;
+        for (const id of [resolvedThemesModuleId, ...themeBundles.map(bundle => "\0" + themeStylePrefix + bundle.theme.bundleIdentifier + ".css")]) {
+          const moduleNode = server?.moduleGraph?.getModuleById(id);
+          if (moduleNode) server.moduleGraph.invalidateModule(moduleNode);
+        }
+        sendWatcherError(error);
+      }
       return [];
     },
 

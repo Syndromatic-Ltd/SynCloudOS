@@ -55,7 +55,7 @@
 }
 
 [data-nse-part="separator"]:where([data-nse-control="box"][data-nse-box-type="separator"]:has(> [data-nse-part="border"])) > [data-nse-part="title"] {
-  color: #3a8bcb;
+  color: var(--nse-atmo-accent, #3a8bcb);
 }
 
 [data-nse-part="separator"]:where([data-nse-control="box"][data-nse-box-type="separator"]:has(> [data-nse-part="border"])) > [data-nse-part="border"] {
@@ -228,15 +228,27 @@
   box-shadow:inset 0 0 0 2px rgba(76,164,255,0.95),inset 0 0 0 4px rgba(108,188,255,0.34);
 }
 
-:scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]),
-:scope:is([data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"])),
-:scope[data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]),
+:scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):not([data-nse-draws-background="false"]),
+:scope:is([data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):not([data-nse-draws-background="false"])),
+:scope[data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):not([data-nse-draws-background="false"]),
 :scope [data-nse-part="columns"]:where([data-nse-control="browser"]>*),
 :scope:is([data-nse-part="columns"]:where([data-nse-control="browser"]>*)),
 :scope[data-nse-part="columns"]:where([data-nse-control="browser"]>*) {
   border:1px solid var(--nse-atmo-table-edge);
   color:var(--nse-atmo-table-ink);
   background:var(--nse-atmo-table-fill);
+}
+
+/* #41: Pane-less outline view suppresses chrome fill, grain, and shadow so it sits on a page cleanly. */
+:scope [data-nse-control="outline-view"][data-nse-draws-background="false"],
+:scope:is([data-nse-control="outline-view"][data-nse-draws-background="false"]),
+:scope[data-nse-control="outline-view"][data-nse-draws-background="false"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  --nse-outline-background: transparent;
+  --nse-sidebar-metal-bg: transparent;
+  --nse-sidebar-metal-content-shadow: transparent;
 }
 
 :scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):focus-visible,

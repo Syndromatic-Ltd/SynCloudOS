@@ -469,17 +469,16 @@
   background: var(--nse-colour-control-accent);
 }
 
-[data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"]),
-:where(:scope):is([data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"])) {
+[data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"]) {
   --nse-sidebar-metal-bg: linear-gradient(180deg, #dfe0e2 0%, #cdcfd2 100%);
   --nse-sidebar-metal-text: #2a2f36;
-  --nse-sidebar-metal-label: #3a78c2;
+  --nse-sidebar-metal-label: var(--nse-atmo-accent, #3a78c2);
   --nse-sidebar-metal-emboss: 0 1px 0 rgba(255, 255, 255, 0.75);
   --nse-sidebar-metal-edge: rgba(120, 126, 134, 0.7);
   --nse-sidebar-metal-content-shadow: rgba(0, 0, 0, 0.22);
   --nse-sidebar-metal-grain-opacity: 0.9;
   --nse-sidebar-metal-grain-blend: overlay;
-  --nse-sidebar-metal-line: rgba(75, 125, 180, 0.5);
+  --nse-sidebar-metal-line: var(--nse-atmo-divider-colour, rgba(75, 125, 180, 0.5));
   color: var(--nse-sidebar-metal-text);
   background:
     var(--nse-metal-grain) 0 0 / var(--nse-metal-grain-tile) repeat,
@@ -488,15 +487,18 @@
 }
 
 [data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"])[data-nse-colour-scheme-resolved="dark"],
-:where(:scope):is([data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"])[data-nse-colour-scheme-resolved="dark"]) {
+:where(:scope):is([data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"])[data-nse-colour-scheme-resolved="dark"]),
+:scope[data-nse-colour-scheme-resolved="dark"] [data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"]),
+:scope [data-nse-colour-scheme-resolved="dark"] [data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"]),
+:scope:is([data-nse-colour-scheme-resolved="dark"]) [data-nse-control="visual-effect-view"][data-nse-material="metal"]:where([data-nse-part="background"]) {
   --nse-sidebar-metal-bg: linear-gradient(180deg, #3a3d44 0%, #202227 100%);
   --nse-sidebar-metal-text: #dde3ea;
-  --nse-sidebar-metal-label: #6aa9e6;
+  --nse-sidebar-metal-label: var(--nse-atmo-accent, #6aa9e6);
   --nse-sidebar-metal-emboss: 0 -1px 0 rgba(0, 0, 0, 0.78), 0 1px 0 rgba(255, 255, 255, 0.05);
   --nse-sidebar-metal-edge: rgba(8, 10, 12, 0.8);
   --nse-sidebar-metal-content-shadow: rgba(0, 0, 0, 0.42);
   --nse-sidebar-metal-grain-opacity: 0.95;
-  --nse-sidebar-metal-line: rgba(106, 169, 230, 0.45);
+  --nse-sidebar-metal-line: var(--nse-atmo-divider-colour, rgba(106, 169, 230, 0.45));
 }
 
 [data-nse-part="content-border"][data-nse-content-border="large"],
