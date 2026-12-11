@@ -108,6 +108,16 @@
   overflow: revert-layer;
 }
 
+@media (max-width: 760px) {
+  [data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"]) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]),
+  :where(:scope):is([data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"])) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]) {
+    --nse-atmo-bar-h: 44px;
+    --nse-control-height: 44px;
+    --nse-atmo-textured-h: 44px;
+    --nse-control-minimum-inline-size: 44px;
+  }
+}
+
 [data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"]) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]) > [data-nse-part="image"],
 :where(:scope):is([data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"])) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]) > [data-nse-part="image"] {
   width: revert-layer;

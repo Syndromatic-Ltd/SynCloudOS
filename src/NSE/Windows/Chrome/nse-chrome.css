@@ -192,13 +192,28 @@
 .nse-app-topbar-metal-leading .webspring-application-navigation-back .nse-control-button-icon,
 :where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back .nse-control-button-icon {
   position: absolute;
-  inset: 0 -25px;
+  inset: 0 calc(var(--nse-control-height, 50px) * -0.5);
   width: auto;
   height: auto;
   margin: 0;
   display: grid;
   place-items: center;
   pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .nse-app-topbar-slot-left .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  :where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  .nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  :where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
+    --nse-control-height: 44px;
+    --nse-control-minimum-inline-size: 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    line-height: 44px;
+  }
 }
 
 .nse-app-topbar-slot-left .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
