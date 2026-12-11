@@ -23,6 +23,8 @@ export type { AFXAnimationOptions } from "./AFXAnimation";
 export { AFXBasicAnimation } from "./AFXBasicAnimation";
 export { AFXKeyframeAnimation } from "./AFXKeyframeAnimation";
 export { AFXSpringAnimation } from "./AFXSpringAnimation";
+export { AFXSpringValue } from "./AFXSpringValue";
+export type { AFXSpringValueOptions } from "./AFXSpringValue";
 export type { AFXAnimationVelocity } from "./animationVelocity";
 export { AFXTimingFunction } from "./AFXTimingFunction";
 export { AFXAnimationGroup } from "./AFXAnimationGroup";
