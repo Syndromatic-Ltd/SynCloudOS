@@ -20,18 +20,26 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { NSEScrollViewController } from "./scrollTypes";
+import { NSEVelocityTracker } from "../Gestures/NSEVelocityTracker";
+import { RUBBER_BAND_REST_PX, startRubberBandRelease, useRubberBandReleaseSettings, type RubberBandRelease } from "./rubberBandRelease";
 import "./scroll.css";
 
 /**
-iOS-style rubber-band damping. As a surface is pulled `distance` px past a boundary on an axis of
-length `dimension`, the resisted (visible) offset grows logarithmically — following the log10 easing
-used by Produkt's RubberBandEffect — so the further you pull, the stiffer it feels. `coeff` (~0.55)
-tunes the stiffness; bigger = looser. Sign-preserving and side-effect free.
+Rubber-band resistance past a scroll boundary. Pulling `distance` px beyond the edge of an axis
+`dimension` px long shows `dimension · (1 − 1 / (|distance| · coeff / dimension + 1))` px, so the band
+stiffens hyperbolically and never travels a full `dimension`. `coeff` (~0.55) tunes the stiffness;
+bigger = looser. Sign-preserving and side-effect free.
 */
 export function rubberBandOffset(distance: number, dimension: number, coeff = 0.55): number {
-  if (distance === 0 || dimension <= 0) return 0;
-  const magnitude = Math.abs(distance);
-  return Math.sign(distance) * dimension * coeff * Math.log10(1 + magnitude / dimension);
+  if (distance === 0 || dimension <= 0 || coeff <= 0) return 0;
+  return Math.sign(distance) * dimension * (1 - 1 / (Math.abs(distance) * coeff / dimension + 1));
+}
+
+/** Exact inverse of `rubberBandOffset`: the pull distance that shows `offset`. */
+export function rubberBandDistance(offset: number, dimension: number, coeff = 0.55): number {
+  if (offset === 0 || dimension <= 0 || coeff <= 0) return 0;
+  const fraction = Math.min(Math.abs(offset) / dimension, 0.999999);
+  return Math.sign(offset) * (dimension / coeff) * (1 / (1 - fraction) - 1);
 }
 
 export interface NSERubberBandOptions {
@@ -48,10 +56,6 @@ export interface NSERubberBandOptions {
   /** Milliseconds of wheel-idle before the bounce springs back. Default 90. */
   settleDelay?: number;
 }
-const SETTLE_DURATION_MS = 500;
-const SETTLE_EPSILON_PX = 0.25;
-const SETTLE_DECAY = 7;
-
 function getNow(view: Window = window) {
   return typeof view.performance !== "undefined" && typeof view.performance.now === "function"
     ? view.performance.now()
@@ -62,17 +66,6 @@ function isDOMElement(value: EventTarget | null): value is Element {
   return Boolean(value && typeof value === "object" && "nodeType" in value && (value as Node).nodeType === 1 && typeof (value as Element).closest === "function");
 }
 
-function springProgress(elapsedMs: number) {
-  const t = Math.min(1, Math.max(0, elapsedMs / SETTLE_DURATION_MS));
-  return (1 - Math.exp(-SETTLE_DECAY * t)) / (1 - Math.exp(-SETTLE_DECAY));
-}
-
-function rubberBandRawFromOffset(offset: number, dimension: number, coeff: number) {
-  if (offset === 0 || dimension <= 0 || coeff <= 0) return 0;
-  const magnitude = dimension * (Math.pow(10, Math.abs(offset) / (dimension * coeff)) - 1);
-  return Math.sign(offset) * magnitude;
-}
-
 /**
 Adds iOS-style rubber-band overscroll to any native scroll surface. `scrollRef` is the element that
 actually scrolls (it receives the wheel listener and supplies the scroll bounds); `targetRef` is the
@@ -80,8 +73,9 @@ element translated to show the bounce — usually an inner content wrapper, or t
 when a clipping ancestor hides the overflow (as with menus/sidebars).
 
 React's synthetic `onWheel` is passive, so a native non-passive listener is required to take over the
-scroll at a boundary. The pull past the edge is accumulated and log10-damped; after a short idle the
-transform springs back to zero. The transform is applied imperatively to avoid a re-render per tick.
+scroll at a boundary. The pull past the edge is accumulated and hyperbolically damped; on release (or
+after a short wheel idle) the transform springs back to zero, carrying the release velocity. The
+transform is applied imperatively to avoid a re-render per tick.
 */
 export function useNSERubberBandScroll(
   scrollRef: RefObject<HTMLElement | null>,
@@ -90,6 +84,7 @@ export function useNSERubberBandScroll(
 ): void {
   const ownerRef = useRef<object | null>(null);
   const offsetCallback = useRef(options.onOffsetChange);
+  const releaseSettings = useRubberBandReleaseSettings();
   offsetCallback.current = options.onOffsetChange;
   if (ownerRef.current === null) ownerRef.current = Object.freeze({});
   const {
@@ -113,8 +108,8 @@ export function useNSERubberBandScroll(
     let offsetY = 0;
     let settleTimer = 0;
     let settleTimerView: Window | null = null;
-    let settleFrame = 0;
-    let settleFrameView: Window | null = null;
+    let release: RubberBandRelease | null = null;
+    const tracker = new NSEVelocityTracker();
     let ownsGesture = false;
     // A live scroll view can transfer between opener and detached popout windows
     // without remounting, so resolve the presenting window dynamically.
@@ -124,8 +119,8 @@ export function useNSERubberBandScroll(
     node.dataset.nseRubberband = "managed";
 
     const paint = (nextX: number, nextY: number) => {
-      offsetX = Math.abs(nextX) <= SETTLE_EPSILON_PX ? 0 : nextX;
-      offsetY = Math.abs(nextY) <= SETTLE_EPSILON_PX ? 0 : nextY;
+      offsetX = Math.abs(nextX) <= RUBBER_BAND_REST_PX ? 0 : nextX;
+      offsetY = Math.abs(nextY) <= RUBBER_BAND_REST_PX ? 0 : nextY;
       if (offsetY === 0) node.style.removeProperty("--nse-rubber-band-offset-y");
       else node.style.setProperty("--nse-rubber-band-offset-y", `${offsetY}px`);
       target.style.transition = "none";
@@ -142,11 +137,8 @@ export function useNSERubberBandScroll(
       }
     };
     const stopSettleLoop = () => {
-      if (settleFrame !== 0) {
-        (settleFrameView ?? currentView()).cancelAnimationFrame(settleFrame);
-        settleFrame = 0;
-        settleFrameView = null;
-      }
+      release?.cancel();
+      release = null;
     };
     const claimGesture = () => {
       if (ownsGesture) return true;
@@ -162,37 +154,26 @@ export function useNSERubberBandScroll(
       isDOMElement(targetNode) && targetNode.closest('[data-nse-rubberband="managed"]') === node;
     const settle = () => {
       clearSettleTimer();
-      const startX = offsetX;
-      const startY = offsetY;
+      const velocity = tracker.velocity(getNow(currentView()));
+      tracker.reset();
       rawX = 0;
       rawY = 0;
       stopSettleLoop();
       releaseGesture();
-      if (Math.abs(startX) <= SETTLE_EPSILON_PX && Math.abs(startY) <= SETTLE_EPSILON_PX) {
-        paint(0, 0);
-        return;
-      }
-
-      const view = currentView();
-      const start = getNow(view);
-      const tick = () => {
-        const elapsed = getNow(view) - start;
-        const progress = 1 - springProgress(elapsed);
-        const nextX = startX * progress;
-        const nextY = startY * progress;
-        if (elapsed >= SETTLE_DURATION_MS || (Math.abs(nextX) <= SETTLE_EPSILON_PX && Math.abs(nextY) <= SETTLE_EPSILON_PX)) {
-          settleFrame = 0;
-          settleFrameView = null;
-          paint(0, 0);
-          return;
-        }
-        paint(nextX, nextY);
-        const nextView = currentView();
-        settleFrameView = nextView;
-        settleFrame = nextView.requestAnimationFrame(tick);
-      };
-      settleFrameView = view;
-      settleFrame = view.requestAnimationFrame(tick);
+      let finished = false;
+      let running: RubberBandRelease | null = null;
+      running = startRubberBandRelease(
+        currentView,
+        { x: offsetX, y: offsetY },
+        velocity,
+        releaseSettings.current,
+        paint,
+        () => {
+          finished = true;
+          if (release === running) release = null;
+        },
+      );
+      release = finished ? null : running;
     };
 
     // Shared rubber-band step for wheel and touch. `delta` is positive when scrolling toward the end
@@ -205,9 +186,9 @@ export function useNSERubberBandScroll(
       if (scrollSize <= size + 1 && !alwaysBounce) return false;
       let raw = horizontal ? rawX : rawY;
       const offset = horizontal ? offsetX : offsetY;
-      if (settleFrame !== 0) {
+      if (release !== null) {
         stopSettleLoop();
-        raw = rubberBandRawFromOffset(offset, size, coeff);
+        raw = rubberBandDistance(offset, size, coeff);
       }
       const position = horizontal ? node.scrollLeft : node.scrollTop;
       const atStart = position <= 0;
@@ -223,6 +204,7 @@ export function useNSERubberBandScroll(
       else rawY = raw;
       const nextOffset = rubberBandOffset(raw, size, coeff);
       paint(horizontal ? nextOffset : offsetX, horizontal ? offsetY : nextOffset);
+      tracker.addSample(getNow(currentView()), offsetX, offsetY);
       return true;
     };
 
@@ -245,6 +227,7 @@ export function useNSERubberBandScroll(
     let lastTouchY = 0;
     const handleTouchStart = (event: TouchEvent) => {
       touching = event.touches.length === 1 && isNearestOwner(event.target) && claimGesture();
+      if (touching) tracker.reset();
       if (touching) { lastTouchX = event.touches[0].clientX; lastTouchY = event.touches[0].clientY; }
     };
     const handleTouchMove = (event: TouchEvent) => {
@@ -293,7 +276,7 @@ export function useNSERubberBandScroll(
       if (previousMark === undefined) delete node.dataset.nseRubberband;
       else node.dataset.nseRubberband = previousMark;
     };
-  }, [scrollRef, targetRef, enabled, alwaysBounce, coeff, axis, settleDelay]);
+  }, [scrollRef, targetRef, enabled, alwaysBounce, coeff, axis, settleDelay, releaseSettings]);
 }
 
 export { NSEScrollView, type NSEScrollViewProps } from "./NSEScrollView";

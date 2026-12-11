@@ -38,18 +38,18 @@ describe("NSE scroll primitives", () => {
 
 
 
-  it("damps rubber-band overscroll logarithmically (sign-preserving, sub-linear)", () => {
+  it("damps rubber-band overscroll hyperbolically (sign-preserving, sub-linear)", () => {
     expect(rubberBandOffset(0, 300)).toBe(0);
     expect(rubberBandOffset(300, 0)).toBe(0); // no dimension → no offset
 
     const pull = rubberBandOffset(300, 300);
-    // 300 * 0.55 * log10(2) ≈ 49.67
-    expect(pull).toBeCloseTo(49.67, 1);
+    // 300 * (1 - 1 / (300 * 0.55 / 300 + 1)) ≈ 106.45
+    expect(pull).toBeCloseTo(106.45, 1);
 
     // Sign-preserving and symmetric.
     expect(rubberBandOffset(-300, 300)).toBeCloseTo(-pull, 5);
 
-    // Pulling twice as far yields more offset, but less than double (logarithmic resistance).
+    // Pulling twice as far yields more offset, but less than double (hyperbolic resistance).
     const farther = rubberBandOffset(600, 300);
     expect(farther).toBeGreaterThan(pull);
     expect(farther).toBeLessThan(pull * 2);

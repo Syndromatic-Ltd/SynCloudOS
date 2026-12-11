@@ -219,6 +219,12 @@ export function useNSEAppearance(): NSEResolvedAppearance {
   return useContext(NSEAppearanceContext);
 }
 
+/** @internal The nearest provided appearance, or null outside any appearance provider. */
+export function useProvidedNSEAppearance(): EffectiveAppearance | null {
+  const appearance = useContext(NSEAppearanceContext);
+  return appearance === defaultResolvedAppearance ? null : appearance;
+}
+
 export function useNSEAppearanceProjection() {
   const appearance = useContext(NSEAppearanceContext);
   return useMemo(() => projectNSEAppearance(appearance, true), [appearance]);

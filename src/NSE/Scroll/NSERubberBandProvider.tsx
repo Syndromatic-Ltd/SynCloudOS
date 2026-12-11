@@ -21,7 +21,9 @@
 import { useContext, useEffect, type ReactNode } from "react";
 import { isNSEHTMLElement } from "../Focus/domRealm";
 import { PresentingDocumentContext } from "../Overlays/presentingDocument";
-import { rubberBandOffset } from "./index";
+import { NSEVelocityTracker } from "../Gestures/NSEVelocityTracker";
+import { rubberBandDistance, rubberBandOffset } from "./index";
+import { RUBBER_BAND_REST_PX, startRubberBandRelease, useRubberBandReleaseSettings, type RubberBandRelease } from "./rubberBandRelease";
 
 export interface RubberBandProviderProps {
   children?: ReactNode;
@@ -38,36 +40,20 @@ interface BounceState {
   raw: number;
   offset: number;
   timer: number;
-  frame: number;
+  release: RubberBandRelease | null;
+  tracker: NSEVelocityTracker;
   kids: HTMLElement[];
 }
 
-const SETTLE_DURATION_MS = 500;
-const SETTLE_EPSILON_PX = 0.25;
-const SETTLE_DECAY = 7;
-
-function getNow() {
-  return typeof performance !== "undefined" && typeof performance.now === "function"
-    ? performance.now()
-    : Date.now();
-}
-
-function springProgress(elapsedMs: number) {
-  const t = Math.min(1, Math.max(0, elapsedMs / SETTLE_DURATION_MS));
-  return (1 - Math.exp(-SETTLE_DECAY * t)) / (1 - Math.exp(-SETTLE_DECAY));
-}
-
-function rubberBandRawFromOffset(offset: number, dimension: number, coeff: number) {
-  if (offset === 0 || dimension <= 0 || coeff <= 0) return 0;
-  const magnitude = dimension * (Math.pow(10, Math.abs(offset) / (dimension * coeff)) - 1);
-  return Math.sign(offset) * magnitude;
+function getNow(view: Window) {
+  return typeof view.performance?.now === "function" ? view.performance.now() : Date.now();
 }
 
 /**
 Gives every scrollable surface under it iOS-style rubber-band overscroll, with no per-component
 wiring, for both wheel/trackpad and touch input. Capture-phase, non-passive listeners find the scroll
 container under the pointer/finger and, when it is already at a boundary, take over and apply a
-log10-damped translate that springs back on release.
+hyperbolically damped translate that springs back on release, carrying the release velocity.
 
 Conservative and correct: it translates a scroll surface's in-flow children (never the container), so
 the container's background/clip stay put and the revealed gap shows the surface's own background, never
@@ -86,6 +72,7 @@ export function RubberBandProvider({
   settleDelay = 90
 }: RubberBandProviderProps) {
   const presentingDocument = useContext(PresentingDocumentContext);
+  const releaseSettings = useRubberBandReleaseSettings();
   useEffect(() => {
     const doc = presentingDocument ?? (typeof document !== "undefined" ? document : null);
     if (!enabled || !doc) return;
@@ -147,14 +134,12 @@ export function RubberBandProvider({
     };
 
     const stopBounceLoop = (state: BounceState) => {
-      if (state.frame !== 0) {
-        view.cancelAnimationFrame(state.frame);
-        state.frame = 0;
-      }
+      state.release?.cancel();
+      state.release = null;
     };
 
     const paint = (state: BounceState, nextOffset: number) => {
-      state.offset = Math.abs(nextOffset) <= SETTLE_EPSILON_PX ? 0 : nextOffset;
+      state.offset = Math.abs(nextOffset) <= RUBBER_BAND_REST_PX ? 0 : nextOffset;
       state.element.style.setProperty("--nse-rubber-band-offset-y", `${state.offset}px`);
       for (const kid of state.kids) {
         kid.style.transition = "none";
@@ -177,28 +162,26 @@ export function RubberBandProvider({
 
     const settle = (state: BounceState) => {
       view.clearTimeout(state.timer);
-      const startOffset = state.offset;
+      const velocity = state.tracker.velocity(getNow(view));
+      state.tracker.reset();
       state.raw = 0;
       stopBounceLoop(state);
-      if (Math.abs(startOffset) <= SETTLE_EPSILON_PX) {
-        clearBounce(state);
-        return;
-      }
-
       active.add(state);
-      const start = getNow();
-      const tick = () => {
-        const elapsed = getNow() - start;
-        const nextOffset = startOffset * (1 - springProgress(elapsed));
-        if (elapsed >= SETTLE_DURATION_MS || Math.abs(nextOffset) <= SETTLE_EPSILON_PX) {
-          state.frame = 0;
+      let finished = false;
+      let running: RubberBandRelease | null = null;
+      running = startRubberBandRelease(
+        () => view,
+        { x: 0, y: state.offset },
+        velocity,
+        releaseSettings.current,
+        (_x, y) => paint(state, y),
+        () => {
+          finished = true;
+          if (state.release === running) state.release = null;
           clearBounce(state);
-          return;
-        }
-        paint(state, nextOffset);
-        state.frame = view.requestAnimationFrame(tick);
-      };
-      state.frame = view.requestAnimationFrame(tick);
+        },
+      );
+      state.release = finished ? null : running;
     };
 
     // Rubber-band step for one element. `delta` is positive when scrolling toward the bottom.
@@ -208,10 +191,10 @@ export function RubberBandProvider({
       const atTop = element.scrollTop <= 0;
       const atBottom = element.scrollTop >= element.scrollHeight - size - 1;
       let state = states.get(element);
-      const wasSettling = Boolean(state && state.frame !== 0);
+      const wasSettling = Boolean(state && state.release !== null);
       if (state && wasSettling) {
         stopBounceLoop(state);
-        state.raw = rubberBandRawFromOffset(state.offset, size, coeff);
+        state.raw = rubberBandDistance(state.offset, size, coeff);
       }
       const prevRaw = state ? state.raw : 0;
 
@@ -233,7 +216,7 @@ export function RubberBandProvider({
           if (!kids || kids.length === 0) return false;
           if (state) state.kids = kids;
           else {
-            state = { element, raw: 0, offset: 0, timer: 0, frame: 0, kids };
+            state = { element, raw: 0, offset: 0, timer: 0, release: null, tracker: new NSEVelocityTracker(), kids };
             states.set(element, state);
           }
         }
@@ -244,6 +227,7 @@ export function RubberBandProvider({
       view.clearTimeout(state.timer);
       active.add(state);
       paint(state, rubberBandOffset(raw, size, coeff));
+      state.tracker.addSample(getNow(view), 0, state.offset);
       return true;
     };
 
@@ -269,7 +253,10 @@ export function RubberBandProvider({
     let lastTouch = 0;
     const handleTouchStart = (event: TouchEvent) => {
       touched = event.touches.length === 1 ? findScrollable(event.target) : null;
-      if (touched) lastTouch = event.touches[0].clientY;
+      if (touched) {
+        lastTouch = event.touches[0].clientY;
+        states.get(touched)?.tracker.reset();
+      }
     };
     const handleTouchMove = (event: TouchEvent) => {
       if (!touched || event.touches.length !== 1) return;
@@ -301,7 +288,7 @@ export function RubberBandProvider({
       for (const state of active) clearBounce(state);
       active.clear();
     };
-  }, [enabled, coeff, settleDelay, presentingDocument]);
+  }, [enabled, coeff, settleDelay, presentingDocument, releaseSettings]);
 
   return children as ReactNode;
 }
