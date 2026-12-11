@@ -121,8 +121,13 @@
   border-radius: calc(var(--nse-topbar-glass-height) / 2);
 }
 
-.nse-app-topbar > .nse-window-titlebar-view__bottom,
-:where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom) {
+.nse-app-topbar > .nse-window-titlebar-view__bottom:empty,
+:where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom:empty) {
+  display: none;
+}
+
+.nse-app-topbar > .nse-window-titlebar-view__bottom:not(:empty),
+:where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom:not(:empty)) {
   position: relative;
   z-index: 4;
   grid-column: 1 / -1;

@@ -13,6 +13,7 @@ import { useNSEViewSafeArea } from "../Layout/useNSESafeArea";
 import { useContext, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { NSEOutlineView } from "../DataViews/Outline/NSEOutlineView";
 import { NSESplitView } from "../DataViews/Split/NSESplitView";
+import { nseSplitViewLayout } from "../DataViews/Split/NSESplitViewController";
 import { NSETableCellView } from "../DataViews/Table/NSETableCellView";
 import { TabBar, TabBarOverflowList } from "./TabBar";
 import { TabBarMoreDestinationId } from "./TabBarController";
@@ -40,6 +41,16 @@ const railWidth = 104;
 const minimumRailContentWidth = 360;
 const maximumRailHeight = 480;
 const sidebarMinimumWidth = 768;
+
+// An adaptive tab controller only owns the window's sidebar rail when no enclosing split view owns it.
+function isOutermostSidebarOwner(controller: NSETabViewController, root: unknown): boolean {
+  if (controller === root) return true;
+  for (let parent = controller.parent; parent; parent = parent.parent) {
+    if (nseSplitViewLayout in parent) return false;
+    if (parent === root) return true;
+  }
+  return false;
+}
 
 /** @internal The sidebar-adaptable theme projection of NSTabViewController's items. */
 export function AdaptiveTabView({ controller, scope }: { readonly controller: NSETabViewController; readonly scope: string }) {
@@ -111,21 +122,34 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
     if (selected) outline.select([selected.identifier]);
   }, [outline, selected?.identifier]);
 
-  // Report desktop sidebar width to the metal title bar just like a root NSESplitViewController (#30).
-  const publishSidebarWidth = titleSlot?.setSidebarWidth;
+  // Report desktop sidebar width to the metal title bar just like a root NSESplitViewController (#30),
+  // but never overwrite an enclosing NSESplitViewController's sidebar rail when nested inside a split view.
+  const ownsSidebarWidth = titleSlot != null && isOutermostSidebarOwner(controller, titleSlot.root);
+  const publishSidebarWidth = ownsSidebarWidth ? titleSlot.setSidebarWidth : undefined;
+  const publishedSidebarWidth = useRef(false);
   useLayoutEffect(() => {
     if (!publishSidebarWidth) return undefined;
     if (renderer !== "source-list-content") {
-      publishSidebarWidth(undefined);
+      if (publishedSidebarWidth.current) {
+        publishedSidebarWidth.current = false;
+        publishSidebarWidth(undefined);
+      }
       return undefined;
     }
     const element = sidebar.current;
     if (!element) {
+      publishedSidebarWidth.current = true;
       publishSidebarWidth(264);
-      return () => publishSidebarWidth(undefined);
+      return () => {
+        if (publishedSidebarWidth.current) {
+          publishedSidebarWidth.current = false;
+          publishSidebarWidth(undefined);
+        }
+      };
     }
     const report = () => {
       const width = element.getBoundingClientRect().width || element.offsetWidth || 264;
+      publishedSidebarWidth.current = width > 0.01;
       publishSidebarWidth(width > 0.01 ? width : undefined);
     };
     report();
@@ -136,7 +160,10 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
     return () => {
       stopLayout?.();
       observer?.disconnect();
-      publishSidebarWidth(undefined);
+      if (publishedSidebarWidth.current) {
+        publishedSidebarWidth.current = false;
+        publishSidebarWidth(undefined);
+      }
     };
   }, [layout, publishSidebarWidth, renderer]);
 

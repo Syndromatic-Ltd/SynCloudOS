@@ -26,8 +26,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-.nse-outline-view [data-nse-part="row"],
-:where(:scope):is(.nse-outline-view) [data-nse-part="row"] {
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="row"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="row"] {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -51,8 +51,8 @@
   border-block-end: 1px solid;
 }
 
-.nse-outline-view [data-nse-part="disclosure"],
-:where(:scope):is(.nse-outline-view) [data-nse-part="disclosure"] {
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="disclosure"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="disclosure"] {
   inline-size: 24px;
   block-size: 24px;
   min-inline-size: 24px;
@@ -66,8 +66,8 @@
   touch-action: manipulation;
 }
 
-.nse-outline-view [data-nse-part="label"],
-:where(:scope):is(.nse-outline-view) [data-nse-part="label"] {
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="label"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="label"] {
   flex: 1 1 auto;
   min-inline-size: 0;
   display: flex;

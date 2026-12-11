@@ -3502,19 +3502,32 @@
 :where(:scope) [data-nse-part="toolbar"][data-nse-colour-scheme-resolved]:where([data-nse-control="window"][data-nse-part="header"]:not([data-nse-style]) *)::after,
 :where(:scope):is([data-nse-part="toolbar"][data-nse-colour-scheme-resolved]:where([data-nse-control="window"][data-nse-part="header"]:not([data-nse-style]) *)::after) { background: none; }
 /* Bottom titlebar accessories continue the strip under the toolbar, which hands them its foot rule. */
-:where(:scope) [data-nse-part="titlebar-accessories"],
-:where(:scope):is([data-nse-part="titlebar-accessories"]) {
+:where(:scope) [data-nse-part="titlebar-accessories"]:empty,
+:where(:scope):is([data-nse-part="titlebar-accessories"]:empty) {
+  display: none;
+}
+:where(:scope) [data-nse-part="titlebar-accessories"]:not(:empty),
+:where(:scope):is([data-nse-part="titlebar-accessories"]:not(:empty)) {
   min-height: 30px;
   padding: 0 6px;
   color: #1d1d1f;
   background: #d9dbde;
   border-bottom: 1px solid rgba(0, 0, 0, 0.26);
 }
-:where(:scope) [data-nse-part="titlebar-accessories"][data-nse-colour-scheme-resolved="dark"],
-:where(:scope):is([data-nse-part="titlebar-accessories"][data-nse-colour-scheme-resolved="dark"]) {
+:where(:scope) [data-nse-part="titlebar-accessories"]:not(:empty)[data-nse-colour-scheme-resolved="dark"],
+:where(:scope):is([data-nse-part="titlebar-accessories"]:not(:empty)[data-nse-colour-scheme-resolved="dark"]) {
   color: #ececee;
   background: #2d2e31;
   border-bottom-color: #000;
+}
+/* Inside a Cumulus or Metal header bar, bottom accessories sit directly on the bar's own material & grain. */
+:where(:scope) [data-nse-control="window"][data-nse-part="header"] > [data-nse-part="titlebar-accessories"]:not(:empty),
+:where(:scope):is([data-nse-control="window"][data-nse-part="header"] > [data-nse-part="titlebar-accessories"]:not(:empty)) {
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border-bottom: 0;
 }
 :where(:scope) [data-nse-part="toolbar"]:has(+[data-nse-part="titlebar-accessories"]),
 :where(:scope):is([data-nse-part="toolbar"]:has(+[data-nse-part="titlebar-accessories"])) { border-bottom-color: transparent; }
