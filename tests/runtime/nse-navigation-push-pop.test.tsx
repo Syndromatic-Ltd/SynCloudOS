@@ -163,6 +163,38 @@ describe("AdaptiveTabView More push and pop", () => {
     controller.dispose();
   });
 
+  it("removes held native fills once the transition ends", async () => {
+    const played: Played[] = [];
+    const animator = recordingAnimator(played);
+    const animate = animator.animations.animate;
+    const held = new Map<Element, { playState: string; cancelled: boolean; cancel(): void }[]>();
+    const original = (Element.prototype as { getAnimations?: unknown }).getAnimations;
+    (Element.prototype as { getAnimations?: unknown }).getAnimations = function (this: Element) { return held.get(this) ?? []; };
+    // A settled platform animation keeps its forwards fill even after the AFX handle is cancelled.
+    animator.animations.animate = (target, definition, lease, generation) => {
+      const native = { playState: "finished", cancelled: false, cancel() { this.cancelled = true; } };
+      held.set(target as Element, [...(held.get(target as Element) ?? []), native]);
+      return animate(target, definition, lease, generation);
+    };
+    try {
+      const controller = tabViewController({ content: id => <p>{id} page</p> });
+      const view = render(<AnimationEnvironmentProvider animator={animator}><ViewControllerView controller={controller} /></AnimationEnvironmentProvider>);
+      updateTraits(controller, traits(390, 844));
+      await openMoreList(played);
+      const morePanel = view.container.querySelector<HTMLElement>('[data-nse-tab-panel="__nse-more"]')!;
+      const before = new Set(held.get(morePanel) ?? []);
+      fireEvent.click(within(screen.getByRole("region", { name: "More destinations" })).getByRole("button", { name: "History destination" }));
+      await act(async () => { await Promise.resolve(); });
+      await settleAll(played);
+      const added = (held.get(morePanel) ?? []).filter(animation => !before.has(animation));
+      expect(added.length).toBeGreaterThan(0);
+      expect(added.every(animation => animation.cancelled)).toBe(true);
+      controller.dispose();
+    } finally {
+      (Element.prototype as { getAnimations?: unknown }).getAnimations = original;
+    }
+  });
+
   it("cancels cleanly when interrupted mid-push", async () => {
     const { played, controller, view } = mount();
     await openMoreList(played);

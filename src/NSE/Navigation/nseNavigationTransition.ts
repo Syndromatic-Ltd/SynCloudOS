@@ -147,6 +147,14 @@ export function useNSENavigationTransitionAnimation(
         element.style.opacity = opacity;
       }
     };
+    // A settled platform animation keeps its fill after its handle is cancelled, so the panes' own
+    // animations from this transition are cancelled directly when it ends.
+    const existing = new Map([incoming, outgoing].map(element => [element, new Set(element.getAnimations?.() ?? [])] as const));
+    const cancelHeldFills = () => {
+      for (const [element, before] of existing) {
+        for (const animation of element.getAnimations?.() ?? []) if (!before.has(animation)) animation.cancel();
+      }
+    };
     const handles: AFXAnimationHandle[] = [];
     let active = true;
     try {
@@ -160,6 +168,7 @@ export function useNSENavigationTransitionAnimation(
       active = false;
       for (const handle of handles) handle.cancel("navigation transition ended");
       lease.release();
+      cancelHeldFills();
       restore();
     };
   }, [transition, viewId]);
