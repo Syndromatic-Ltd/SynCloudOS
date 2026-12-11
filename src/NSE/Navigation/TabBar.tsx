@@ -699,7 +699,7 @@ export function TabBarOverflowList({
           aria-labelledby={moreTabId}
           aria-hidden={snapshot.activeTabId !== TabBarMoreDestinationId || (!overflowOpen && retainOverflowPage) || undefined}
           inert={snapshot.activeTabId !== TabBarMoreDestinationId || (!overflowOpen && retainOverflowPage)}
-          hidden={snapshot.activeTabId !== TabBarMoreDestinationId}
+          hidden={snapshot.activeTabId !== TabBarMoreDestinationId && !retainOverflowPage}
           data-nse-tab-panel={TabBarMoreDestinationId}
           data-nse-tab-overflow-owned-panel="true"
           data-nse-tab-overflow-page-open={overflowOpen || undefined}

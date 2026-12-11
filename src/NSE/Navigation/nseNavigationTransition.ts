@@ -137,6 +137,16 @@ export function useNSENavigationTransitionAnimation(
     const rtl = incoming.ownerDocument.defaultView?.getComputedStyle(incoming).direction === "rtl";
     const motion = provided?.theme.motion?.[transition.direction === "push" ? "presentation" : "dismissal"];
     const specs = nseNavigationTransitionSpecs(transition.direction, { reducedMotion: reduced, rtl, motion });
+    // A target the platform sees as hidden (or a backgrounded page) gets its end state written inline
+    // rather than animated; both panes outlive the transition, so put their own inline values back.
+    const saved = [incoming, outgoing].map(element => [element, element.style.transform, element.style.filter, element.style.opacity] as const);
+    const restore = () => {
+      for (const [element, transform, filter, opacity] of saved) {
+        element.style.transform = transform;
+        element.style.filter = filter;
+        element.style.opacity = opacity;
+      }
+    };
     const handles: AFXAnimationHandle[] = [];
     let active = true;
     try {
@@ -150,6 +160,7 @@ export function useNSENavigationTransitionAnimation(
       active = false;
       for (const handle of handles) handle.cancel("navigation transition ended");
       lease.release();
+      restore();
     };
   }, [transition, viewId]);
 }

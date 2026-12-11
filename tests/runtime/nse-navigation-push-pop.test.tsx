@@ -136,6 +136,33 @@ describe("AdaptiveTabView More push and pop", () => {
     controller.dispose();
   });
 
+  it("keeps the receding More panel unhidden and leaves no terminal styles behind", async () => {
+    const played: Played[] = [];
+    const animator = recordingAnimator(played);
+    const animate = animator.animations.animate;
+    // A hidden or backgrounded target gets its end state written inline instead of animating.
+    animator.animations.animate = (target, definition, lease, generation) => {
+      const element = target as HTMLElement;
+      if (element.hidden || (definition as AFXAnimationDefinition).fill === "forwards") element.style.transform = "translate(-30%, 0%)";
+      if (element.hidden) element.style.filter = "brightness(0.9)";
+      return animate(target, definition, lease, generation);
+    };
+    const controller = tabViewController({ content: id => <p>{id} page</p> });
+    const view = render(<AnimationEnvironmentProvider animator={animator}><ViewControllerView controller={controller} /></AnimationEnvironmentProvider>);
+    updateTraits(controller, traits(390, 844));
+    await openMoreList(played);
+    const morePanel = view.container.querySelector<HTMLElement>('[data-nse-tab-panel="__nse-more"]')!;
+    fireEvent.click(within(screen.getByRole("region", { name: "More destinations" })).getByRole("button", { name: "History destination" }));
+    await act(async () => { await Promise.resolve(); });
+    const outgoing = played.find(entry => entry.target === morePanel);
+    expect(outgoing).toBeTruthy();
+    expect(morePanel.hidden).toBe(false);
+    await settleAll(played);
+    expect(morePanel.style.transform).toBe("");
+    expect(morePanel.style.filter).toBe("");
+    controller.dispose();
+  });
+
   it("cancels cleanly when interrupted mid-push", async () => {
     const { played, controller, view } = mount();
     await openMoreList(played);
