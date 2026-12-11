@@ -490,6 +490,15 @@ function StageWindow({
   const returnControl = standalone ? null : <TitlebarGlyphButton label={returnToWebspringLabel}
     glyph={siteBranding?.homeIconUrl ?? nseTopBarGlyphs.webspring}
     onClick={() => { void runtime.commands.dispatch("workspace.returnToWebspring", undefined, { source: "toolbar" }); }} />;
+  const barMatchedNavigationBack = Boolean(navigationBack && (navigationBack.showLabel || navigationBack.controlSize || navigationBack.bezelStyle));
+  // When a nested destination claims Back, replace Home in the leading slot instead of crowding both side-by-side.
+  const leadingControl = navigationBack
+    ? (barMatchedNavigationBack
+      ? null
+      : <NavigationChromeSlot className="webspring-application-navigation-back-slot" enter={stageMotion.navigationBack}>
+          <TitlebarGlyphButton label={navigationBack.label} glyph={nseTopBarGlyphs.back} onClick={navigationBack.onActivate} />
+        </NavigationChromeSlot>)
+    : returnControl;
   const quickSwitchTitle = (label: ReactNode) => quickSwitchAction ? <button className="nse-app-topbar-title-button" data-nse-part="button" data-nse-style="titlebar"
     type="button" aria-label={quickSwitchAction.label} aria-expanded={quickSwitchAction.selected} data-nse-selected={quickSwitchAction.selected ? "" : undefined} onClick={quickSwitchAction.onClick}>
     <span className="nse-app-topbar-title-text">{label}</span>
@@ -505,9 +514,9 @@ function StageWindow({
     document={{ ...(titlebarDocument ?? { subtitle: "", documentEdited: false }), title: currentTitle }}
     isKeyWindow={stage.isFocused} material={material}
     onSlotsChange={setSlots}
-    controls={returnControl}
+    controls={leadingControl}
     sidebar={sidebarRail}
-    leading={navigationBack ? <NavigationChromeSlot className="webspring-application-navigation-back-slot" enter={stageMotion.navigationBack}>
+    leading={navigationBack && barMatchedNavigationBack ? <NavigationChromeSlot className="webspring-application-navigation-back-slot" enter={stageMotion.navigationBack}>
       <ApplicationNavigationBackButton
         label={navigationBack.label}
         onActivate={navigationBack.onActivate}
