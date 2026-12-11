@@ -283,6 +283,12 @@ function samplingKeyFor(quad: AFXRendererQuad): SamplingKey {
 const maximumPooledTextureBytes = 64 * 1024 * 1024;
 const maximumPooledTextures = 64;
 
+/**
+ * Contexts a disposed renderer released, by canvas. A lost context hands out no extensions, so the
+ * extension that lost it is the only way a later renderer on the same canvas can restore it.
+ */
+const releasedContexts = new WeakMap<HTMLCanvasElement, WEBGL_lose_context>();
+
 export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
   readonly #canvas: HTMLCanvasElement;
   readonly #cssLayout: boolean;
@@ -354,9 +360,16 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
     if (!gl && !this.#fallback)
       throw new DOMException("Layer renderer canvas rendering is unavailable.", "NotSupportedError");
     if (gl) {
-      if (!gl.isContextLost()) this.#build("quad");
       canvas.addEventListener('webglcontextlost', this.#onContextLost);
       canvas.addEventListener('webglcontextrestored', this.#onContextRestored);
+      const released = releasedContexts.get(canvas);
+      if (released) {
+        releasedContexts.delete(canvas);
+        // Browsers restore asynchronously; until then this renderer reports itself unavailable.
+        if (gl.isContextLost()) released.restoreContext();
+      }
+      this.#contextLost = gl.isContextLost();
+      if (!this.#contextLost) this.#build("quad");
     }
   }
 
@@ -1010,6 +1023,15 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       this.#particlePipeline?.dispose();
       this.#shaderPipeline?.dispose();
       for (const pipeline of this.#pipelines.values()) gl.deleteProgram(pipeline.program);
+      // Deleting objects leaves the context and its drawing buffer alive until the canvas is collected,
+      // which never happens while a retained view still holds it. Release the context itself.
+      const release = gl.isContextLost() ? null : gl.getExtension("WEBGL_lose_context");
+      if (release) {
+        // Cancelling the loss keeps the context restorable for a later renderer on this canvas.
+        this.#canvas.addEventListener('webglcontextlost', event => event.preventDefault(), { once: true });
+        release.loseContext();
+        releasedContexts.set(this.#canvas, release);
+      }
     }
     this.#forgetGPUResources();
     this.#fallbackImages.clear();
