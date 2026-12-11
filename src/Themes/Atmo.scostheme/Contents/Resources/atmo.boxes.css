@@ -1,7 +1,7 @@
 :scope [data-nse-part="separator"]:where([data-nse-control="box"]):where([data-nse-style]):not([data-nse-style]),
 :scope:is([data-nse-part="separator"]:where([data-nse-control="box"]):where([data-nse-style]):not([data-nse-style])),
 :scope[data-nse-part="separator"]:where([data-nse-control="box"]):where([data-nse-style]):not([data-nse-style]) {
-  background:var(--nse-atmo-onyx-dv-line) left center/100% 4px no-repeat;
+  background:var(--nse-atmo-art-dv-line) left center/100% 4px no-repeat;
 }
 
 :scope [data-nse-part="separator"]:where([data-nse-control="box"]):where([data-nse-style])[data-nse-style="soft"],
@@ -72,14 +72,14 @@
 :scope[data-nse-control="box"]:where([data-nse-part="bezel"]) {
   margin:8px 3px;
   border-width:14px;
-  border-image:var(--nse-atmo-onyx-gb-frame)14 fill stretch;
+  border-image:var(--nse-atmo-art-gb-frame)14 fill stretch;
 }
 
 :scope [data-nse-control="box"]:where([data-nse-part="bezel"]):where([data-nse-title-position="atTop"]):has(>[data-nse-part="title"]),
 :scope:is([data-nse-control="box"]:where([data-nse-part="bezel"]):where([data-nse-title-position="atTop"]):has(>[data-nse-part="title"])),
 :scope[data-nse-control="box"]:where([data-nse-part="bezel"]):where([data-nse-title-position="atTop"]):has(>[data-nse-part="title"]) {
   border-width:36px 14px 14px;
-  border-image:var(--nse-atmo-onyx-gb-frame-labeled)36 14 14 14 fill stretch;
+  border-image:var(--nse-atmo-art-gb-frame-labeled)36 14 14 14 fill stretch;
 }
 
 :scope [data-nse-control="box"]:where([data-nse-part="bezel"]) [data-nse-part="title"]:where([data-nse-control="box"]>*):where([data-nse-part="bezel"]>*),
