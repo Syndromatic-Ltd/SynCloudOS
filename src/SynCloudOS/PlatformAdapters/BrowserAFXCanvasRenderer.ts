@@ -287,7 +287,8 @@ const maximumPooledTextures = 64;
  * Contexts a disposed renderer released, by canvas. A lost context hands out no extensions, so the
  * extension that lost it is the only way a later renderer on the same canvas can restore it.
  */
-const releasedContexts = new WeakMap<HTMLCanvasElement, WEBGL_lose_context>();
+interface ReleasedContext { readonly extension: WEBGL_lose_context; reported: boolean }
+const releasedContexts = new WeakMap<HTMLCanvasElement, ReleasedContext>();
 
 export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
   readonly #canvas: HTMLCanvasElement;
@@ -317,6 +318,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
   #pixelRatio = 1;
   #pendingViewport: AFXRendererViewport | null = null;
   #contextLost = false;
+  #pendingRestore: ReleasedContext | null = null;
   readonly #invalidationListeners = new Set<() => void>();
   /** Scratch reused by every submission; cleared before and after use. */
   readonly #activeContents = new Set<VFXFrame | GFXImage>();
@@ -363,14 +365,25 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       canvas.addEventListener('webglcontextlost', this.#onContextLost);
       canvas.addEventListener('webglcontextrestored', this.#onContextRestored);
       const released = releasedContexts.get(canvas);
-      if (released) {
-        releasedContexts.delete(canvas);
-        // Browsers restore asynchronously; until then this renderer reports itself unavailable.
-        if (gl.isContextLost()) released.restoreContext();
-      }
+      if (released && gl.isContextLost()) {
+        this.#pendingRestore = released;
+        // A browser restores only after it has reported the loss and seen it cancelled, so a renderer
+        // built in the same task as the release waits for that event. Restoration is asynchronous;
+        // until it arrives this renderer reports itself unavailable.
+        if (released.reported) this.#restoreReleased();
+        else canvas.addEventListener('webglcontextlost', () => setTimeout(() => this.#restoreReleased(), 0), { once: true });
+      } else if (released) releasedContexts.delete(canvas);
       this.#contextLost = gl.isContextLost();
       if (!this.#contextLost) this.#build("quad");
     }
+  }
+
+  #restoreReleased(): void {
+    const released = this.#pendingRestore;
+    this.#pendingRestore = null;
+    if (!released || this.#disposed || !this.#gl?.isContextLost()) return;
+    if (releasedContexts.get(this.#canvas) === released) releasedContexts.delete(this.#canvas);
+    released.extension.restoreContext();
   }
 
   get backend(): "webgl2" | "canvas2d" { return this.#gl ? "webgl2" : "canvas2d"; }
@@ -1025,12 +1038,15 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       for (const pipeline of this.#pipelines.values()) gl.deleteProgram(pipeline.program);
       // Deleting objects leaves the context and its drawing buffer alive until the canvas is collected,
       // which never happens while a retained view still holds it. Release the context itself.
-      const release = gl.isContextLost() ? null : gl.getExtension("WEBGL_lose_context");
-      if (release) {
+      // Disposed before its restore ran: the context stays released for the next renderer.
+      this.#pendingRestore = null;
+      const extension = gl.isContextLost() ? null : gl.getExtension("WEBGL_lose_context");
+      if (extension) {
+        const released: ReleasedContext = { extension, reported: false };
         // Cancelling the loss keeps the context restorable for a later renderer on this canvas.
-        this.#canvas.addEventListener('webglcontextlost', event => event.preventDefault(), { once: true });
-        release.loseContext();
-        releasedContexts.set(this.#canvas, release);
+        this.#canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); released.reported = true; }, { once: true });
+        releasedContexts.set(this.#canvas, released);
+        extension.loseContext();
       }
     }
     this.#forgetGPUResources();

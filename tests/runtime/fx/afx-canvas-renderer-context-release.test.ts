@@ -51,3 +51,33 @@ it("restores a context it released when a new renderer is built on the same canv
   next.dispose();
   expect(extension.loseContext).toHaveBeenCalledTimes(2);
 });
+
+it("restores a released context even when the next renderer is built before the browser reports the loss", async () => {
+  // Browsers deliver webglcontextlost later, and only allow a restore once that event has been cancelled.
+  let lost = false, allowed = false;
+  const canvas = document.createElement("canvas");
+  const extension = {
+    loseContext: vi.fn(() => { lost = true; setTimeout(() => { const event = new Event("webglcontextlost", { cancelable: true }); canvas.dispatchEvent(event); allowed = event.defaultPrevented; }, 0); }),
+    restoreContext: vi.fn(() => { if (!allowed) return; lost = false; setTimeout(() => canvas.dispatchEvent(new Event("webglcontextrestored")), 0); }),
+  };
+  const constants = new Map<string, number>(["FRAMEBUFFER_COMPLETE", "TRIANGLES"].map((name, index) => [name, index + 1]));
+  const gl = new Proxy({}, { get(_target, property) {
+    if (typeof property === "string" && constants.has(property)) return constants.get(property);
+    if (typeof property === "string" && property.startsWith("create")) return () => ({});
+    if (property === "getShaderParameter" || property === "getProgramParameter") return () => true;
+    if (property === "getAttribLocation") return () => 0;
+    if (property === "getUniformLocation") return () => ({});
+    if (property === "isContextLost") return () => lost;
+    if (property === "getContextAttributes") return () => ({ antialias: false });
+    if (property === "checkFramebufferStatus") return () => constants.get("FRAMEBUFFER_COMPLETE");
+    if (property === "getExtension") return (name: string) => !lost && name === "WEBGL_lose_context" ? extension : null;
+    return () => {};
+  } }) as unknown as WebGL2RenderingContext;
+  vi.spyOn(canvas, "getContext").mockImplementation(((kind: string) => kind === "webgl2" ? gl : null) as HTMLCanvasElement["getContext"]);
+  new BrowserAFXCanvasRenderer(canvas).dispose();
+  const next = new BrowserAFXCanvasRenderer(canvas);
+  expect(next.available).toBe(false);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  expect(lost).toBe(false);
+  expect(next.available).toBe(true);
+});
