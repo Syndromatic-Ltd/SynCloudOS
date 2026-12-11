@@ -45,7 +45,13 @@
     "NSESheetPresentationStyle": "NSViewController.presentAsSheet(_:)",
     "NSETabViewControllerTransition": "NSTabViewController.TransitionOptions",
     "NSETableViewRowMenuItem": "NSTableView.menu",
-    "NSETableViewSwipeAction": "NSTableViewRowAction"
+    "NSETableViewSwipeAction": "NSTableViewRowAction",
+    "NSEVelocityTracker": "NSPanGestureRecognizer.velocity(in:)",
+    "NSEVelocity": "NSPanGestureRecognizer.velocity(in:)",
+    "NSENavigationTransition": "NSViewController.TransitionOptions",
+    "NSENavigationTransitionDirection": "NSViewController.TransitionOptions",
+    "NSENavigationTransitionSpecOptions": "NSViewController.TransitionOptions",
+    "NSENavigationTransitionSpecs": "NSViewController.TransitionOptions"
   },
   "members": {
     "SCAuthorization.copyRights": "AuthorizationCopyRights",

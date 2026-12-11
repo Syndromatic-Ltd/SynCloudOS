@@ -78,3 +78,19 @@
 }
 
 }
+
+/* Push/pop between the More list and an overflow destination: both panes share one cell while moving. */
+.nse-adaptive-tab-content[data-nse-navigation-transition],
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition]) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-pane],
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-pane] {
+  grid-area: 1 / 1;
+}
+.nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-layer="top"],
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-layer="top"] {
+  z-index: 1;
+}

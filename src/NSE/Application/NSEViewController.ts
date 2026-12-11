@@ -50,7 +50,7 @@ import type { NSEWindow } from "./NSEWindowController";
 import { NSEAnimationContext } from "../Animation/NSEAnimationContext";
 import { flushSync } from "react-dom";
 import { startBrowserViewTransition } from "../../SynCloudOS/nseRuntimeContracts";
-import { nseChildTransition, nseReleaseChildViewSlot, NSEViewControllerTransitionOptions, type ChildTransition } from "./viewControllerTransition";
+import { nseChildTransition, nseReleaseChildViewSlot, nseTransitionEffectMask, NSEViewControllerTransitionOptions, type ChildTransition } from "./viewControllerTransition";
 import { createNSEViewAnimator, type NSEViewAnimator } from "../Animation/NSEViewAnimator";
 import { captureAFXTransactionAnimationStart } from "../../FX/AnimationFX/AFXTransaction";
 
@@ -387,8 +387,8 @@ export class NSEViewController<TSnapshot = number> extends NSEObject<TSnapshot> 
   transition(from: NSEViewController<unknown>, to: NSEViewController<unknown>, options: NSEViewControllerTransitionOptions = NSEViewControllerTransitionOptions.none, completionHandler?: () => void): void {
     this.#assertLive("transition", "call");
     if (from.parent !== this || to.parent !== this || from.isDisposed || to.isDisposed) throw new TypeError("A transition requires two live children of this controller.");
-    const effect = options & 127;
-    if (!Number.isInteger(options) || options < 0 || options > 255 || (effect && (effect & (effect - 1)))) throw new TypeError("A transition takes at most one effect, optionally with allowUserInteraction.");
+    const effect = options & nseTransitionEffectMask;
+    if (!Number.isInteger(options) || options < 0 || options > 1023 || (effect && (effect & (effect - 1)))) throw new TypeError("A transition takes at most one effect, optionally with allowUserInteraction.");
     if (completionHandler !== undefined && typeof completionHandler !== "function") throw new TypeError("The completion handler must be callable.");
     if (this.#transitioning) throw new Error("A child transition is already in progress.");
     if (from === to) { completionHandler?.(); return; }

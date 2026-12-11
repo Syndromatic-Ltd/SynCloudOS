@@ -450,6 +450,10 @@ export interface TabBarOverflowListProps {
   readonly className?: string;
   /** Explicit top-level application ownership. Embedded and fixture More stacks omit it. */
   readonly applicationChrome?: Readonly<{ readonly ownerId: string }>;
+  /** @internal Keeps the More page drawn while a push slides it away. */
+  readonly retainOverflowPage?: boolean;
+  /** @internal Push/pop pane attributes for the owned More panel. */
+  readonly panelAttributes?: Readonly<Record<string, string | undefined>>;
 }
 
 /**
@@ -464,6 +468,8 @@ export function TabBarOverflowList({
   idScope,
   className,
   applicationChrome,
+  retainOverflowPage = false,
+  panelAttributes,
 }: TabBarOverflowListProps) {
   const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller]);
   const snapshot = useSyncExternalStore(subscribe, controller.getSnapshot, controller.getSnapshot);
@@ -573,7 +579,7 @@ export function TabBarOverflowList({
 
   if (!moreStack) return null;
 
-  const overflowPage = overflowOpen && moreHierarchyActive ? (
+  const overflowPage = (overflowOpen || retainOverflowPage) && moreHierarchyActive ? (
     <section
       className={classes("nse-tab-bar-overflow-page", !ownsPanel && className)}
       data-nse-control="tab-view" data-nse-part="overflow" data-nse-style="navigation"
@@ -691,12 +697,13 @@ export function TabBarOverflowList({
           data-nse-role="tabpanel"
           aria-label="More destinations"
           aria-labelledby={moreTabId}
-          aria-hidden={snapshot.activeTabId !== TabBarMoreDestinationId || undefined}
-          inert={snapshot.activeTabId !== TabBarMoreDestinationId}
+          aria-hidden={snapshot.activeTabId !== TabBarMoreDestinationId || (!overflowOpen && retainOverflowPage) || undefined}
+          inert={snapshot.activeTabId !== TabBarMoreDestinationId || (!overflowOpen && retainOverflowPage)}
           hidden={snapshot.activeTabId !== TabBarMoreDestinationId}
           data-nse-tab-panel={TabBarMoreDestinationId}
           data-nse-tab-overflow-owned-panel="true"
           data-nse-tab-overflow-page-open={overflowOpen || undefined}
+          {...panelAttributes}
         >
           {overflowPage}
         </div>

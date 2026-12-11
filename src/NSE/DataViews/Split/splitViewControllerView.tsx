@@ -62,6 +62,13 @@ function PaneSlot({ host }: { readonly host: HTMLDivElement }) {
   return <div ref={slot} data-nse-part="split-pane-slot" style={{ display: "contents" }} />;
 }
 
+import {
+  nseNavigationPaneAttributes,
+  nseNavigationTransitionAttributes,
+  useNSENavigationTransition,
+  useNSENavigationTransitionAnimation,
+} from "../../Navigation/nseNavigationTransition";
+
 const labelOf = (item: NSESplitViewItem) => item.viewController.title ?? item.identifier;
 const collapseDuration = 0.2;
 const collapseTiming = new AFXTimingFunction("ease-in-out");
@@ -330,6 +337,17 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
     restoreFocus.current = true;
     controller.compactItem = controller.splitViewItems.find(item => item.identifier === backItem.identifier)!;
   }, [controller, allowsMutation, backItem?.identifier]);
+  // A compact hierarchy drills in and out of its items as a push/pop, in item order.
+  const compactPage = snapshot.presentation === "single-pane" && hierarchy && presentsContent ? snapshot.activeItemIdentifier : null;
+  const itemOrder = items.map(item => item.identifier).join("\u0000");
+  const compactDirection = useCallback((from: string, to: string) => {
+    const order = itemOrder.split("\u0000");
+    const a = order.indexOf(from), b = order.indexOf(to);
+    return a < 0 || b < 0 || a === b ? null : b > a ? "push" as const : "pop" as const;
+  }, [itemOrder]);
+  const [compactTransition, finishCompactTransition] = useNSENavigationTransition(compactPage, compactDirection);
+  const findPane = useCallback((identifier: string) => paneNodes.current.get(identifier) ?? null, []);
+  useNSENavigationTransitionAnimation(compactTransition, findPane, finishCompactTransition, controller.traitCollection.reducedMotion);
   const chromeId = useId();
   const stageOwnsChrome = useNSEControllerNavigationChrome(presentsContent && hierarchy && visible.length > 1 && snapshot.presentation === "single-pane" ? {
     ownerId: `split:${chromeId}`,
@@ -382,10 +400,20 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
               </button>
             ))}
           </div>}
-          <div ref={paneRef(snapshot.activeItemIdentifier)} role={hierarchy ? "region" : "tabpanel"}
-            aria-label={hierarchy && controller.compactItem ? labelOf(controller.compactItem) : undefined}
-            tabIndex={-1} data-nse-part="split-pane" data-pane-id={snapshot.activeItemIdentifier}>
-            {definitions.has(snapshot.activeItemIdentifier) ? paneContent(snapshot.activeItemIdentifier) : null}
+          <div className="nse-split-pane-stack" {...nseNavigationTransitionAttributes(compactTransition)}>
+            {compactTransition && compactTransition.from !== snapshot.activeItemIdentifier && definitions.has(compactTransition.from)
+              ? <div key={compactTransition.from} ref={paneRef(compactTransition.from)} aria-hidden="true" inert
+                data-nse-part="split-pane" data-pane-id={compactTransition.from}
+                {...nseNavigationPaneAttributes(compactTransition, compactTransition.from)}>
+                {paneContent(compactTransition.from)}
+              </div>
+              : null}
+            <div key={snapshot.activeItemIdentifier} ref={paneRef(snapshot.activeItemIdentifier)} role={hierarchy ? "region" : "tabpanel"}
+              aria-label={hierarchy && controller.compactItem ? labelOf(controller.compactItem) : undefined}
+              tabIndex={-1} data-nse-part="split-pane" data-pane-id={snapshot.activeItemIdentifier}
+              {...nseNavigationPaneAttributes(compactTransition, snapshot.activeItemIdentifier)}>
+              {definitions.has(snapshot.activeItemIdentifier) ? paneContent(snapshot.activeItemIdentifier) : null}
+            </div>
           </div>
           {stateFeedback}
         </div>

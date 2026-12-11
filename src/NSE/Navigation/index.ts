@@ -29,6 +29,19 @@ export * from "./NSENavigationDestinationHost";
 export * from "./NSEHierarchyStack";
 export * from "./NSEApplicationNavigationChrome";
 export * from "./NSETabView";
+export {
+  nseNavigationPaneAttributes,
+  nseNavigationTransitionAttributes,
+  nseNavigationTransitionSpecs,
+  useNSENavigationTransition,
+  useNSENavigationTransitionAnimation,
+} from "./nseNavigationTransition";
+export type {
+  NSENavigationTransition,
+  NSENavigationTransitionDirection,
+  NSENavigationTransitionSpecOptions,
+  NSENavigationTransitionSpecs,
+} from "./nseNavigationTransition";
 export type { TabStripPresentation, TabStyle } from "./tabStrip";
 import "./SourceList/nse-sourcelist.css";
 import "./SourceList/nse-source-list-scene.css";

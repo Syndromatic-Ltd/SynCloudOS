@@ -385,7 +385,9 @@
 }
 
 .nse-tab-bar-more-panel[data-nse-tab-overflow-owned-panel="true"][data-nse-tab-overflow-page-open="true"],
-:where(:scope):is(.nse-tab-bar-more-panel[data-nse-tab-overflow-owned-panel="true"][data-nse-tab-overflow-page-open="true"]) {
+:where(:scope):is(.nse-tab-bar-more-panel[data-nse-tab-overflow-owned-panel="true"][data-nse-tab-overflow-page-open="true"]),
+.nse-tab-bar-more-panel[data-nse-tab-overflow-owned-panel="true"][data-nse-navigation-pane],
+:where(:scope):is(.nse-tab-bar-more-panel[data-nse-tab-overflow-owned-panel="true"][data-nse-navigation-pane]) {
   display: flex;
   flex: 1 1 auto;
   block-size: 100%;

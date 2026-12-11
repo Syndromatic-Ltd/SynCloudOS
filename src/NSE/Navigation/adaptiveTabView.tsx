@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { isNSEDOMNode } from "../Focus/domRealm";
+import { isNSEDOMNode, isNSEHTMLElement } from "../Focus/domRealm";
 import { useNSEAppearance } from "../Appearance/NSEAppearanceProvider";
 import { WindowLayoutContext, useNSEWindowChromeElement } from "../Layout/windowObstructions";
 import { WindowTitleSlotContext } from "../Windows/windowTitlebarContext";
@@ -25,6 +25,19 @@ import { tabViewProjection } from "./tabViewInternals";
 import "./adaptiveTabView.css";
 import { useNSECompactMoreTitle, useNSEMoreTitle } from "./compactMoreTitle";
 import { useNSEControllerNavigationChrome } from "./NSEApplicationNavigationChrome";
+import {
+  nseNavigationPaneAttributes,
+  nseNavigationTransitionAttributes,
+  useNSENavigationTransition,
+  useNSENavigationTransitionAnimation,
+  type NSENavigationTransitionDirection,
+} from "./nseNavigationTransition";
+
+const morePage = "more";
+const detailPage = (identifier: string) => `detail:${identifier}`;
+// The More list and its overflow destinations form a hierarchy; every other change is a peer tab switch.
+const moreDirection = (from: string, to: string): NSENavigationTransitionDirection | null =>
+  from === morePage && to.startsWith("detail:") ? "push" : from.startsWith("detail:") && to === morePage ? "pop" : null;
 
 /** @internal Plain source-list data; view controllers stay with the tab view items. */
 export interface AdaptiveTabOutlineItem {
@@ -110,8 +123,26 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
     title: selected.label,
     back: { label: moreTitle, onActivate: returnToMore },
   } : null);
+  // The More stack leads the tab selection by a render when a row is chosen, so it names the detail page.
+  const stackDestination = modelSnapshot?.moreStack?.currentDestinationId;
+  const pageKey = !compact || !model || !modelSnapshot ? null
+    : moreListOpen ? morePage
+    : stackDestination && modelSnapshot.overflowDestinationIds.includes(stackDestination) ? detailPage(stackDestination)
+    : inMoreDetail && selected ? detailPage(selected.identifier)
+    : `tab:${modelSnapshot.activeTabId}`;
+  const [moreTransition, finishMoreTransition] = useNSENavigationTransition(pageKey, moreDirection);
+  const morePanelId = getNSETabBarPanelId(scope, TabBarMoreDestinationId);
+  const findPage = useCallback((key: string) => {
+    const id = key === morePage ? morePanelId : key.startsWith("detail:") ? getNSETabBarPanelId(scope, key.slice("detail:".length)) : null;
+    const element = id ? root.current?.ownerDocument.getElementById(id) : null;
+    return element && root.current?.contains(element) && isNSEHTMLElement(element) ? element : null;
+  }, [morePanelId, scope]);
+  useNSENavigationTransitionAnimation(moreTransition, findPage, finishMoreTransition, controller.traitCollection.reducedMotion);
+  const movingPage = (identifier: string) => moreTransition !== null
+    && (moreTransition.from === detailPage(identifier) || moreTransition.to === detailPage(identifier));
   const visited = useRef(new Set<string>());
   if (selected) visited.current.add(selected.identifier);
+  if (pageKey?.startsWith("detail:")) visited.current.add(pageKey.slice("detail:".length));
   const navigationHadFocus = useRef(false);
 
   useLayoutEffect(() => {
@@ -220,15 +251,19 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
       defaultSidebarWidth={264}
       minSidebarWidth={208} maxSidebarWidth={460}
       resizable={renderer === "source-list-content"} bookRegions={adaptive ? bookRegions : null}>
-      <div className="nse-adaptive-tab-content">
+      <div className="nse-adaptive-tab-content" {...nseNavigationTransitionAttributes(moreTransition)}>
         {controller.tabViewItems.filter(item => visited.current.has(item.identifier)).map(item => <div key={item.identifier}
-          className="nse-adaptive-tab-panel" hidden={item !== selected || moreListOpen} inert={item !== selected || moreListOpen}
+          className="nse-adaptive-tab-panel" hidden={(item !== selected || moreListOpen) && !movingPage(item.identifier)}
+          inert={item !== selected || moreListOpen || (moreTransition !== null && moreTransition.to !== detailPage(item.identifier))}
+          {...nseNavigationPaneAttributes(moreTransition, detailPage(item.identifier))}
           role={compact ? "tabpanel" : undefined} data-nse-role={compact ? "tabpanel" : undefined} id={getNSETabBarPanelId(scope, item.identifier)}
           aria-labelledby={compact ? getNSETabBarTabId(scope, item.identifier) : undefined}>
           <item.viewController.view />
         </div>)}
         {model && compact && modelSnapshot && modelSnapshot.overflowDestinationIds.length > 0
-          ? <TabBarOverflowList controller={model} aria-label={controller.title ?? "Tabs"} idScope={scope} />
+          ? <TabBarOverflowList controller={model} aria-label={controller.title ?? "Tabs"} idScope={scope}
+            retainOverflowPage={moreTransition?.from === morePage}
+            panelAttributes={nseNavigationPaneAttributes(moreTransition, morePage)} />
           : null}
       </div>
     </NSESplitView>
