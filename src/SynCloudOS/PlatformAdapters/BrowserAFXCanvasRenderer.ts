@@ -371,7 +371,12 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
         // built in the same task as the release waits for that event. Restoration is asynchronous;
         // until it arrives this renderer reports itself unavailable.
         if (released.reported) this.#restoreReleased();
-        else canvas.addEventListener('webglcontextlost', () => setTimeout(() => this.#restoreReleased(), 0), { once: true });
+        else canvas.addEventListener('webglcontextlost', () => {
+          // The canvas's own window: the restore must follow this dispatch, in the realm that owns the context.
+          const view = canvas.ownerDocument.defaultView;
+          if (view) view.setTimeout(() => this.#restoreReleased(), 0);
+          else this.#restoreReleased();
+        }, { once: true });
       } else if (released) releasedContexts.delete(canvas);
       this.#contextLost = gl.isContextLost();
       if (!this.#contextLost) this.#build("quad");

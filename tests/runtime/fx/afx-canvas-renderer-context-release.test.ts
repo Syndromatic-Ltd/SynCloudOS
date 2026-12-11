@@ -77,7 +77,7 @@ it("restores a released context even when the next renderer is built before the 
   new BrowserAFXCanvasRenderer(canvas).dispose();
   const next = new BrowserAFXCanvasRenderer(canvas);
   expect(next.available).toBe(false);
-  await new Promise(resolve => setTimeout(resolve, 5));
+  await vi.waitFor(() => expect(next.available).toBe(true), { timeout: 500, interval: 5 });
   expect(lost).toBe(false);
   expect(next.available).toBe(true);
 });
