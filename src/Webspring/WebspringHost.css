@@ -1176,12 +1176,53 @@
   min-height: 0;
 }
 
+.webspring-window-watchdog-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .webspring-app-watchdog-frame {
   display: grid;
   place-items: center;
-  padding: clamp(18px, 5vw, 46px);
-
+  padding: clamp(24px, 5vw, 48px);
+  box-sizing: border-box;
   pointer-events: none;
+}
+
+.webspring-app-watchdog-artwork {
+  position: relative;
+  width: clamp(96px, 14vmin, 136px);
+  height: clamp(96px, 14vmin, 136px);
+}
+
+.webspring-app-watchdog-logo,
+.webspring-app-watchdog-caution {
+  display: block;
+  object-fit: contain;
+  object-position: center;
+}
+
+.webspring-app-watchdog-logo {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.32));
+}
+
+.webspring-app-watchdog-caution {
+  position: absolute;
+  right: -4%;
+  bottom: -4%;
+  width: 48%;
+  height: 48%;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.36));
+}
+
+.webspring-app-watchdog-artwork.is-caution-only .webspring-app-watchdog-caution {
+  position: static;
+  width: 100%;
+  height: 100%;
 }
 
 @media (max-width: 1180px) {

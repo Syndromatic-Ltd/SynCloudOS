@@ -23,6 +23,7 @@ import type { SynCloudOSAppInfo } from "../AppInfo/appInfoTypes";
 import type { CapturedSynCloudOSError, SynCloudOSErrorPayload } from "./errorTypes";
 import { createCapturedError } from "./errorReport";
 import type { SynCloudOSRuntime } from "../Runtime/runtimeInstanceTypes";
+import { alertCautionIconUrl } from "../Resources/frameworkAssets";
 
 type WatchdogScope = "root" | "app";
 
@@ -156,19 +157,29 @@ export class SynCloudOSWatchdog extends Component<SynCloudOSWatchdogProps, SynCl
 }
 
 export function AppPresentationErrorFallback({
+  app,
   presentation,
 }: {
   app: SynCloudOSAppInfo;
   presentation: AppPresentationWatchdogContext;
 }) {
   const isWindowed = presentation.kind === "window";
+  const iconSrc = app.icon?.src ?? null;
 
   return (
     <div
       data-nse-control="view" data-nse-part="background" data-nse-role="watchdog" data-nse-presentation={presentation.kind}
-      className={`${isWindowed ? "webspring-windowed-app-frame" : "webspring-app-view-frame"} webspring-app-watchdog-frame`}
+      className={`${isWindowed ? "webspring-window-watchdog-frame" : "webspring-app-view-frame"} webspring-app-watchdog-frame`}
       style={{ zIndex: isWindowed ? presentation.zIndex : presentation.zIndex + 70 }}
       aria-hidden="true"
-    />
+    >
+      <div
+        data-nse-part="decoration"
+        className={`webspring-app-watchdog-artwork${iconSrc ? "" : " is-caution-only"}`}
+      >
+        {iconSrc ? <img data-nse-part="image" className="webspring-app-watchdog-logo" src={iconSrc} alt="" /> : null}
+        <img data-nse-part="badge" className="webspring-app-watchdog-caution" src={alertCautionIconUrl} alt="" />
+      </div>
+    </div>
   );
 }

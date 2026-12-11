@@ -51,6 +51,7 @@ import {
   TitlebarGlyphButton, ViewAppearanceBoundary, WindowTitlebarView, nseTopBarGlyphs, type WindowTitlebarSlots,
   WindowLayoutContext, WindowLayoutModel, useNSEContentLayoutProperties, useInPlaceAppearanceProjection, isWithinNSEFocusOrigin, useNSEViewSafeArea,
   WindowTitlebarHostContext, type WindowTitlebarDocument, type WindowTitlebarHost,
+  useNSEBackGesture,
 } from "../NSE/hostComposition";
 import {
   SmoothSurface,
@@ -478,6 +479,12 @@ function StageWindow({
   useNSEPresentation(overlayRootRef, stageMotion.root);
   useNSEPresentation(overlayPlaneRef, stageMotion.surface);
   const navigationBack = activeNavigationChrome?.back ?? null;
+  const stageWindow = overlayRootRef.current?.ownerDocument.defaultView ?? runtime.environment.browser.getWindow();
+  useNSEBackGesture(
+    navigationBack && activeNavigationChrome ? `stage:${stage.id}:${activeNavigationChrome.ownerId}` : null,
+    navigationBack ? navigationBack.onActivate : null,
+    { win: stageWindow, isActive: () => stage.isFocused && !overlayInactive },
+  );
   const material = titlebarDocument?.texturedBackground ? "metal" : "cumulus";
   const currentTitle = titlebarDocument?.title || activeNavigationChrome?.title || standardBarTitle;
   const returnControl = standalone ? null : <TitlebarGlyphButton label={returnToWebspringLabel}

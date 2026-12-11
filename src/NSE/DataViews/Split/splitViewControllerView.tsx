@@ -351,7 +351,8 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
   const keepAlive = presentsContent && ownerDocument
     ? items.map((item) => createPortal(<ChildViewControllerView controller={item.viewController} />, hostFor(item.identifier)!, item.identifier))
     : null;
-  return <ControllerNavigationChromeBoundary>{keepAlive}{renderPresentation()}</ControllerNavigationChromeBoundary>;
+  const content = <>{keepAlive}{renderPresentation()}</>;
+  return visible.length > 1 ? <ControllerNavigationChromeBoundary>{content}</ControllerNavigationChromeBoundary> : content;
 
   function renderPresentation() {
     if (!presentsContent) {

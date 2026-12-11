@@ -104,6 +104,7 @@
 :scope[data-nse-button-type="radio"][data-nse-selected]::before {
   border-top-color:rgba(0,0,0,0.68);
   border-bottom-color:rgba(58,58,58,0.42);
+  background:var(--nse-atmo-segment-selected-bg, transparent) padding-box;
 }
 
 :scope [data-nse-button-type="radio"][data-nse-selected]::after,

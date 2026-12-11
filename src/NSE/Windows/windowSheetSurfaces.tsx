@@ -1,11 +1,13 @@
 /* SynCloudOS — Copyright © 2026 Syndromatic Ltd. AGPL-3.0-or-later. */
 
-import { useId, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { useNSEAppearance } from "../Appearance";
 import { AlertBackdrop } from "../Components/NSEAlertBackdrop";
 import { AlertSurface } from "../Components/NSEAlertSurface";
 import { NSEButton } from "../Controls/Buttons/NSEButton";
 import { FocusScope } from "../Focus";
+import { PresentingDocumentContext } from "../Overlays/presentingDocument";
+import { useNSEBackGesture } from "../Navigation/backGestureCoordinator";
 import type { WindowAlertRequest } from "../Application/NSEWindowController";
 import type { WindowSurfaceRequest } from "../Overlays/NSEWindowSurfaceBridge";
 
@@ -22,6 +24,8 @@ export function ControllerSheetSurface({ scopeId, attached, title, titleId, widt
   readonly children: ReactNode;
 }) {
   const colourScheme = useNSEAppearance().resolvedColourScheme;
+  const presentingDoc = useContext(PresentingDocumentContext);
+  useNSEBackGesture(`sheet:${scopeId}`, onCancel, { win: presentingDoc?.defaultView ?? null });
   return <FocusScope options={{ scopeId, kind: "modal", modal: true, trapFocus: true, asChild: true }}>
     <AlertBackdrop onSafeDismiss={onCancel} className={attached ? "nse-window-sheet-backdrop" : undefined} motion={attached ? "sheet" : "alert"}>
       <AlertSurface role="dialog" labelledBy={title && !fullSizeContentView ? titleId : undefined} aria-label={title && fullSizeContentView ? title : undefined}

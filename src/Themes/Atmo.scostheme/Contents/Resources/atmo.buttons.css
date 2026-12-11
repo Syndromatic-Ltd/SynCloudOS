@@ -51,7 +51,7 @@
   [data-nse-part="path-item"],
   [data-nse-control="pop-up-button"][data-nse-pulls-down="false"] *
 )):focus-visible > :where([data-nse-part="bezel"])::before {
-  box-shadow:var(--nse-atmo-btn-shadow),0 0 0 2px rgba(76,164,255,0.95),0 0 0 4px rgba(108,188,255,0.34),0 0 9px 4px rgba(62,151,247,0.55);
+  box-shadow:var(--nse-atmo-btn-shadow),var(--nse-atmo-focus-ring);
 }
 
 :scope :is([data-nse-button-type]:where(:not([data-nse-button-type="switch"],[data-nse-button-type="radio"],[data-nse-bezel-style="disclosure"])),[data-nse-role="tab"]:where([data-nse-control-size="large"]),[data-nse-control="button"]:where([data-nse-part="cell"][data-nse-bezel-style="rounded"])):where(:not([data-nse-control="button"]:where([data-nse-control="pop-up-button"][data-nse-pulls-down="false"] *))):disabled,
@@ -341,6 +341,7 @@
   border-image:var(--nse-atmo-svg-mb-only-sel)0 25 0 25 fill stretch;
   background:none;
   box-shadow:none;
+  filter:var(--nse-atmo-accent-filter, none);
 }
 
 :scope [data-nse-bezel-style="texturedRounded"]:where(:not([data-nse-button-type="switch"],[data-nse-button-type="radio"])):is([data-nse-button-type]:where(:not([data-nse-button-type="switch"],[data-nse-button-type="radio"],[data-nse-bezel-style="disclosure"])),[data-nse-role="tab"]:where([data-nse-control-size="large"]),[data-nse-control="button"]:where([data-nse-part="cell"][data-nse-bezel-style="rounded"])):is([data-nse-selected]:where([data-nse-tracking]),[data-nse-highlighted]:where([data-nse-role="tab"]:not([data-nse-control]))):active:not([data-nse-tracking]):not(:disabled),
@@ -353,6 +354,7 @@
   border-image:var(--nse-atmo-svg-mb-only-seldown)0 25 0 25 fill stretch;
   background:none;
   box-shadow:none;
+  filter:var(--nse-atmo-accent-filter, none);
 }
 
 :scope [data-nse-bezel-style="texturedRounded"]:where(:not([data-nse-button-type="switch"],[data-nse-button-type="radio"])):is([data-nse-button-type]:where(:not([data-nse-button-type="switch"],[data-nse-button-type="radio"],[data-nse-bezel-style="disclosure"])),[data-nse-role="tab"]:where([data-nse-control-size="large"]),[data-nse-control="button"]:where([data-nse-part="cell"][data-nse-bezel-style="rounded"])):disabled,

@@ -19,7 +19,7 @@
  */
 
 import { createElement, type ComponentType } from "react";
-import { NSEApplication, type NSEApplicationClass } from "../../NSE/applicationHostInterop";
+import { NSEApplication, nseApplicationBrand, type NSEApplicationClass } from "../../NSE/applicationHostInterop";
 import { NSEWindowController, validateNSEWindowControllerClass } from "../../NSE/applicationHostInterop";
 import type { SynWareRouteGraph } from "../Routing/appSdkRoutePort";
 import { registerApplicationLifecycle } from "../Lifecycle/applicationLifecycleHooks";
@@ -35,7 +35,10 @@ import {
 
 /** Whether `value` is a class that extends `NSEApplication`. */
 export function isNSEApplicationClass(value: unknown): value is NSEApplicationClass {
-  return typeof value === "function" && value.prototype instanceof NSEApplication;
+  if (typeof value !== "function") return false;
+  const proto: unknown = value.prototype;
+  if (proto instanceof NSEApplication) return true;
+  return typeof proto === "object" && proto !== null && Reflect.get(proto, nseApplicationBrand) === true;
 }
 
 /**
@@ -81,6 +84,9 @@ export function createSynWareDefinitionFromApplicationClass(
   named: SynWareModuleNamedExports = {},
 ): SynWareDefinition {
   if (!isNSEApplicationClass(AppClass)) throw new TypeError("The default export is not an NSEApplication class.");
+  if (!(AppClass.prototype instanceof NSEApplication)) {
+    throw new TypeError(`${AppClass.name || "Application"} extends NSEApplication from a different SynCloudOS runtime instance. Reload the page to pick up the updated runtime.`);
+  }
   validateApplicationControllerDeclarations(AppClass);
   rejectDuplicate("routes", AppClass.routes, named.routes);
   rejectDuplicate("migrations", AppClass.migrations, named.migrations);

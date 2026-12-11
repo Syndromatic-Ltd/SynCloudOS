@@ -255,3 +255,11 @@ export class NSEApplication extends NSEObject implements NSEOwner, OwnedObject {
     return this.#lifetime.context as NSEApplicationContext;
   }
 }
+
+/**
+ * Cross-realm prototype brand identifying `NSEApplication` subclasses even if a
+ * lazily imported application module resolves a distinct module instance during
+ * development reloads.
+ */
+export const nseApplicationBrand = Symbol.for("syncloudos.NSEApplication.prototype");
+Object.defineProperty(NSEApplication.prototype, nseApplicationBrand, { value: true });

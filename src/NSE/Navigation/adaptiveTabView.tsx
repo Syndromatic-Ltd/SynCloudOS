@@ -23,7 +23,8 @@ import type { NSETabViewController } from "./NSETabViewController";
 import type { NSENavigationIcon } from "./navigationTypes";
 import { tabViewProjection } from "./tabViewInternals";
 import "./adaptiveTabView.css";
-import { useNSECompactMoreTitle } from "./compactMoreTitle";
+import { useNSECompactMoreTitle, useNSEMoreTitle } from "./compactMoreTitle";
+import { useNSEControllerNavigationChrome } from "./NSEApplicationNavigationChrome";
 
 /** @internal Plain source-list data; view controllers stay with the tab view items. */
 export interface AdaptiveTabOutlineItem {
@@ -93,6 +94,22 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
   const moreListOpen = compact && modelSnapshot?.activeTabId === TabBarMoreDestinationId
     && modelSnapshot.moreStack?.currentDestinationId === TabBarMoreDestinationId;
   useNSECompactMoreTitle(controller.view.window, Boolean(moreListOpen), root);
+  const moreTitle = useNSEMoreTitle();
+  const inMoreDetail = Boolean(
+    compact
+    && model
+    && modelSnapshot?.activeTabId === TabBarMoreDestinationId
+    && !moreListOpen
+    && selected,
+  );
+  const returnToMore = useCallback(() => {
+    void model?.openOverflow();
+  }, [model]);
+  useNSEControllerNavigationChrome(inMoreDetail && selected ? {
+    ownerId: `tab-more:${scope}`,
+    title: selected.label,
+    back: { label: moreTitle, onActivate: returnToMore },
+  } : null);
   const visited = useRef(new Set<string>());
   if (selected) visited.current.add(selected.identifier);
   const navigationHadFocus = useRef(false);

@@ -93,9 +93,8 @@
 
 [data-nse-control="view"][data-nse-part="background"][data-nse-role="watchdog"],
 :where(:scope):is([data-nse-control="view"][data-nse-part="background"][data-nse-role="watchdog"]) {
-  color: #f2f6fb;
-  background: radial-gradient(circle at 50% 22%, rgba(255,255,255,0.16), transparent 38%),
-    linear-gradient(180deg, #252a30, #0f1216);
+  color: var(--nse-colour-label);
+  background: var(--nse-colour-window-background);
 }
 
 [data-nse-control="view"][data-nse-part="preview"][data-nse-role="drag-proxy"],

@@ -1,7 +1,7 @@
 /** Internal NSE/host interoperability. Never a package consumer entry or app-authoring API.
  * These forwards preserve the defining modules' symbols, ownership state and metadata registries.
  */
-export { NSEApplication } from "./Application/NSEApplication";
+export { NSEApplication, nseApplicationBrand } from "./Application/NSEApplication";
 export type { NSEApplicationClass, NSEApplicationContext, NSEOpenWindowOptions } from "./Application/NSEApplication";
 export { NSEWindowController, validateNSEWindowControllerClass, nseWindowInternals, nseSetKeyWindowModalPresenter } from "./Application/NSEWindowController";
 export type { NSEAnyWindowController, NSEWindowControllerClass, NSEWindowControllerContext, WindowMount } from "./Application/NSEWindowController";
@@ -48,6 +48,7 @@ export { PresentedContentProvider } from "./Overlays/useNSEPresentedContent";
 export { MenuRuntimeProvider } from "./Menus/menuRuntimeContext";
 export { ControllerSheetSurface, WindowAlertContent, OpenPanelSheetSurface } from "./Windows/windowSheetSurfaces";
 export { StackSheetSurface, nsePrefersStackSheet, NSE_STACK_SHEET_MAX_WIDTH } from "./Windows/StackSheetSurface";
+export { NSEBackGestureCoordinator, dismissOpenNSEMenu, nseBackGestureCoordinator, useNSEBackGesture } from "./Navigation/backGestureCoordinator";
 
 export { nativePresentations } from "./Application/nativePresentation";
 export { SystemSurfaceAppearance, ViewAppearanceBoundary, useInPlaceAppearanceProjection, useNSEAppearance, useRelocatedAppearance } from "./Appearance/NSEAppearanceProvider";

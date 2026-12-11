@@ -98,6 +98,8 @@
 [data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"]) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]),
 :where(:scope):is([data-nse-part="header"][data-nse-control="window"]:is([data-nse-material="cumulus"], [data-nse-chrome="metal"])) [data-nse-part="leading"] [data-nse-control="button"][data-nse-role="back"]:not([data-nse-style="bar"]) {
   --nse-atmo-bar-h: 50px;
+  --nse-control-height: 50px;
+  --nse-atmo-textured-h: 50px;
   --nse-control-minimum-inline-size: 50px;
   min-width: revert-layer;
   height: revert-layer;

@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { AFXSpringAnimation } from "../../FX/AnimationFX/AFXSpringAnimation";
 import { useNSEAppearance } from "../Appearance";
 import { FocusScope } from "../Focus";
+import { useNSEBackGesture } from "../Navigation/backGestureCoordinator";
 import "./stack-sheet.css";
 
 /** Below this window width (CSS px), `sheetPresentationStyle: "automatic"` uses the bottom-rising stack card (#48). */
@@ -217,6 +218,12 @@ export function StackSheetSurface({
       onCancel();
     });
   }, [animateTo, onCancel]);
+
+  useNSEBackGesture(
+    host ? `stack-sheet:${scopeId}` : null,
+    host ? () => dismissWithMotion(0) : null,
+    { win: host?.surface.ownerDocument.defaultView ?? null },
+  );
 
   const onPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (dismissingRef.current || (event.pointerType === "mouse" && event.button !== 0)) return;

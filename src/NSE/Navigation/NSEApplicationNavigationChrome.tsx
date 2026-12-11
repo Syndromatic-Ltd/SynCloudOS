@@ -203,8 +203,9 @@ export function useNSEControllerNavigationChrome(state: NSEApplicationNavigation
   const embedded = useContext(ControllerNavigationChromeBoundaryContext);
   const effectiveState = available && !embedded ? state : null;
   useNavigationChromeClaim(controller, effectiveState);
-  const snapshot = useSyncExternalStore(controller?.subscribe ?? noNavigationChromeSubscription,
-    controller?.getSnapshot ?? noNavigationChromeSnapshot, controller?.getSnapshot ?? noNavigationChromeSnapshot);
+  const subscribe = effectiveState && controller ? controller.subscribe : noNavigationChromeSubscription;
+  const getSnapshot = effectiveState && controller ? controller.getSnapshot : noNavigationChromeSnapshot;
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return effectiveState !== null && snapshot?.active?.ownerId === effectiveState.ownerId;
 }
 
@@ -214,9 +215,24 @@ const noNavigationChromeSnapshot = () => null;
 function useNavigationChromeClaim(controller: ApplicationNavigationChromeController | null, state: NSEApplicationNavigationChromeState | null): void {
   const claim = useRef<ApplicationNavigationChromeClaim | null>(null);
   const ownerId = state?.ownerId ?? null;
+  const onActivateRef = useRef<(() => void) | undefined>(state?.back?.onActivate);
+  onActivateRef.current = state?.back?.onActivate;
+  const stableActivate = useRef<() => void>(() => { onActivateRef.current?.(); });
 
-  const latestState = useRef(state);
-  latestState.current = state;
+  const normalizedState: NSEApplicationNavigationChromeState | null = state ? {
+    ownerId: state.ownerId,
+    title: state.title,
+    back: state.back ? {
+      label: state.back.label,
+      onActivate: stableActivate.current,
+      ...(state.back.showLabel !== undefined ? { showLabel: state.back.showLabel } : {}),
+      ...(state.back.controlSize !== undefined ? { controlSize: state.back.controlSize } : {}),
+      ...(state.back.bezelStyle !== undefined ? { bezelStyle: state.back.bezelStyle } : {}),
+    } : null,
+  } : null;
+
+  const latestState = useRef(normalizedState);
+  latestState.current = normalizedState;
   useLayoutEffect(() => {
     if (!controller || !ownerId) return undefined;
     // A default container can release chrome after its initial compact layout.
@@ -240,7 +256,7 @@ function useNavigationChromeClaim(controller: ApplicationNavigationChromeControl
   }, [controller, ownerId]);
 
   useLayoutEffect(() => {
-    if (!state) return;
-    claim.current?.update({ title: state.title, back: state.back });
-  }, [state]);
+    if (!normalizedState) return;
+    claim.current?.update({ title: normalizedState.title, back: normalizedState.back });
+  }, [normalizedState]);
 }
