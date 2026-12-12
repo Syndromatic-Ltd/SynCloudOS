@@ -282,7 +282,11 @@ void main() {
       paper = back.a > 0.001 ? back.rgb / back.a : uPaper;
       alpha = back.a;
     }
-    colour = paper * mix(vec3(1.0), ink, uPrint) * shade + sheen;
+    // Print shows through only while the paper is lifted into the light;
+    // lying flat on the next page it is opaque, so the landed leaf matches
+    // the page that replaces it.
+    float lifted = smoothstep(0.0, uBands.x, vHeight);
+    colour = paper * mix(vec3(1.0), ink, uPrint * lifted) * shade + sheen;
   }
   // The lifted paper's shadow darkens the paper lying on the page, fading out
   // as the paper itself lifts, so it never meets the roll in a hard line.
