@@ -138,6 +138,14 @@ function useIconInteraction(
 ) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
+  useEffect(() => {
+    if (!launcherVisible) {
+      setHovered(false);
+      setFocused(false);
+      launcher.previewApp(null);
+    }
+  }, [launcher, launcherVisible]);
   const cancelLongPress = useRef<(() => void) | null>(null);
   const pressStart = useRef<{ x: number; y: number } | null>(null);
   const clearTimer = useCallback(() => {
