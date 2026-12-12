@@ -19,19 +19,13 @@
  */
 
 import { NSEData } from "../../../Foundation/NSEData";
-
-
-import {
-  BarcodeFormat,
-  BinaryBitmap,
-  DecodeHintType,
-  HybridBinarizer,
-  NotFoundException,
-  QRCodeReader,
-  RGBLuminanceSource,
-} from "@zxing/library";
 import type { GFXPoint, GFXRect } from "../../GraphicsFX/GFXGeometry";
 import type { IFXFeature, IFXFeatureKind, IFXQRCodeFeature, IFXRectangleFeature } from "./IFXFeature";
+
+let zxingModule: Promise<typeof import("@zxing/library")> | undefined;
+function loadZxing() {
+  return (zxingModule ??= import("@zxing/library"));
+}
 
 export type IFXAnalysisCapabilityName = IFXFeatureKind | "core-ml-model" | "person-segmentation" | "saliency-map";
 export type IFXAnalysisOrientation = "up" | "right" | "down" | "left";
@@ -136,7 +130,17 @@ function rectangleFeatures(raster: IFXAnalysisRaster, signal: AbortSignal): read
   return Object.freeze(features);
 }
 
-function qrFeature(raster: IFXAnalysisRaster, signal: AbortSignal): IFXQRCodeFeature | null {
+async function qrFeature(raster: IFXAnalysisRaster, signal: AbortSignal): Promise<IFXQRCodeFeature | null> {
+  signal.throwIfAborted();
+  const {
+    BarcodeFormat,
+    BinaryBitmap,
+    DecodeHintType,
+    HybridBinarizer,
+    NotFoundException,
+    QRCodeReader,
+    RGBLuminanceSource,
+  } = await loadZxing();
   signal.throwIfAborted();
   const border = 4, scale = 4, width = (raster.width + border * 2) * scale, height = (raster.height + border * 2) * scale;
   const luminance = new Uint8ClampedArray(width * height).fill(255);
@@ -183,7 +187,7 @@ export class IFXPortableAnalysisBackend implements IFXAnalysisBackend {
     const output: IFXFeature[] = [];
     if (features.includes("rectangle")) output.push(...rectangleFeatures(raster, signal));
     if (features.includes("qr")) {
-      const qr = qrFeature(raster, signal);
+      const qr = await qrFeature(raster, signal);
       if (qr) output.push(qr);
     }
     signal.throwIfAborted();

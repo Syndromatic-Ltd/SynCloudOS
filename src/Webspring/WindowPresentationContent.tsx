@@ -72,11 +72,14 @@ export function WindowPresentationSlot({
   return <div ref={node} data-window-presentation-slot={windowId} style={{ display: "contents" }} />;
 }
 
+const MAX_RETAINED_DETACHED_WINDOWS = 2;
+
 /** The shell owns one portal target and one React root per application window. */
 export function WindowPresentationContent({ children }: PropsWithChildren) {
   const runtime = useKernelSynCloudOS();
   const snapshot = useSyncExternalStore(runtime.windows.subscribe, runtime.windows.snapshot, runtime.windows.snapshot);
   const slots = useRef(new Map<string, Set<Slot>>());
+  const recentWindowIds = useRef<string[]>([]);
   const [revision, setRevision] = useState(0);
   const register = useMemo<RegisterSlot>(() => (id, slot) => {
     const entries = slots.current.get(id) ?? new Set();
@@ -90,15 +93,41 @@ export function WindowPresentationContent({ children }: PropsWithChildren) {
     };
   }, []);
   const document = runtime.environment.browser.getDocument();
-  const candidates = useMemo(() => snapshot.windowControllerIds.flatMap(id => {
-    const controller = runtime.windows.select(id);
-    const { record } = controller;
-    const app = record.applicationId ? runtime.apps.getApp(record.applicationId) : null;
-    if (!document || !app || record.role !== "standard" || record.content.rendererId !== "application") return [];
-    const slot = [...slots.current.get(id) ?? []].reduce<Slot | null>((best, candidate) =>
-      candidate.node.isConnected && (!best || candidate.priority > best.priority) ? candidate : best, null);
-    return [{ controller, app, slot }];
-  }), [document, revision, runtime, snapshot]);
+  const candidates = useMemo(() => {
+    const resolved = snapshot.windowControllerIds.flatMap(id => {
+      const controller = runtime.windows.select(id);
+      const { record } = controller;
+      const app = record.applicationId ? runtime.apps.getApp(record.applicationId) : null;
+      if (!document || !app || record.role !== "standard" || record.content.rendererId !== "application") return [];
+      const slot = [...slots.current.get(id) ?? []].reduce<Slot | null>((best, candidate) =>
+        candidate.node.isConnected && (!best || candidate.priority > best.priority) ? candidate : best, null);
+      return [{ controller, app, slot }];
+    });
+    const liveIds = new Set(resolved.map(entry => entry.controller.id));
+    const ordered = recentWindowIds.current.filter(id => liveIds.has(id));
+    for (const entry of resolved) {
+      if (entry.slot) {
+        const existing = ordered.indexOf(entry.controller.id);
+        if (existing !== -1) ordered.splice(existing, 1);
+        ordered.unshift(entry.controller.id);
+      } else if (!ordered.includes(entry.controller.id)) {
+        ordered.push(entry.controller.id);
+      }
+    }
+    recentWindowIds.current = ordered;
+    let retainedDetached = 0;
+    const keepDetached = new Set<string>();
+    const byId = new Map(resolved.map(entry => [entry.controller.id, entry]));
+    for (const id of ordered) {
+      const entry = byId.get(id);
+      if (!entry || entry.slot) continue;
+      if (retainedDetached < MAX_RETAINED_DETACHED_WINDOWS) {
+        keepDetached.add(id);
+        retainedDetached++;
+      }
+    }
+    return resolved.filter(entry => entry.slot !== null || keepDetached.has(entry.controller.id));
+  }, [document, revision, runtime, snapshot]);
   return <SlotRegistration.Provider value={register}>
     {children}
     {document && candidates.map(({ controller, app, slot }) =>

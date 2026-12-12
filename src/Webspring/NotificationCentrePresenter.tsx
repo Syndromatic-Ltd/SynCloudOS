@@ -872,9 +872,10 @@ export function NotificationCentrePresenter({
   const focusReturnRef = useRef<HTMLElement | null>(null);
   const groups = presenter.groups;
 
+  const hasNotifications = groups.length > 0 || Boolean(openRequest);
   useEffect(() => {
-    if (shouldUseNotificationSnapdomCapture()) warmNotificationCaptureEngine();
-  }, []);
+    if (hasNotifications && shouldUseNotificationSnapdomCapture()) warmNotificationCaptureEngine();
+  }, [hasNotifications]);
 
   useEffect(() => {
     if (!openRequest) return;

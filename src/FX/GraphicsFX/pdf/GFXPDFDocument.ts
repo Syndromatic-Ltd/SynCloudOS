@@ -19,12 +19,17 @@
  */
 
 import { NSEData, type NSEDataConvertible } from "../../../Foundation/NSEData";
-import { PDFDocument, EncryptedPDFError, PDFName, PDFNumber, type PDFPage } from "pdf-lib";
+import type { PDFDocument, PDFName, PDFNumber, PDFPage } from "pdf-lib";
 import { normaliseRect, type GFXRect } from "../GFXGeometry";
 import { hasBoundedPDFEnvelope, normalisePDFOpenOptions, type GFXPDFDocumentDescriptor, type GFXPDFDocumentPageDescriptor, type GFXPDFNormalizedOpenOptions, type GFXPDFObjectSnapshotEntry } from "./pdfDocumentProtocol";
 import { GFXPDFError, bounded, type GFXPDFViewport, type GFXPDFMetadata, type GFXPDFOpenOptions, type GFXPDFPermissionMetadata } from "./pdfTypes";
 import { GFXPDFRenderDestination, assertPDFDestination, beginPDFDestination, finishPDFDestination, publishPDFDestination } from "./GFXPDFRenderDestination";
 import { GFXPDFRenderTask } from "./GFXPDFRenderTask";
+
+let pdfLibModule: Promise<typeof import("pdf-lib")> | undefined;
+function loadPdfLib() {
+    return (pdfLibModule ??= import("pdf-lib"));
+}
 type DocumentState = {
     backend?: PDFDocument;
     bytes: Uint8Array;
@@ -74,6 +79,8 @@ export async function pdfPageForEmbedding(document: GFXPDFDocument, index: numbe
     combined.throwIfAborted();
     if (owners.get(document) !== state)
         throw new DOMException("PDF document was disposed during page preparation.", "AbortError");
+    const { PDFDocument } = await loadPdfLib();
+    combined.throwIfAborted();
     const trusted = await PDFDocument.load(prepared, { ignoreEncryption: false, throwOnInvalidObject: true, updateMetadata: false, parseSpeed: 100, capNumbers: true });
     combined.throwIfAborted();
     if (owners.get(document) !== state)
@@ -82,11 +89,11 @@ export async function pdfPageForEmbedding(document: GFXPDFDocument, index: numbe
         throw new GFXPDFError("malformed", "Prepared PDF page is not a single-page document.");
     return trusted.getPage(0);
 }
-function pageDescriptor(page: PDFPage): GFXPDFDocumentPageDescriptor {
+function pageDescriptor(page: PDFPage, pdfName: typeof PDFName, pdfNumber: typeof PDFNumber): GFXPDFDocumentPageDescriptor {
     const rotation = ((page.getRotation().angle % 360) + 360) % 360;
     if (![0, 90, 180, 270].includes(rotation))
         throw new GFXPDFError("malformed", "Page rotation is not a quarter turn.");
-    const userUnit = page.node.lookupMaybe(PDFName.of("UserUnit"), PDFNumber)?.asNumber() ?? 1;
+    const userUnit = page.node.lookupMaybe(pdfName.of("UserUnit"), pdfNumber)?.asNumber() ?? 1;
     bounded(userUnit, "page user unit", Number.EPSILON, 75000);
     return Object.freeze({
         mediaBox: normaliseRect(page.getMediaBox()),
@@ -231,6 +238,8 @@ export class GFXPDFDocument {
         }
         if (!hasBoundedPDFEnvelope(owned))
             throw new GFXPDFError("malformed", "PDF trailer or cross-reference envelope is malformed or truncated.");
+        const { PDFDocument, EncryptedPDFError, PDFName, PDFNumber } = await loadPdfLib();
+        signal?.throwIfAborted();
         try {
             const backend = await PDFDocument.load(owned, { ignoreEncryption: false, throwOnInvalidObject: true, updateMetadata: false, parseSpeed: 100, capNumbers: true });
             signal?.throwIfAborted();
@@ -240,7 +249,7 @@ export class GFXPDFDocument {
                 throw new GFXPDFError("limit", "PDF page or object limit exceeded.");
             const descriptor: GFXPDFDocumentDescriptor = Object.freeze({
                 pageCount: pages.length,
-                pages: Object.freeze(pages.map(pageDescriptor)),
+                pages: Object.freeze(pages.map(page => pageDescriptor(page, PDFName, PDFNumber))),
                 metadata: Object.freeze({ title: backend.getTitle(), author: backend.getAuthor(), subject: backend.getSubject(), keywords: backend.getKeywords() }),
                 permissions: Object.freeze({ raw: null }),
             });

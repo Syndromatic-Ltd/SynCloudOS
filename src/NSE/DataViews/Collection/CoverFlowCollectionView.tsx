@@ -388,6 +388,9 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
   /** Lays the scene out on the next frame, and keeps doing so while the scroll moves. */
   const wakeRef = useRef<() => void>(() => undefined);
   const [suspended, setSuspended] = useState(() => Boolean(frames?.suspended));
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
 
   useLayoutEffect(() => {
     setSuspended(Boolean(frames?.suspended));
@@ -406,7 +409,29 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
     const controller = new AbortController();
     let scene: CoverFlowScene | null = null;
     let observer: ResizeObserver | undefined;
-    const dispose = () => {
+    const captureSnapshot = () => {
+      if (!scene || !canvas.width || !canvas.height) return;
+      try {
+        // Draw one synchronous frame so the WebGL backbuffer is populated before snapshot.
+        scene.renderer.render();
+        const maxWidth = 960;
+        const scale = Math.min(1, maxWidth / Math.max(1, scene.width));
+        const outWidth = Math.max(1, Math.round(scene.width * scale));
+        const outHeight = Math.max(1, Math.round(scene.height * scale));
+        const copy = host.ownerDocument.createElement("canvas");
+        copy.width = outWidth;
+        copy.height = outHeight;
+        const ctx = copy.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(canvas, 0, 0, outWidth, outHeight);
+        const url = copy.toDataURL("image/webp", 0.84);
+        if (url && url.startsWith("data:image/")) setSnapshotUrl(url);
+      } catch {
+        // Fallback cleanly to the dark CoverFlow well if snapshot capture is unavailable.
+      }
+    };
+    const dispose = (keepSnapshot = false) => {
+      if (keepSnapshot) captureSnapshot();
       observer?.disconnect();
       controller.abort();
       sceneRef.current = null;
@@ -480,7 +505,8 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
       const Observer = host.ownerDocument.defaultView?.ResizeObserver;
       if (Observer) { observer = new Observer(resize); observer.observe(host); }
       setRendering("fx");
-      return dispose;
+      setSnapshotUrl(null);
+      return () => dispose(suspendedRef.current);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
       dispose();
@@ -635,6 +661,7 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         onWheel={handleWheel}
       >
         <canvas ref={canvasRef} className="nse-collection-cover-flow-canvas" aria-hidden="true" />
+        {snapshotUrl && suspended ? <img className="nse-collection-cover-flow-snapshot" src={snapshotUrl} alt="" aria-hidden="true" draggable={false} /> : null}
         {fallback ? <img className="nse-collection-cover-flow-fallback" src={fallback} alt="" draggable={false} /> : null}
         <div className="nse-collection-cover-flow-items">
           {items.map(({ id, item, disabled }) => (

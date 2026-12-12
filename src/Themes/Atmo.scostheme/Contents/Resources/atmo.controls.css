@@ -6339,22 +6339,32 @@
 
 /* State material residency. Each control state paints its own vector (up,
    down, selected, selected-down, disabled, focus). Chromium and WebKit load a
-   data: image asynchronously the first time a style references it, so the
+   vector asset asynchronously the first time a style references it, so the
    first press or selection of a state painted one frame with no material at
-   all. The appearance boundary references every swappable state once, at zero
-   size, so all of them are already loaded before any control needs one. It
-   paints nothing, takes no space and is not interactive. Add any new
-   --nse-atmo-svg-* state here; atmo-vector-coverage enforces the list. */
-:scope:where([data-nse-role="appearance-provider"])::before {
-  content: "";
-  inline-size: 0;
-  block-size: 0;
-  background-image:
+   all. Each control family warms its own swappable states lazily via :has(...)
+   on the appearance boundary only when that control family is mounted —
+   preserving zero first-press flicker while avoiding eager SVG documents on
+   screens (such as Webspring Home) that render none of those controls. Add any
+   new --nse-atmo-svg-* state to its family below; atmo-vector-coverage
+   enforces the full list. */
+:scope:where([data-nse-role="appearance-provider"]) {
+  --nse-atmo-warm-mb: none;
+  --nse-atmo-warm-gt: none;
+  --nse-atmo-warm-si: none;
+  --nse-atmo-warm-nse: none;
+}
+
+:scope:where([data-nse-role="appearance-provider"]):has([data-nse-bezel-style="texturedRounded"], [data-nse-control="toolbar"], [data-nse-control="toolbar-item"], [data-nse-control="tab-view"]) {
+  --nse-atmo-warm-mb:
     var(--nse-atmo-svg-mb-only-up),
     var(--nse-atmo-svg-mb-only-down),
     var(--nse-atmo-svg-mb-only-sel),
     var(--nse-atmo-svg-mb-only-seldown),
-    var(--nse-atmo-svg-mb-only-dis),
+    var(--nse-atmo-svg-mb-only-dis);
+}
+
+:scope:where([data-nse-role="appearance-provider"]):has([data-nse-control="segmented-control"], [data-nse-control="toolbar"], [data-nse-control="toolbar-item"], [data-nse-control="tab-view"], [data-nse-control="route-picker-view"], [data-nse-bezel-style="texturedRounded"], [data-nse-bezel-style="textured"]) {
+  --nse-atmo-warm-gt:
     var(--nse-atmo-svg-gt-first-up),
     var(--nse-atmo-svg-gt-first-down),
     var(--nse-atmo-svg-gt-first-sel),
@@ -6374,9 +6384,17 @@
     var(--nse-atmo-svg-gt-only-down),
     var(--nse-atmo-svg-gt-only-sel),
     var(--nse-atmo-svg-gt-only-seldown),
-    var(--nse-atmo-svg-gt-only-dis),
+    var(--nse-atmo-svg-gt-only-dis);
+}
+
+:scope:where([data-nse-role="appearance-provider"]):has([data-nse-control="search-field"]) {
+  --nse-atmo-warm-si:
     var(--nse-atmo-svg-si-only-up),
-    var(--nse-atmo-svg-si-only-focus),
+    var(--nse-atmo-svg-si-only-focus);
+}
+
+:scope:where([data-nse-role="appearance-provider"]):has([data-nse-control="tab-view"][data-nse-style="navigation"]) {
+  --nse-atmo-warm-nse:
     var(--nse-atmo-svg-nse-tab-atmo-first-up-start),
     var(--nse-atmo-svg-nse-tab-atmo-first-up-body),
     var(--nse-atmo-svg-nse-tab-atmo-first-up-end),
@@ -6437,6 +6455,17 @@
     var(--nse-atmo-svg-nse-tab-atmo-only-dis-start),
     var(--nse-atmo-svg-nse-tab-atmo-only-dis-body),
     var(--nse-atmo-svg-nse-tab-atmo-only-dis-end);
+}
+
+:scope:where([data-nse-role="appearance-provider"])::before {
+  content: "";
+  inline-size: 0;
+  block-size: 0;
+  background-image:
+    var(--nse-atmo-warm-mb),
+    var(--nse-atmo-warm-gt),
+    var(--nse-atmo-warm-si),
+    var(--nse-atmo-warm-nse);
   background-repeat: no-repeat;
   background-size: 0 0;
 }
