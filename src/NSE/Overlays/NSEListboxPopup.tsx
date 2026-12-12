@@ -102,11 +102,9 @@ function firstEnabledIndex(options: readonly ListboxOption[]): number {
 
 function useResolvedListboxPresentation(presentation: PopupPresentation | undefined): PopupPresentation {
   const { runtime } = useNSEOverlayProvider();
-  const traits = useSyncExternalStore(
-    (listener) => runtime.environment.presentation.subscribe(listener),
-    () => runtime.environment.presentation.getSnapshot(),
-    () => runtime.environment.presentation.getSnapshot(),
-  );
+  const subscribePresentation = useCallback((listener: () => void) => runtime.environment.presentation.subscribe(listener), [runtime]);
+  const getPresentationSnapshot = useCallback(() => runtime.environment.presentation.getSnapshot(), [runtime]);
+  const traits = useSyncExternalStore(subscribePresentation, getPresentationSnapshot, getPresentationSnapshot);
   return useMemo(() => {
     if (presentation && presentation.mode !== "automatic") return presentation;
     const compact = traits.horizontalSizeClass === "compact" ||

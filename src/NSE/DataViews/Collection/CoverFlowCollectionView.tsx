@@ -387,6 +387,12 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
   reducedMotionRef.current = reducedMotion;
   /** Lays the scene out on the next frame, and keeps doing so while the scroll moves. */
   const wakeRef = useRef<() => void>(() => undefined);
+  const [suspended, setSuspended] = useState(() => Boolean(frames?.suspended));
+
+  useLayoutEffect(() => {
+    setSuspended(Boolean(frames?.suspended));
+    return frames?.subscribeState?.(() => setSuspended(Boolean(frames.suspended)));
+  }, [frames]);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -396,6 +402,7 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
       setRendering("unavailable");
       return;
     }
+    if (suspended) return;
     const controller = new AbortController();
     let scene: CoverFlowScene | null = null;
     let observer: ResizeObserver | undefined;
@@ -480,7 +487,7 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
       setRendering("unavailable");
       return undefined;
     }
-  }, [layers, frames]);
+  }, [layers, frames, suspended]);
 
   // The selection is the scroll's target; the frame loop eases the presented scroll onto it.
   useLayoutEffect(() => {

@@ -246,7 +246,8 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   const loading = normalizeBundleIdentifier(launcher.openingAppId) === appId || app.state === "loading" || app.state === "launching" || normalizeBundleIdentifier(launcher.launchingAppId) === appId;
   const { editing, dragging } = interaction;
   const dropTarget = normalizeBundleIdentifier(launcher.folders.dropTargetId) === appId;
-  const selected = normalizeBundleIdentifier(launcher.hoveredAppId ?? launcher.selectedAppId) === appId;
+  const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
+  const effectActive = launcherVisible && (interaction.hovered || interaction.focused || normalizeBundleIdentifier(launcher.hoveredAppId) === appId) && !editing && !disabled;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
 
   // A slot springs to wherever an update lays it out; the dragged icon follows the pointer's proxy, so its slot moves at once.
@@ -275,7 +276,7 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   >
     <Artwork choreography={choreography} index={index} total={launcher.items.length} state={iconState(launcher, radialExit)} exit={radialExit}>
       <span data-nse-part="bezel" className="webspring-board-icon-well" data-nse-state={loading ? "loading" : undefined} data-nse-highlighted={dropTarget ? "" : undefined}>
-        {iconEffect ? <WSIconEffect active={(interaction.hovered || interaction.focused || selected) && !editing && !disabled} className="webspring-icon-effect" /> : null}
+        {iconEffect ? <WSIconEffect active={effectActive} className="webspring-icon-effect" /> : null}
         {dropWell && dropTarget ? <WSFolderTileView folder={pendingFolder(app)} dropTarget className="webspring-drop-well" /> : null}
         {!app.iconUrl ? <span aria-hidden="true">{app.displayName.slice(0, 1)}</span>
           : glowArtwork ? <WSIconArtwork src={app.iconUrl} />
@@ -293,9 +294,10 @@ function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit
   const reorderMotion = useReorderMotion(layoutTransition);
   const { reducedMotion } = useNSEAnimationEnvironment();
   const { editing, dragging } = interaction;
-  const focusedId = normalizeBundleIdentifier(launcher.hoveredAppId ?? launcher.selectedAppId);
-  // A folder is selected when it, or one of its apps, is.
-  const selected = folder.id === launcher.hoveredAppId || folder.id === launcher.selectedAppId || folder.apps.some((app) => normalizeBundleIdentifier(app.bundleIdentifier) === focusedId);
+  const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
+  const hoveredId = normalizeBundleIdentifier(launcher.hoveredAppId);
+  // A folder lights up while it, or one of its apps, is actively hovered or focused on a visible launcher.
+  const effectActive = launcherVisible && (interaction.hovered || interaction.focused || folder.id === launcher.hoveredAppId || folder.apps.some((app) => normalizeBundleIdentifier(app.bundleIdentifier) === hoveredId)) && !editing;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
   const open = launcher.folders.openFolder?.id === folder.id;
   const drawing = useNSEThemeInteraction<HTMLButtonElement>(true, true);
@@ -326,7 +328,7 @@ function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit
   >
     <Artwork choreography={choreography} index={index} total={launcher.items.length} state={iconState(launcher, radialExit)} exit={radialExit}>
       <span data-nse-part="bezel" className="webspring-board-icon-well" data-nse-state={loading ? "loading" : undefined}>
-        {iconEffect ? <WSIconEffect active={(interaction.hovered || interaction.focused || selected) && !editing} className="webspring-icon-effect" /> : null}
+        {iconEffect ? <WSIconEffect active={effectActive} className="webspring-icon-effect" /> : null}
         <WSFolderTileView folder={folder} dropTarget={launcher.folders.dropTargetId === folder.id} />
         {loading ? <LoadingSpinner label={`Loading ${folder.title}`} variant="dark" /> : null}
         <Badge count={folder.badgeCount} />

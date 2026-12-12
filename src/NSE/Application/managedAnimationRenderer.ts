@@ -145,8 +145,10 @@ class ManagedRenderer extends NSEObject<NSEManagedAFXRendererSnapshot> implement
   }
   #resize():void {
     const width=this.#canvas.clientWidth,height=this.#canvas.clientHeight;
-    const pixelRatio=this.#canvas.ownerDocument.defaultView?.devicePixelRatio??1;
-    if(!Number.isFinite(pixelRatio)||pixelRatio<=0)throw new RangeError('Canvas pixel ratio must be positive and finite.');
+    const rawPixelRatio=this.#canvas.ownerDocument.defaultView?.devicePixelRatio??1;
+    if(!Number.isFinite(rawPixelRatio)||rawPixelRatio<=0)throw new RangeError('Canvas pixel ratio must be positive and finite.');
+    // Cap backing density at 2x to prevent 3x mobile viewports allocating 9x GPU renderbuffers.
+    const pixelRatio=Math.min(2,rawPixelRatio);
     const previous=this.#snapshot;
     const changed=width!==previous.width||height!==previous.height||pixelRatio!==previous.pixelRatio;
     if(width>0&&height>0&&this.kind==='renderer') {

@@ -59,11 +59,9 @@ export function MenuOverlay({ overlay, controller, open, anchor, anchorPoint, la
   const { runtime } = useNSEOverlayProvider();
   if (!overlay.id.trim()) throw new TypeError("NSE menu overlay IDs must not be empty.");
   if (!overlay.parentResponderId.trim()) throw new TypeError("NSE menu overlays require a parent responder ID.");
-  const traits = useSyncExternalStore(
-    (listener) => runtime.environment.presentation.subscribe(listener),
-    () => runtime.environment.presentation.getSnapshot(),
-    () => runtime.environment.presentation.getSnapshot(),
-  );
+  const subscribePresentation = useCallback((listener: () => void) => (open ? runtime.environment.presentation.subscribe(listener) : () => undefined), [open, runtime]);
+  const getPresentationSnapshot = useCallback(() => runtime.environment.presentation.getSnapshot(), [runtime]);
+  const traits = useSyncExternalStore(subscribePresentation, getPresentationSnapshot, getPresentationSnapshot);
   const presentation = useMemo(() => {
     const compact = presentationMode === "responsive" && (
       traits.horizontalSizeClass === "compact" ||

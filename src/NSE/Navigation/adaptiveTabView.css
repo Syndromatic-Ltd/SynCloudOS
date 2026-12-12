@@ -75,11 +75,8 @@
 :where(:scope):is(.nse-adaptive-tab-controller[data-navigation-renderer="source-list-content"][data-nse-navigation-flow="overlay"])>.nse-adaptive-tab-split>.nse-split-view-main { grid-column: 1; grid-row: 1; }
 .nse-adaptive-tab-controller[data-navigation-renderer="source-list-content"][data-nse-navigation-flow="overlay"]>.nse-adaptive-tab-split>.nse-split-view-resizer,
 :where(:scope):is(.nse-adaptive-tab-controller[data-navigation-renderer="source-list-content"][data-nse-navigation-flow="overlay"])>.nse-adaptive-tab-split>.nse-split-view-resizer { position: absolute; inset-block: 0; inset-inline-start: calc(var(--nse-split-sidebar) - 4px); inline-size: 8px; z-index: 3; }
-}
-
-}
-
 /* Push/pop between the More list and an overflow destination: both panes share one cell while moving. */
+@scope ([data-nse-theme]) to ([data-nse-theme]) {
 .nse-adaptive-tab-content[data-nse-navigation-transition],
 :where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition]) {
   display: grid;
@@ -93,4 +90,8 @@
 .nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-layer="top"],
 :where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-layer="top"] {
   z-index: 1;
+}
+}
+}
+
 }

@@ -54,11 +54,8 @@ function frameMatchesSnapshot(frame: HTMLIFrameElement, frameSource: string): bo
 }
 
 function SessionView({ session, className, ownership = "parent" }: WebContentSessionViewProps) {
-  const snapshot = useSyncExternalStore(
-    (listener) => session.subscribe(listener),
-    session.getSnapshot,
-    session.getSnapshot,
-  );
+  const subscribeSession = useCallback((listener: () => void) => session.subscribe(listener), [session]);
+  const snapshot = useSyncExternalStore(subscribeSession, session.getSnapshot, session.getSnapshot);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const bindFrame = useCallback((frame: HTMLIFrameElement | null) => {
     frameRef.current = frame;

@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent } from "react";
 import { nseSubscribeWindowChrome } from "../Application/NSEWindowController";
 import { useObserve } from "../Objects/useObserve";
 import { NSEToolbar, nseRegisterToolbarTabView } from "../Toolbars/NSEToolbar";
@@ -18,8 +18,9 @@ export function useTabToolbar(controller: NSETabViewController): void {
   const enabled = controller.tabStyle === "toolbar";
   const window = controller.view.window;
   const generated = useRef<NSEToolbar | null>(null);
-  const currentToolbar = useSyncExternalStore(listener => window ? nseSubscribeWindowChrome(window, listener) : () => {},
-    () => window?.toolbar ?? null, () => null);
+  const subscribeToolbar = useCallback((listener: () => void) => window ? nseSubscribeWindowChrome(window, listener) : () => {}, [window]);
+  const getToolbarSnapshot = useCallback(() => window?.toolbar ?? null, [window]);
+  const currentToolbar = useSyncExternalStore(subscribeToolbar, getToolbarSnapshot, () => null);
   useLayoutEffect(() => {
     if (!enabled || !window) return undefined;
     const toolbar = currentToolbar ?? new NSEToolbar({ identifier: `${controller.constructor.name}:tabs`, items: [], defaultItemIdentifiers: [] });

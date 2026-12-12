@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, posix, relative, resolve, sep } from "node:path";
 
@@ -183,13 +184,55 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
       };
       const neutral = cssFor("nse/styles.js");
       if (neutral.length === 0) throw new Error("Expected the neutral NSE style entry to own emitted CSS.");
-      // Preserve ?no-inline on emitted relative .svg assets inside packaged CSS so
-      // consuming Vite 8 builds do not inline SVG files containing url(#id) fragments
-      // into CSS data URIs (where Vite's CSS URL rewriter breaks LightningCSS).
+      // Extract inline SVG vectors and large base64 raster textures out of flattened
+      // SDK stylesheets (including @import-ed theme CSS that Vite resolves internally)
+      // into deduplicated external assets with ?no-inline so browsers only fetch and
+      // decode states that are actually painted, and never inflate StyleEngine RAM.
+      const emittedDataAssets = new Map();
+      const emitDeduplicated = (prefix, extension, payload) => {
+        const hash = createHash("sha256").update(payload).digest("hex").slice(0, 10);
+        const fileName = `assets/${prefix}-${hash}.${extension}`;
+        if (!emittedDataAssets.has(fileName) && !output[fileName]) {
+          this.emitFile({ type: "asset", fileName, source: payload });
+          emittedDataAssets.set(fileName, true);
+        }
+        return fileName;
+      };
       for (const asset of Object.values(output)) {
         if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
         const text = typeof asset.source === "string" ? asset.source : Buffer.from(asset.source).toString("utf8");
-        const preserved = text.replace(
+        let rewritten = text.replace(
+          /url\(\s*(["'])(data:image\/svg\+xml(?:;charset=utf-8)?(?:;base64)?,[\s\S]*?)\1\s*\)/giu,
+          (match, _quote, dataUrl) => {
+            const comma = dataUrl.indexOf(",");
+            if (comma < 0) return match;
+            const header = dataUrl.slice(0, comma).toLowerCase();
+            const raw = dataUrl.slice(comma + 1);
+            let svg;
+            try {
+              svg = header.includes(";base64")
+                ? Buffer.from(raw, "base64").toString("utf8")
+                : decodeURIComponent(raw);
+            } catch {
+              svg = raw;
+            }
+            const fileName = emitDeduplicated("nse-vector", "svg", svg);
+            return `url(${JSON.stringify(`${specifier(asset.fileName, fileName)}?no-inline`)})`;
+          },
+        );
+        rewritten = rewritten.replace(
+          /url\(\s*(["']?)data:image\/(webp|png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)\1\s*\)/giu,
+          (match, _quote, subtype, base64) => {
+            if (base64.length < 2048) return match;
+            const bytes = Buffer.from(base64, "base64");
+            const ext = subtype.toLowerCase() === "jpeg" ? "jpg" : subtype.toLowerCase();
+            const fileName = emitDeduplicated("nse-texture", ext, bytes);
+            return `url(${JSON.stringify(`${specifier(asset.fileName, fileName)}?no-inline`)})`;
+          },
+        );
+        // Preserve ?no-inline on emitted relative SVG assets inside packaged CSS
+        // so consuming Vite 8 builds do not inline SVGs and break internal url(#id) fragments.
+        rewritten = rewritten.replace(
           /url\(\s*(["']?)(\.[^"')?#]+\.svg)(\?[^"')#]*)?(#[^"')]*)?\1\s*\)/giu,
           (match, quote, pathname, query = "", hash = "") => {
             if (/(?:^|[?&])no-inline(?:=|&|$)/u.test(query)) return match;
@@ -198,7 +241,7 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
             return `url(${delimiter}${pathname}${suffix}${hash}${delimiter})`;
           },
         );
-        if (preserved !== text) asset.source = preserved;
+        if (rewritten !== text) asset.source = rewritten;
       }
       publishStyles("nse/styles.css", neutral);
       delete output["nse/styles.js"];
