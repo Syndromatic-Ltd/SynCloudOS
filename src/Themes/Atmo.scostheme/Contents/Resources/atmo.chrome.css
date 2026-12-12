@@ -678,8 +678,20 @@
   box-shadow: 0 -10px 32px rgb(0 0 0 / 56%), 0 0 0 1px rgb(255 255 255 / 12%);
 }
 
+/* The grabber hangs from the sheet's top edge as a black tab cut into it. */
+[data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"] > [data-nse-part="handle"],
+:where(:scope):is([data-nse-control="sheet"][data-nse-style="stack"]) > [data-nse-part="sheet"] > [data-nse-part="handle"] {
+  align-items: flex-start;
+  padding-block-start: 0;
+}
+
+/* Three louvred slats, each shaded under its top edge and lit along its bottom (Grabber.psd). */
 [data-nse-control="sheet"][data-nse-style="stack"] [data-nse-part="handle"] > [data-nse-part="indicator"],
 :where(:scope):is([data-nse-control="sheet"][data-nse-style="stack"]) [data-nse-part="handle"] > [data-nse-part="indicator"] {
-  background: currentColor;
-  opacity: 0.28;
+  inline-size: 36px;
+  block-size: 14.65px;
+  /* Over the sheet's anti-aliased top edge, so no sliver shows above the tab. */
+  margin-block-start: -0.5px;
+  background: url("./chrome/sheet/grabber-tab.svg") center / 36px 14.65px no-repeat;
+  filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.85));
 }
