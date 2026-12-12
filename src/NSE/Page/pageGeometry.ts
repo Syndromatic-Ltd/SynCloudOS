@@ -304,6 +304,12 @@ const CURL_BOOK_SQUARE = 0.85;
 /** A book leaf's roll, as a share of its width, at the height of a turn. */
 const CURL_BOOK_ROLL = 0.14;
 /**
+ * The last share of a turn over which a book leaf's bend may close up into
+ * the gutter, so the leaf lies down under the finger rather than landing
+ * with a jump.
+ */
+const CURL_BOOK_LAND_SPAN = 0.1;
+/**
  * The tightest a lifted roll may become, in px: tighter, and its crease would
  * fall between the points the page is drawn with and turn jagged.
  */
@@ -376,6 +382,15 @@ function getCurlPeelDirection(corner: PageCorner, size: PageSize, progress: numb
     x: diagonal.x * (1 - drift),
     y: diagonal.y + (sy - diagonal.y) * drift
   });
+}
+
+/**
+ * How far a book leaf is through its turn with its corner under `local`
+ * (page-local px): 0 at the corner's own edge, 1 at the facing page's outer
+ * edge, measured straight across the spread. Clamped to [0, 1].
+ */
+export function getPageBookDragProgress(local: PagePoint, corner: PageCorner, size: PageSize) {
+  return clampPageProgress((corner.endsWith("left") ? local.x : size.width - local.x) / (2 * size.width));
 }
 
 /** Maps a dragged pointer (page-local px) to the equivalent curl progress. */
@@ -782,7 +797,8 @@ function getCurlFoldFields(
     curlCylinder: getCurlCylinder(foldFoot, peel, foldDistance, book
       ? {
           radius: Math.max(motion.curlRadiusMaxPx ?? CURL_RADIUS_MAX_PX, size.width * CURL_BOOK_ROLL) * Math.sqrt(lift),
-          sweep: Math.PI * (1 - CURL_BOOK_STAND * lift)
+          sweep: Math.PI * (1 - CURL_BOOK_STAND * lift),
+          landing: smoothPageProgress(clampPageProgress((1 - drive) / CURL_BOOK_LAND_SPAN))
         }
       : { radius, sweep: Math.PI }, book ? getCurlSpine(corner, size) : null)
   };
@@ -830,7 +846,7 @@ function getCurlCylinder(
   foldFoot: PagePoint,
   peel: PagePoint,
   foldDistance: number,
-  roll: { radius: number; sweep: number },
+  roll: { radius: number; sweep: number; landing?: number },
   spine: readonly PagePoint[] | null
 ): PageCurlCylinder {
   let { radius } = roll;
@@ -839,12 +855,14 @@ function getCurlCylinder(
   if (spine) {
     // A bound leaf never lifts at its spine. The fold line already keeps clear
     // of it; the roll's bend line sits further in, so where it would reach the
-    // spine the roll tightens, though never into a crease, and past that the
-    // bend holds at the spine and the corner falls just short of the finger.
-    // The leaf stays a rolled sheet of paper rather than folding flat.
+    // spine the roll tightens, though mid-turn never into a crease: past that
+    // the bend holds at the spine and the corner falls just short of the
+    // finger, the leaf a rolled sheet of paper rather than folded flat. Only
+    // as the leaf comes to lie on the facing page does the bend close up into
+    // the gutter, so the corner meets the outer edge as the leaf lands.
     const allowed = Math.max(0, Math.min(...spine.map((point) => vecDot({ x: point.x - foldFoot.x, y: point.y - foldFoot.y }, peel))) - CURL_SPINE_CLEARANCE_PX);
     if (inset > allowed) {
-      const tightest = Math.min(radius, Math.max(CURL_ROLL_MIN_PX, radius * 0.5));
+      const tightest = Math.min(radius, Math.max(CURL_ROLL_MIN_PX, radius * 0.5)) * (roll.landing ?? 1);
       let low = tightest, high = radius;
       for (let step = 0; step < 24; step += 1) {
         const middle = (low + high) / 2;

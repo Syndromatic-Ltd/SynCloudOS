@@ -35,6 +35,7 @@ import {
   clampPageProgress,
   easeInOutPageProgress,
   easeOutPageProgress,
+  getPageBookDragProgress,
   getPageCurlDragProgress,
   getPageDefaultCorner,
   getPageGeometryStyle,
@@ -140,6 +141,38 @@ function easeReleasedTearProgress(progress: number) {
   return t * (0.7 + 0.3 * t);
 }
 
+/**
+ * A leaf let go mid-drag: it leaves at `slope` (its starting speed as a
+ * share of the turn's average) and comes to rest as it lands. A slope at
+ * most 3 never overshoots.
+ */
+function easeReleasedPageProgress(progress: number, slope: number) {
+  const t = clampPageProgress(progress);
+  return (t * t * t - 2 * t * t + t) * slope + t * t * (3 - 2 * t);
+}
+
+interface PageDragSample {
+  readonly at: number;
+  readonly progress: number;
+}
+
+/** How far back a release looks for the finger's pace. */
+const DRAG_VELOCITY_WINDOW_MS = 80;
+
+function recordDragSample(samples: PageDragSample[], at: number, progress: number) {
+  samples.push({ at, progress });
+  while (samples.length > 2 && at - samples[0]!.at > DRAG_VELOCITY_WINDOW_MS) samples.shift();
+}
+
+/** The finger's pace over its last moments on the page, in progress per ms; 0 once it has come to rest. */
+function getDragVelocity(samples: readonly PageDragSample[], now: number) {
+  const recent = samples.filter((sample) => now - sample.at <= DRAG_VELOCITY_WINDOW_MS);
+  if (recent.length < 2) return 0;
+  const first = recent[0]!;
+  const last = recent[recent.length - 1]!;
+  return last.at > first.at ? (last.progress - first.progress) / (last.at - first.at) : 0;
+}
+
 function newTearSeed() {
   return 1 + Math.random() * 997;
 }
@@ -156,7 +189,9 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
   /** A turn waiting for the rendering surface before it starts. */
   /** A turn waiting for its renderer to be ready, and where it is headed. */
   const pendingTurnRef = useRef<{ targetProgress: number } | null>(null);
-  const draggingRef = useRef<{ pointerId: number; edge: PageEdge; startedAt: number; startedProgress: number; origin: PagePoint | null; peak: number } | null>(null);
+  const draggingRef = useRef<{ pointerId: number; edge: PageEdge; startedAt: number; startedProgress: number; origin: PagePoint | null; peak: number; samples: PageDragSample[] } | null>(null);
+  // How fast the finger was carrying the page as it let go, in progress per ms.
+  const releaseVelocityRef = useRef(0);
   /** Shapes the ragged line of the page's next tear. */
   const tearSeedRef = useRef(newTearSeed());
   const callbacksRef = useRef(options);
@@ -342,6 +377,8 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
 
     const from = startSnapshot.progress;
     const releasedPointer = preset.motion.curlPath === "book" ? dragPointerRef.current : null;
+    const releaseVelocity = releaseVelocityRef.current;
+    releaseVelocityRef.current = 0;
     const tearing = startSnapshot.mode === "tear";
     // A tear let go carries on along the finger's pull; one let go short of
     // tearing eases back as the finger's hold relaxes.
@@ -375,9 +412,14 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     const travelDuration = tearing
       ? duration * Math.max(0.35, Math.abs(target - from))
       : releasedPointer ? duration * (0.55 + 0.45 * Math.abs(target - from)) : duration;
+    // A released leaf leaves at the finger's own pace: from rest it gathers
+    // speed, flung it carries on as fast, and either way it eases in to land.
+    const releaseSlope = releasedPointer && target !== from
+      ? Math.min(3, Math.max(0, (releaseVelocity * travelDuration) / (target - from)))
+      : 0;
     const ease = tearing
       ? target < from ? easeOutPageProgress : tearPointer ? easeReleasedTearProgress : easeTearProgress
-      : releasedPointer ? easeOutPageProgress : easeInOutPageProgress;
+      : releasedPointer ? (t: number) => easeReleasedPageProgress(t, releaseSlope) : easeInOutPageProgress;
     const startedAt = getNow();
     const step = (now: number) => {
       if (activeTurnRef.current !== turnToken) return;
@@ -530,7 +572,8 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       startedAt: getNow(),
       startedProgress: progress,
       origin,
-      peak: progress
+      peak: progress,
+      samples: []
     };
     const nextSnapshot = controller.startDrag({
       progress,
@@ -572,12 +615,13 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       }
       dragPointerRef.current = local;
       progress = preset.motion.curlPath === "book"
-        ? clampPageProgress((resolvedCorner.endsWith("left") ? local.x : pageSizeRef.current.width - local.x) / (2 * pageSizeRef.current.width))
+        ? getPageBookDragProgress(local, resolvedCorner, pageSizeRef.current)
         : getPageCurlDragProgress(local, resolvedCorner, pageSizeRef.current);
     } else {
       progress = getPageProgressFromPoint(drag.edge, pointFromPointer(pending), root.getBoundingClientRect());
     }
     if (!drag.origin && Math.abs(progress - drag.startedProgress) > 0.03) dragMovedRef.current = true;
+    recordDragSample(drag.samples, getNow(), progress);
     commitProgress(progress, "gesture");
     // Torn clean through, the sheet comes away in the hand and flies on.
     if (resolvedMode === "tear" && progress >= NSE_PAGE_TEAR_FREE_AT) {
@@ -612,6 +656,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     pendingMoveRef.current = null;
 
     draggingRef.current = null;
+    releaseVelocityRef.current = getDragVelocity(drag.samples, getNow());
     // A tapped book leaf turns along its own path; a dragged one leaves the
     // finger. A tear carries on along the finger's pull.
     if (resolvedMode !== "tear" && (preset.motion.curlPath !== "book" || !dragMovedRef.current)) dragPointerRef.current = null;
