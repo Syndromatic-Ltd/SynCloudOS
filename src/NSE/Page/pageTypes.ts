@@ -117,6 +117,13 @@ export interface PageInteractionPreset {
   /** Render the built-in folded-corner trigger (curl mode only). */
   dogEar?: boolean;
   dogEarSizePx?: number;
+  /**
+   * Screen margins a touch leaves to the system's own gestures: the bottom
+   * (beyond the screen's safe-area inset) and the leading edge.
+   */
+  touchExclusion?: { bottomPx: number; leadingPx: number };
+  /** What a finger gets in place of a mouse's thresholds. */
+  touch?: Partial<{ snapThreshold: number; edgeActivationSize: number; dragSlopPx: number }>;
 }
 
 export interface PagePreset {

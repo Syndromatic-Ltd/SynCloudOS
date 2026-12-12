@@ -156,6 +156,29 @@ interface PageDragSample {
   readonly progress: number;
 }
 
+/** Whether a touch lands in a screen margin the system's own gestures own. */
+function isPageSystemGesturePoint(
+  event: { clientX: number; clientY: number },
+  root: HTMLElement,
+  exclusion: { bottomPx: number; leadingPx: number }
+) {
+  const view = root.ownerDocument.defaultView;
+  if (!view) return false;
+  const style = view.getComputedStyle(root);
+  const safeBottom = parseFloat(style.getPropertyValue("--nse-screen-safe-area-inset-bottom")) || 0;
+  if (view.innerHeight - event.clientY < exclusion.bottomPx + safeBottom) return true;
+  const fromLeading = style.direction === "rtl" ? view.innerWidth - event.clientX : event.clientX;
+  return fromLeading < exclusion.leadingPx;
+}
+
+function releasePagePointer(root: HTMLElement, pointerId: number) {
+  try {
+    root.releasePointerCapture?.(pointerId);
+  } catch {
+    // Already released.
+  }
+}
+
 /** How far back a release looks for the finger's pace. */
 const DRAG_VELOCITY_WINDOW_MS = 80;
 
@@ -189,7 +212,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
   /** A turn waiting for the rendering surface before it starts. */
   /** A turn waiting for its renderer to be ready, and where it is headed. */
   const pendingTurnRef = useRef<{ targetProgress: number } | null>(null);
-  const draggingRef = useRef<{ pointerId: number; edge: PageEdge; startedAt: number; startedProgress: number; origin: PagePoint | null; peak: number; samples: PageDragSample[] } | null>(null);
+  const draggingRef = useRef<{ pointerId: number; pointerType: string; edge: PageEdge; startedAt: number; startedProgress: number; origin: PagePoint | null; peak: number; samples: PageDragSample[] } | null>(null);
   // How fast the finger was carrying the page as it let go, in progress per ms.
   const releaseVelocityRef = useRef(0);
   /** Shapes the ragged line of the page's next tear. */
@@ -528,6 +551,11 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       return;
     }
 
+    const touch = event.pointerType === "touch";
+    // A finger at the screen's bottom or leading edge is the system's.
+    if (touch && preset.interaction.touchExclusion && isPageSystemGesturePoint(event, root, preset.interaction.touchExclusion)) return;
+    const edgeActivationSize = touch ? preset.interaction.touch?.edgeActivationSize ?? gestureOptions.edgeActivationSize : gestureOptions.edgeActivationSize;
+
     const bounds = root.getBoundingClientRect();
     const point = pointFromPointer(event);
     const tearing = resolvedMode === "tear";
@@ -535,8 +563,8 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     // A sheet is torn from its binding, held by the corner it tears from.
     const edge = tearing ? options.edge ?? preset.edge : getPageNearestEdge(point, bounds, allowedEdges);
     if (tearing
-      ? !isPageTearGrab(localPointFromEvent(event, root), resolvedCorner, pageSizeRef.current, edge, gestureOptions.edgeActivationSize)
-      : !isPagePointNearEdge(point, bounds, edge, gestureOptions.edgeActivationSize)) return;
+      ? !isPageTearGrab(localPointFromEvent(event, root), resolvedCorner, pageSizeRef.current, edge, edgeActivationSize)
+      : !isPagePointNearEdge(point, bounds, edge, edgeActivationSize)) return;
 
     if (gestureOptions.preventScroll) event.preventDefault();
     if (typeof event.currentTarget.setPointerCapture === "function") {
@@ -568,6 +596,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     dragMovedRef.current = false;
     draggingRef.current = {
       pointerId: event.pointerId,
+      pointerType: event.pointerType || "mouse",
       edge,
       startedAt: getNow(),
       startedProgress: progress,
@@ -608,7 +637,18 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       const local = localPointFromEvent(pending, root);
       if (drag.origin) {
         // A book leaf lifts once the finger has clearly moved, then follows it.
-        if (!dragMovedRef.current && Math.hypot(local.x - drag.origin.x, local.y - drag.origin.y) < BOOK_DRAG_SLOP_PX) return;
+        const touch = drag.pointerType === "touch";
+        const slop = touch ? preset.interaction.touch?.dragSlopPx ?? BOOK_DRAG_SLOP_PX : BOOK_DRAG_SLOP_PX;
+        const dx = local.x - drag.origin.x, dy = local.y - drag.origin.y;
+        if (!dragMovedRef.current && Math.hypot(dx, dy) < slop) return;
+        // A finger moving up or down the page is scrolling, not turning.
+        if (!dragMovedRef.current && touch && Math.abs(dy) > 2 * Math.abs(dx)) {
+          draggingRef.current = null;
+          pendingMoveRef.current = null;
+          releasePagePointer(root, drag.pointerId);
+          cancelToRest();
+          return;
+        }
         dragMovedRef.current = true;
         // Hold the leaf flat until it can lift in the renderer it will finish in.
         if (!reducedMotion && callbacksRef.current.awaitSurface?.()) return;
@@ -629,7 +669,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       pendingMoveRef.current = null;
       animateTo(1, { edge: drag.edge, mode: "tear", reason: "tear" });
     }
-  }, [animateTo, commitProgress, localPointFromEvent, preset.motion, reducedMotion, resolvedCorner, resolvedMode]);
+  }, [animateTo, cancelToRest, commitProgress, localPointFromEvent, preset.interaction.touch, preset.motion, reducedMotion, resolvedCorner, resolvedMode]);
 
   const onPointerMove = useCallback<PagePointerHandler>((event) => {
     const drag = draggingRef.current;
@@ -674,8 +714,15 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       else animateTo(0, { edge: drag.edge, reason: "gesture" });
       return;
     }
+    // A flick decides the turn whichever way it goes; otherwise how far the
+    // leaf has come does. A finger needs to bring it less far than a mouse.
+    const pace = releaseVelocityRef.current * 100;
+    const snapThreshold = drag.pointerType === "touch" ? preset.interaction.touch?.snapThreshold ?? gestureOptions.snapThreshold : gestureOptions.snapThreshold;
     const shouldOpen = preset.motion.curlPath === "book" && !dragMovedRef.current
-      ? true : progress >= gestureOptions.snapThreshold;
+      ? true
+      : pace >= preset.interaction.velocityThreshold ? true
+        : pace <= -preset.interaction.velocityThreshold ? false
+          : progress >= snapThreshold;
     // Pointer capture can retarget the synthetic click to the root. Settle
     // a book-corner tap here and suppress any subsequent dog-ear click.
     if (preset.motion.curlPath === "book") dragMovedRef.current = true;
@@ -683,7 +730,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       edge: drag.edge,
       reason: "gesture"
     });
-  }, [animateTo, controller, flushMove, gestureOptions.openProgress, gestureOptions.snapThreshold, preset.motion.curlPath, resolvedMode, restProgress]);
+  }, [animateTo, controller, flushMove, gestureOptions.openProgress, gestureOptions.snapThreshold, preset.interaction.touch, preset.interaction.velocityThreshold, preset.motion.curlPath, resolvedMode, restProgress]);
 
   const cancelDrag = useCallback<PagePointerHandler>((event) => {
     if (!draggingRef.current || draggingRef.current.pointerId !== event.pointerId) return;
