@@ -138,11 +138,13 @@ function useIconInteraction(
 ) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [focusedVisible, setFocusedVisible] = useState(false);
   const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
   useEffect(() => {
     if (!launcherVisible) {
       setHovered(false);
       setFocused(false);
+      setFocusedVisible(false);
       launcher.previewApp(null);
     }
   }, [launcher, launcherVisible]);
@@ -168,6 +170,7 @@ function useIconInteraction(
     editing,
     hovered,
     focused,
+    focusedVisible,
     dragging: launcher.draggingItemId === itemId,
     dataProps: { "data-webspring-item-id": itemId, "data-order-index": index },
     hoverEvents: {
@@ -176,6 +179,12 @@ function useIconInteraction(
     },
     onFocusChange(focus: boolean, event: FocusEvent<HTMLButtonElement>) {
       setFocused(focus);
+      let visibleFocus = false;
+      if (focus) {
+        try { visibleFocus = event.currentTarget.matches(":focus-visible"); }
+        catch { visibleFocus = true; }
+      }
+      setFocusedVisible(visibleFocus);
       if (focus) beginHover();
       else endHover(event);
     },
@@ -255,7 +264,7 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   const { editing, dragging } = interaction;
   const dropTarget = normalizeBundleIdentifier(launcher.folders.dropTargetId) === appId;
   const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
-  const effectActive = launcherVisible && (interaction.hovered || interaction.focused || normalizeBundleIdentifier(launcher.hoveredAppId) === appId) && !editing && !disabled;
+  const effectActive = launcherVisible && (interaction.hovered || interaction.focusedVisible) && !editing && !disabled;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
 
   // A slot springs to wherever an update lays it out; the dragged icon follows the pointer's proxy, so its slot moves at once.
@@ -303,9 +312,8 @@ function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit
   const { reducedMotion } = useNSEAnimationEnvironment();
   const { editing, dragging } = interaction;
   const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
-  const hoveredId = normalizeBundleIdentifier(launcher.hoveredAppId);
-  // A folder lights up while it, or one of its apps, is actively hovered or focused on a visible launcher.
-  const effectActive = launcherVisible && (interaction.hovered || interaction.focused || folder.id === launcher.hoveredAppId || folder.apps.some((app) => normalizeBundleIdentifier(app.bundleIdentifier) === hoveredId)) && !editing;
+  // A folder lights up while it is actively hovered or keyboard-focused on a visible launcher.
+  const effectActive = launcherVisible && (interaction.hovered || interaction.focusedVisible) && !editing;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
   const open = launcher.folders.openFolder?.id === folder.id;
   const drawing = useNSEThemeInteraction<HTMLButtonElement>(true, true);
