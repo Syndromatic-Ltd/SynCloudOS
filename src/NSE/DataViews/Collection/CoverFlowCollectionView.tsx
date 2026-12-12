@@ -660,7 +660,12 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         onClick={handleClick}
         onWheel={handleWheel}
       >
-        <canvas ref={canvasRef} className="nse-collection-cover-flow-canvas" aria-hidden="true" />
+        <canvas
+          ref={canvasRef}
+          className="nse-collection-cover-flow-canvas"
+          style={suspended ? { visibility: "hidden" } : undefined}
+          aria-hidden="true"
+        />
         {snapshotUrl && suspended ? <img className="nse-collection-cover-flow-snapshot" src={snapshotUrl} alt="" aria-hidden="true" draggable={false} /> : null}
         {fallback ? <img className="nse-collection-cover-flow-fallback" src={fallback} alt="" draggable={false} /> : null}
         <div className="nse-collection-cover-flow-items">
