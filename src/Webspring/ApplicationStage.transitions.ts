@@ -181,7 +181,7 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
       ...root,
       exit: switching
         ? fade(rootOpacity, 0, 0.08, "linear")
-        : fade(rootOpacity, 0, 0.2, "linear", 0.3),
+        : fade(rootOpacity, 0, 0.26, "linear", 0.14),
     },
     surface: {
       ...surface,

@@ -36,19 +36,20 @@ import { AppPresentationErrorFallback, SynCloudOSWatchdog, type SynCloudOSAppInf
 
 interface Slot {
   readonly node: HTMLDivElement;
-  readonly priority: number;
-  readonly titlebar: React.ContextType<typeof WindowTitlebarHostContext>;
-  readonly appearance: ReturnType<typeof useRelocatedAppearance>;
-  readonly layout: React.ContextType<typeof WindowLayoutContext>;
-  readonly quickSwitch: ReturnType<typeof useQuickSwitchTrigger>;
-  readonly navigation?: ApplicationNavigationChromeController;
-  readonly standardChrome?: boolean;
-  readonly bridge?: WindowSurfaceBridge | null;
-  readonly overlay: HTMLElement | null;
+  priority: number;
+  titlebar: React.ContextType<typeof WindowTitlebarHostContext>;
+  appearance: ReturnType<typeof useRelocatedAppearance>;
+  layout: React.ContextType<typeof WindowLayoutContext>;
+  quickSwitch: ReturnType<typeof useQuickSwitchTrigger>;
+  navigation?: ApplicationNavigationChromeController;
+  standardChrome?: boolean;
+  bridge?: WindowSurfaceBridge | null;
+  overlay: HTMLElement | null;
 }
 
 type RegisterSlot = (windowId: string, slot: Slot) => () => void;
 const SlotRegistration = createContext<RegisterSlot | null>(null);
+const SlotUpdate = createContext<(() => void) | null>(null);
 
 export function useWindowPresentationContent(): boolean {
   return useContext(SlotRegistration) !== null;
@@ -65,10 +66,42 @@ export function WindowPresentationSlot({
   const appearance = useRelocatedAppearance();
   const layout = useContext(WindowLayoutContext);
   const quickSwitch = useQuickSwitchTrigger();
+  const slotRef = useRef<Slot | null>(null);
+  const bump = useContext(SlotUpdate);
+
+  // Register the slot once per (windowId, node) so metadata updates (overlay,
+  // titlebar, quickSwitch) never tear down and re-append the live app portal.
   useLayoutEffect(() => {
     if (!node.current) return;
-    return register?.(windowId, { node: node.current, priority, titlebar, appearance, layout, quickSwitch, navigation, standardChrome, bridge, overlay });
-  }, [appearance, bridge, layout, navigation, overlay, priority, quickSwitch, register, standardChrome, titlebar, windowId]);
+    const entry: Slot = { node: node.current, priority, titlebar, appearance, layout, quickSwitch, navigation, standardChrome, bridge, overlay };
+    slotRef.current = entry;
+    const unregister = register?.(windowId, entry);
+    return () => {
+      slotRef.current = null;
+      unregister?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [register, windowId]);
+
+  useLayoutEffect(() => {
+    const entry = slotRef.current;
+    if (!entry) return;
+    const next = { priority, titlebar, appearance, layout, quickSwitch, navigation, standardChrome, bridge, overlay };
+    if (
+      entry.priority === next.priority &&
+      entry.titlebar === next.titlebar &&
+      entry.appearance === next.appearance &&
+      entry.layout === next.layout &&
+      entry.quickSwitch === next.quickSwitch &&
+      entry.navigation === next.navigation &&
+      entry.standardChrome === next.standardChrome &&
+      entry.bridge === next.bridge &&
+      entry.overlay === next.overlay
+    ) return;
+    Object.assign(entry, next);
+    bump?.();
+  }, [appearance, bridge, bump, layout, navigation, overlay, priority, quickSwitch, standardChrome, titlebar]);
+
   return <div ref={node} data-window-presentation-slot={windowId} style={{ display: "contents" }} />;
 }
 
@@ -81,6 +114,7 @@ export function WindowPresentationContent({ children }: PropsWithChildren) {
   const slots = useRef(new Map<string, Set<Slot>>());
   const recentWindowIds = useRef<string[]>([]);
   const [revision, setRevision] = useState(0);
+  const bump = useMemo(() => () => setRevision(value => value + 1), []);
   const register = useMemo<RegisterSlot>(() => (id, slot) => {
     const entries = slots.current.get(id) ?? new Set();
     slots.current.set(id, entries);
@@ -129,9 +163,11 @@ export function WindowPresentationContent({ children }: PropsWithChildren) {
     return resolved.filter(entry => entry.slot !== null || keepDetached.has(entry.controller.id));
   }, [document, revision, runtime, snapshot]);
   return <SlotRegistration.Provider value={register}>
-    {children}
-    {document && candidates.map(({ controller, app, slot }) =>
-      <PresentedApplicationWindow key={controller.id} controller={controller} app={app} slot={slot} document={document} />)}
+    <SlotUpdate.Provider value={bump}>
+      {children}
+      {document && candidates.map(({ controller, app, slot }) =>
+        <PresentedApplicationWindow key={controller.id} controller={controller} app={app} slot={slot} document={document} />)}
+    </SlotUpdate.Provider>
   </SlotRegistration.Provider>;
 }
 

@@ -309,8 +309,8 @@ export function WebspringQuickSwitchView({
                   data-opened={opened ? "true" : "false"}
                   data-active-app={active ? "true" : "false"}
                   disabled={app.isDisabled || state === "disabled"}
-                  onPointerEnter={() => {
-                    if (index === selectedIndex) return;
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "touch" || index === selectedIndex) return;
                     pointerSelectionRef.current = true;
                     setSelectedIndex(index);
                   }}

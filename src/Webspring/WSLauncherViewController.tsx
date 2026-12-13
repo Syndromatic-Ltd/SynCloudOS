@@ -325,6 +325,10 @@ export function WSLauncherRootView({ controller }: {
   const [announcement, setAnnouncement] = useState("");
   const rootElement = useRef<HTMLElement | null>(null);
   const [stageElement, setStageElement] = useState<HTMLElement | null>(null);
+  const attachRoot = useCallback((element: HTMLElement | null) => {
+    rootElement.current = element;
+    setStageElement((current) => (current === element ? current : element));
+  }, []);
   const pointerStart = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const draggingItemIdRef = useRef<string | null>(model.layout.draggingItemId);
   const suppressNextClick = useRef(false);
@@ -609,6 +613,7 @@ export function WSLauncherRootView({ controller }: {
         suppressNextClick.current = false;
         return;
       }
+      if (sameId(controller.openingAppId, app.bundleIdentifier) || sameId(model.launchingAppId, app.bundleIdentifier)) return;
       feedback?.trigger("light", { intensity: .45 });
       if (rootElement.current) controller.launcherWillOpenApp(app.bundleIdentifier, rootElement.current);
       controller[wsSetOpeningApp](app.bundleIdentifier);
@@ -628,7 +633,7 @@ export function WSLauncherRootView({ controller }: {
     },
     scheduleLongPress: actions.scheduleLongPress,
     beginDrag: actions.beginDrag,
-  }), [actions, announceMove, beginPointerDrag, controller, feedback, model.folders.openFolderId]);
+  }), [actions, announceMove, beginPointerDrag, controller, feedback, model.folders.openFolderId, model.launchingAppId]);
 
   const { as: Root = "div", ...rootProps } = controller.launcherRootProps();
   const renderFolderApp = (app: WSApp, index: number) => controller.renderFolderItem(app, index);
@@ -638,10 +643,7 @@ export function WSLauncherRootView({ controller }: {
       <MaterialProvider>
         <Root
           {...rootProps}
-          ref={(element: HTMLElement | null) => {
-            rootElement.current = element;
-            setStageElement(element);
-          }}
+          ref={attachRoot}
           onPointerDownCapture={pointerDown}
           onPointerMoveCapture={pointerMove}
           onPointerUpCapture={(event: PointerEvent<HTMLElement>) => pointerEnd(event, true)}

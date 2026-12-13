@@ -282,11 +282,11 @@ void main() {
       paper = back.a > 0.001 ? back.rgb / back.a : uPaper;
       alpha = back.a;
     }
-    // Print shows through only while the paper is lifted into the light;
-    // lying flat on the next page it is opaque, so the landed leaf matches
-    // the page that replaces it.
+    // Print shows through, and specular sheen appears, only while the paper is
+    // lifted into the light; lying flat on the next page it matches the DOM
+    // page pixel-for-pixel so handoff never flashes.
     float lifted = smoothstep(0.0, uBands.x, vHeight);
-    colour = paper * mix(vec3(1.0), ink, uPrint * lifted) * shade + sheen;
+    colour = paper * mix(vec3(1.0), ink, uPrint * lifted) * mix(1.0, shade, lifted) + sheen * lifted;
   }
   // The lifted paper's shadow darkens the paper lying on the page, fading out
   // as the paper itself lifts, so it never meets the roll in a hard line.
@@ -432,22 +432,28 @@ export class PageCurlRenderer {
   #frontSource: TexImageSource | null = null;
   #backSource: TexImageSource | null = null;
   #disposed = false;
+  readonly #onContextLostListener: (event: Event) => void;
 
   /** Returns null where WebGL 2 is unavailable; the CSS curl then stands in. */
-  static create(canvas: HTMLCanvasElement): PageCurlRenderer | null {
+  static create(canvas: HTMLCanvasElement, onContextLost?: () => void): PageCurlRenderer | null {
     if (typeof WebGL2RenderingContext === "undefined") return null;
     const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true, depth: true });
-    if (!gl) return null;
+    if (!gl || gl.isContextLost()) return null;
     try {
-      return new PageCurlRenderer(canvas, gl);
+      return new PageCurlRenderer(canvas, gl, onContextLost);
     } catch {
       return null;
     }
   }
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, onContextLost?: () => void) {
     this.#canvas = canvas;
     this.#gl = gl;
+    this.#onContextLostListener = (event: Event) => {
+      event.preventDefault();
+      if (!this.#disposed) onContextLost?.();
+    };
+    canvas.addEventListener("webglcontextlost", this.#onContextLostListener);
     this.#paper = link(gl, paperVertexSource, paperFragmentSource, [
       "uSize", "uBend", "uNormal", "uRadius", "uSweep", "uFocal", "uDepthRange", "uCanvas",
       "uPass", "uLight", "uFront", "uBack", "uPrint", "uPrintThrough", "uPaper",
@@ -745,6 +751,9 @@ export class PageCurlRenderer {
     gl.deleteTexture(this.#back);
     for (const texture of this.#shadowTextures) gl.deleteTexture(texture);
     gl.deleteFramebuffer(this.#framebuffer);
+    this.#canvas.removeEventListener("webglcontextlost", this.#onContextLostListener);
+    const allowRestore = (event: Event) => event.preventDefault();
+    this.#canvas.addEventListener("webglcontextlost", allowRestore, { once: true });
     gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }

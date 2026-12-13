@@ -227,7 +227,7 @@ const webspringState = {
     RuntimeStore.mutate((draft) => {
       setWorkingPreference(draft, getWorkingLayout(getProjection(draft)), "user");
       draft.webspring.layout.isEditing = true;
-      draft.webspring.layout.draggingItemId = itemId ?? null;
+      draft.webspring.layout.draggingItemId = null;
       draft.webspring.layout.dropTargetId = null;
       draft.webspring.layout.keyboardAppId = itemId ?? normalizeBundleIdentifier(draft.webspring.focusedAppId);
       draft.webspring.layout.launchSuppressedUntil = Date.now() + 650;

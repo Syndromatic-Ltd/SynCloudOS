@@ -66,6 +66,7 @@
 :where(:scope):is([data-nse-part="header"]:where([data-nse-control="window"][data-nse-material="cumulus"]))::before {
   background: transparent;
   box-shadow: 0 6px 10px rgba(0, 0, 0, 0.34);
+  -webkit-backdrop-filter: blur(6px) saturate(1.25);
   backdrop-filter: blur(6px) saturate(1.25);
 }
 
@@ -646,6 +647,7 @@
 [data-nse-control="window"] [data-nse-part="accessory"][data-nse-role="transfer"],
 :where(:scope):is([data-nse-control="window"]) [data-nse-part="accessory"][data-nse-role="transfer"] {
   background: color-mix(in srgb, var(--nse-colour-window-background, #eceef1) 76%, transparent);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
   opacity: 0.72;

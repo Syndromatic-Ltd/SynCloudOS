@@ -450,16 +450,22 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       const t = clampPageProgress(elapsed / travelDuration);
       const eased = ease(t);
       if (releasedPointer) {
-        const left = (options.corner ?? preset.corner ?? "bottom-right").endsWith("left");
-        const top = (options.corner ?? preset.corner ?? "bottom-right").startsWith("top");
-        const endX = (left ? 0 : pageSizeRef.current.width) + (left ? 1 : -1) * 2 * pageSizeRef.current.width * target;
-        const endY = top ? 0 : pageSizeRef.current.height;
-        // A leaf carried over the spine lifts in an arc, as a page does in the hand.
-        const arc = Math.sin(Math.PI * eased) * Math.abs(target - from) * pageSizeRef.current.height * 0.12;
-        dragPointerRef.current = {
-          x: releasedPointer.x + (endX - releasedPointer.x) * eased,
-          y: releasedPointer.y + (endY - releasedPointer.y) * eased + (top ? arc : -arc)
-        };
+        if (t >= 1) {
+          // On the endpoint frame, clear dragPointer so the leaf lands at the
+          // exact canonical edge without the 2px drag spine-clearance sliver.
+          dragPointerRef.current = null;
+        } else {
+          const left = (options.corner ?? preset.corner ?? "bottom-right").endsWith("left");
+          const top = (options.corner ?? preset.corner ?? "bottom-right").startsWith("top");
+          const endX = (left ? 0 : pageSizeRef.current.width) + (left ? 1 : -1) * 2 * pageSizeRef.current.width * target;
+          const endY = top ? 0 : pageSizeRef.current.height;
+          // A leaf carried over the spine lifts in an arc, as a page does in the hand.
+          const arc = Math.sin(Math.PI * eased) * Math.abs(target - from) * pageSizeRef.current.height * 0.12;
+          dragPointerRef.current = {
+            x: releasedPointer.x + (endX - releasedPointer.x) * eased,
+            y: releasedPointer.y + (endY - releasedPointer.y) * eased + (top ? arc : -arc)
+          };
+        }
       }
       if (tearPointer && tearCorner && target < from) {
         const hold = 1 - eased;
@@ -593,16 +599,19 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
         dragPointerRef.current = local;
       }
     }
+    const startedAt = getNow();
     dragMovedRef.current = false;
     draggingRef.current = {
       pointerId: event.pointerId,
       pointerType: event.pointerType || "mouse",
       edge,
-      startedAt: getNow(),
+      startedAt,
       startedProgress: progress,
       origin,
       peak: progress,
-      samples: []
+      // Seed the velocity buffer with the initial press so fast single-frame
+      // flicks always have >= 2 samples.
+      samples: [{ at: startedAt, progress }]
     };
     const nextSnapshot = controller.startDrag({
       progress,
@@ -650,8 +659,15 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
           return;
         }
         dragMovedRef.current = true;
-        // Hold the leaf flat until it can lift in the renderer it will finish in.
-        if (!reducedMotion && callbacksRef.current.awaitSurface?.()) return;
+        // Hold the leaf flat until it can lift in the renderer it will finish
+        // in, but still record the finger's progress sample so a fast flick
+        // released during warm-up commits instead of being dropped.
+        if (!reducedMotion && callbacksRef.current.awaitSurface?.()) {
+          const pendingProgress = getPageBookDragProgress(local, resolvedCorner, pageSizeRef.current);
+          recordDragSample(drag.samples, getNow(), pendingProgress);
+          drag.peak = Math.max(drag.peak, pendingProgress);
+          return;
+        }
       }
       dragPointerRef.current = local;
       progress = preset.motion.curlPath === "book"
@@ -869,8 +885,9 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     const peekDelta = preset.motion.peekDelta ?? 0.045;
     const isCurling = frameGeometry.mode === "tear"
       ? !frameGeometry.reduced && frameGeometry.progress > 0.001
-      : frameGeometry.mode === "curl" && !frameGeometry.reduced &&
-        frameGeometry.progress > restProgress + peekDelta + 0.03;
+      : frameGeometry.mode === "curl" && !frameGeometry.reduced && (restProgress === 0
+        ? frameGeometry.progress > 0.001
+        : frameGeometry.progress > restProgress + peekDelta + 0.03);
     root.dataset.curling = isCurling ? "true" : "false";
     for (const listener of frameListenersRef.current) listener(frameGeometry);
   }, [preset.corner, preset.material, preset.motion, reducedMotion, restProgress]);

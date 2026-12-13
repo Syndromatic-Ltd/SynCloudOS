@@ -30,8 +30,8 @@ import type { PageCurlCylinder, PageEdge, PageGeometry, PageMotionPreset, PageTe
 const SNAPSHOT_SETTLE_MS = 60;
 /** How long a curl waits for the page to be drawn before it falls back to the 2D fold. */
 const SURFACE_WAIT_MS = 450;
-/** Drawn pages kept for reuse; a page turned onto is usually one drawn already. */
-const SURFACE_CACHE_LIMIT = 4;
+/** Drawn pages kept for reuse; a shared cache covers the current spread plus neighbours. */
+const SURFACE_CACHE_LIMIT = 8;
 /** The longest the canvas covers a newly shown page while its images decode. */
 const HOLD_LIMIT_MS = 800;
 
@@ -53,6 +53,10 @@ export interface PageCurlSurfaceOptions {
   readonly insideRef: RefObject<HTMLElement | null>;
   readonly underside: PageCurlFrame["underside"];
   readonly subscribeFrame: (listener: (geometry: PageGeometry) => void) => () => void;
+  /** Optional shared cache across leaves of a page controller. */
+  readonly surfaceCache?: Map<string, DrawnPage>;
+  /** Changes synchronously when the page controller swaps the leaf's content. */
+  readonly pageKey?: string;
 }
 
 /** Which renderer owns a curl: the 3D roll, or the 2D fold as a fallback. */
@@ -97,13 +101,30 @@ function parseColour(colour: string): Rgb | undefined {
   return [Number(match[1]) / 255, Number(match[2]) / 255, Number(match[3]) / 255];
 }
 
+/** Parses the last opaque colour out of a CSS background-image gradient when background-color is transparent. */
+function parseGradientPaper(backgroundImage: string): Rgb | undefined {
+  if (!backgroundImage || backgroundImage === "none") return undefined;
+  const matches = backgroundImage.match(/rgba?\([^)]+\)/g);
+  if (!matches?.length) return undefined;
+  for (let i = matches.length - 1; i >= 0; i -= 1) {
+    const parsed = parseColour(matches[i]!);
+    if (parsed) return parsed;
+  }
+  return undefined;
+}
+
+function backgroundColourOf(element: Element): Rgb | undefined {
+  const computed = getComputedStyle(element);
+  return parseColour(computed.backgroundColor) ?? parseGradientPaper(computed.backgroundImage);
+}
+
 /**
  * The colour of the paper at a point on screen: the opaque background of the
  * innermost element of `root` under it, as it paints. Read from the page's
  * own styles, so it never waits on the GPU.
  */
 function paperAt(root: HTMLElement, x: number, y: number): Rgb | undefined {
-  let found = parseColour(getComputedStyle(root).backgroundColor);
+  let found = backgroundColourOf(root);
   let node: Element = root;
   for (let depth = 0; depth < 32; depth += 1) {
     let next: Element | null = null;
@@ -112,7 +133,7 @@ function paperAt(root: HTMLElement, x: number, y: number): Rgb | undefined {
       if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) next = child;
     }
     if (!next) break;
-    found = parseColour(getComputedStyle(next).backgroundColor) ?? found;
+    found = backgroundColourOf(next) ?? found;
     node = next;
   }
   return found;
@@ -127,7 +148,7 @@ function paperOf(container: HTMLElement): Rgb | undefined {
 const rgbString = (rgb: Rgb) => `rgb(${rgb.map((channel) => Math.round(channel * 255)).join(", ")})`;
 
 /** A drawn page, with the colour of the blank paper it was drawn on. */
-interface DrawnPage {
+export interface DrawnPage {
   readonly canvas: HTMLCanvasElement;
   readonly paper: Rgb | undefined;
 }
@@ -220,7 +241,7 @@ function frameFor(
  * before the page is drawn waits briefly for it; only where WebGL is
  * unavailable or the page can't be drawn does the CSS fold stand in.
  */
-export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRef, insideRef, underside, subscribeFrame }: PageCurlSurfaceOptions): PageCurlSurface {
+export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRef, insideRef, underside, subscribeFrame, surfaceCache, pageKey }: PageCurlSurfaceOptions): PageCurlSurface {
   const rendererRef = useRef<PageCurlRenderer | null>(null);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const [ready, setReady] = useState(false);
@@ -235,7 +256,10 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
   const liftedRef = useRef(false);
   const generationRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cacheRef = useRef(new Map<string, DrawnPage>());
+  const localCacheRef = useRef(new Map<string, DrawnPage>());
+  const cacheRef = useRef<Map<string, DrawnPage>>(surfaceCache ?? localCacheRef.current);
+  cacheRef.current = surfaceCache ?? localCacheRef.current;
+  const previousPageKeyRef = useRef<string | undefined>(pageKey);
   const prefetchRef = useRef<ReturnType<typeof setTimeout> | number | null>(null);
   const prefetchAbortRef = useRef<AbortController | null>(null);
   const waitRef = useRef<{ promise: Promise<void>; resolve: () => void } | null>(null);
@@ -322,17 +346,26 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     return drawn;
   }, [remember]);
 
-  /** Hands the renderer the page's current surfaces if they are drawn already. */
-  const adoptDrawn = useCallback(() => {
+  /**
+   * Hands the renderer the page's current surfaces if they are drawn already.
+   * Returns `"full"` when both faces are cached, `"front"` when the front is
+   * cached (enough to hold the flat page over freshly-mounted DOM images while
+   * the reverse face finishes drawing), or `"none"`.
+   */
+  const adoptDrawn = useCallback((): "full" | "front" | "none" => {
     const front = frontRef.current, back = backRef.current, renderer = rendererRef.current;
-    if (!front || !back || !renderer) return false;
+    if (!front || !back || !renderer) return "none";
     const frontPage = recall(pageSurfaceKey(front));
+    if (!frontPage) return "none";
     const backPage = undersideRef.current === "back" ? recall(pageSurfaceKey(back)) : frontPage;
-    if (!frontPage || !backPage) return false;
-    renderer.setSurfaces(frontPage.canvas, backPage.canvas, frontPage.paper);
+    renderer.setSurfaces(frontPage.canvas, (backPage ?? frontPage).canvas, frontPage.paper);
     setHasSurface(true);
-    markReady(true);
-    return true;
+    if (backPage) {
+      markReady(true);
+      return "full";
+    }
+    markReady(false);
+    return "front";
   }, [backRef, frontRef, markReady, recall]);
 
   // Draws the page beneath ahead of time, so turning onto it is instant. It
@@ -347,6 +380,8 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
       prefetchRef.current = null;
       const inside = insideRef.current;
       if (!inside?.isConnected || phaseRef.current !== "idle" || generation !== generationRef.current) return;
+      // Pre-decode images in the revealed layer so freshly mounted turns never blink blank.
+      for (const img of inside.querySelectorAll("img")) void img.decode().catch(() => undefined);
       const key = pageSurfaceKey(inside);
       if (cacheRef.current.has(key)) return;
       const abort = new AbortController();
@@ -357,8 +392,8 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
       });
     };
     prefetchRef.current = typeof requestIdleCallback === "function"
-      ? requestIdleCallback(task, { timeout: 1500 })
-      : setTimeout(task, 300);
+      ? requestIdleCallback(task, { timeout: 600 })
+      : setTimeout(task, 120);
   }, [insideRef, remember]);
 
   const draw = useCallback(() => {
@@ -368,7 +403,10 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     // Pages are drawn only while they rest, so the drawing shows settled content.
     if (phaseRef.current !== "idle") return;
     if (!rendererRef.current) {
-      rendererRef.current = PageCurlRenderer.create(canvas);
+      rendererRef.current = PageCurlRenderer.create(canvas, () => {
+        rendererRef.current = null;
+        giveUp();
+      });
       if (!rendererRef.current) {
         giveUp();
         return;
@@ -403,12 +441,13 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
   // painted at once they would blink empty. The canvas, already holding the
   // page drawn ahead of time, covers it lying flat until they have, so the
   // hand-over from 3D back to the page itself is never seen.
-  const holdUntilPainted = useCallback(() => {
+  const holdUntilPainted = useCallback((sync = true) => {
     const front = frontRef.current;
     if (!front) return;
     const token = {};
     holdRef.current = token;
-    flushSync(() => setHolding(true));
+    if (sync) flushSync(() => setHolding(true));
+    else setHolding(true);
     const release = () => {
       if (holdRef.current !== token) return;
       holdRef.current = null;
@@ -419,7 +458,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     setTimeout(release, HOLD_LIMIT_MS);
   }, [frontRef]);
 
-  const invalidate = useCallback((fromMutation = false) => {
+  const invalidate = useCallback((fromMutation = false, syncHold = true) => {
     generationRef.current += 1;
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     timerRef.current = null;
@@ -433,12 +472,25 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
       unavailableRef.current = false;
       setUnavailable(false);
     }
-    // Turned onto a page drawn ahead of time, the curl is ready at once; the
-    // next page beneath is drawn shortly after either way.
-    if (!adoptDrawn()) markReady(false);
-    else if (fromMutation) holdUntilPainted();
+    // Turned onto a page drawn ahead of time, the curl is ready at once (or
+    // holds the flat front over freshly-mounted DOM images while the new back
+    // draws); the next page beneath is drawn shortly after either way.
+    const adopted = adoptDrawn();
+    if (adopted === "none") markReady(false);
+    else if (fromMutation) holdUntilPainted(syncHold);
     timerRef.current = setTimeout(draw, SNAPSHOT_SETTLE_MS);
   }, [adoptDrawn, draw, holdUntilPainted, markReady]);
+
+  // Hold the cached flat surface synchronously BEFORE paint when the page
+  // controller commits a new spread, instead of racing an async MutationObserver
+  // after bridge.layFlat() has already dropped `active` to false.
+  useLayoutEffect(() => {
+    const previous = previousPageKeyRef.current;
+    previousPageKeyRef.current = pageKey;
+    if (!enabled || pageKey === undefined || previous === undefined || previous === pageKey) return;
+    if (typeof WebGL2RenderingContext === "undefined") return;
+    invalidate(true, false);
+  }, [enabled, invalidate, pageKey]);
 
   // Any change to what the page shows makes the textures stale.
   useEffect(() => {

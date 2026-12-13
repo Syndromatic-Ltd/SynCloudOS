@@ -116,8 +116,9 @@ export class WSBoardViewController extends WSLauncherViewController {
   }
 
   override launcherDidSwipe(direction: "previous" | "next"): boolean {
-    this.page = this.page + (direction === "next" ? 1 : -1);
-    return true;
+    const before = this.page;
+    this.page = before + (direction === "next" ? 1 : -1);
+    return this.page !== before;
   }
 
   override launcherWillOpenApp(_appId: string, root: HTMLElement): void {

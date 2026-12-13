@@ -228,6 +228,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.86),
     inset 0 -1px 0 rgba(20, 29, 40, 0.32),
     0 16px 50px rgba(4, 8, 14, 0.46);
+  -webkit-backdrop-filter: blur(18px) saturate(1.16);
   backdrop-filter: blur(18px) saturate(1.16);
 }
 

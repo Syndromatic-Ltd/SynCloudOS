@@ -332,9 +332,9 @@
   right: 0;
   overflow: hidden;
   border-radius: var(--syncloudos-notification-cube-radius);
-  transform-style: preserve-3d;
   transform-origin: 50% 50%;
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .syncloudos-notification-banner-face {
@@ -358,10 +358,10 @@
   border-radius: var(--syncloudos-notification-cube-radius);
 
   cursor: pointer;
-  transform-style: preserve-3d;
   transform: translateZ(0);
   transform-origin: 50% 50%;
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   will-change: opacity, filter;
   /* The banner drags vertically; horizontal panning stays with the page. */
   touch-action: pan-x;
@@ -929,6 +929,7 @@
   transform-style: preserve-3d;
   transform-origin: center bottom;
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   will-change: transform, opacity;
 }
 
@@ -991,10 +992,10 @@
 }
 
 /* On the Board the wallpaper stays visible while the app grows out of its
-   icon, and darkens only as the zoom lands. */
+   icon, and darkens only as the zoom lands. Total 540ms matches launchCompletionDelay. */
 :where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
   animation-duration: 180ms;
-  animation-delay: 380ms;
+  animation-delay: 360ms;
 }
 
 @property --webspring-launch-frame-shade {
@@ -1039,11 +1040,12 @@
   overflow: hidden;
 
   transform-origin: 50% 50%;
-  will-change: transform, opacity, filter;
 }
 
 .webspring-app-view-surface:is([data-nse-transition="incoming"], [data-nse-transition="outgoing"]) {
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform, opacity, filter;
 }
 
 /* Centre origins: both planes scale/lean around their own centre so they

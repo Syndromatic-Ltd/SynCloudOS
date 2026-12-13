@@ -471,6 +471,21 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         };
       let cancelFrame: (() => void) | null = null;
       let previous: number | null = null;
+      let clearedSnapshot = false;
+      const clearSnapshotAfterPaint = () => {
+        if (clearedSnapshot || controller.signal.aborted) return;
+        const gl = canvas.getContext("webgl2");
+        if (gl && gl.isContextLost()) return;
+        clearedSnapshot = true;
+        const view = host.ownerDocument.defaultView;
+        if (view?.requestAnimationFrame) {
+          view.requestAnimationFrame(() => {
+            if (!controller.signal.aborted) setSnapshotUrl(null);
+          });
+        } else {
+          setSnapshotUrl(null);
+        }
+      };
       const tick = (seconds: number) => {
         cancelFrame = null;
         if (!scene || controller.signal.aborted) return;
@@ -481,6 +496,7 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         const frame = frameRef.current;
         if (frame) layOut(scene, frame);
         renderer.render();
+        clearSnapshotAfterPaint();
         if (moving) cancelFrame = requestFrame(tick);
         else previous = null;
       };
@@ -488,7 +504,18 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         if (controller.signal.aborted || cancelFrame) return;
         cancelFrame = requestFrame(tick);
       };
-      controller.signal.addEventListener("abort", () => { cancelFrame?.(); cancelFrame = null; wakeRef.current = () => undefined; }, { once: true });
+      const onContextRestored = () => {
+        if (controller.signal.aborted) return;
+        resize();
+        wakeRef.current();
+      };
+      canvas.addEventListener("webglcontextrestored", onContextRestored);
+      controller.signal.addEventListener("abort", () => {
+        canvas.removeEventListener("webglcontextrestored", onContextRestored);
+        cancelFrame?.();
+        cancelFrame = null;
+        wakeRef.current = () => undefined;
+      }, { once: true });
       const resize = () => {
         if (!scene || controller.signal.aborted) return;
         const rect = host.getBoundingClientRect();
@@ -500,12 +527,12 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         aimCamera(scene, frame.layout);
         layOut(scene, frame);
         renderer.render();
+        clearSnapshotAfterPaint();
       };
       resize();
       const Observer = host.ownerDocument.defaultView?.ResizeObserver;
       if (Observer) { observer = new Observer(resize); observer.observe(host); }
       setRendering("fx");
-      setSnapshotUrl(null);
       return () => dispose(suspendedRef.current);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
@@ -663,10 +690,10 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         <canvas
           ref={canvasRef}
           className="nse-collection-cover-flow-canvas"
-          style={suspended ? { visibility: "hidden" } : undefined}
+          style={suspended || snapshotUrl ? { visibility: "hidden" } : undefined}
           aria-hidden="true"
         />
-        {snapshotUrl && suspended ? <img className="nse-collection-cover-flow-snapshot" src={snapshotUrl} alt="" aria-hidden="true" draggable={false} /> : null}
+        {snapshotUrl ? <img className="nse-collection-cover-flow-snapshot" src={snapshotUrl} alt="" aria-hidden="true" draggable={false} /> : null}
         {fallback ? <img className="nse-collection-cover-flow-fallback" src={fallback} alt="" draggable={false} /> : null}
         <div className="nse-collection-cover-flow-items">
           {items.map(({ id, item, disabled }) => (

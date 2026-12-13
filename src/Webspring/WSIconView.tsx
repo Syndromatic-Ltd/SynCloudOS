@@ -139,7 +139,8 @@ function useIconInteraction(
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [focusedVisible, setFocusedVisible] = useState(false);
-  const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
+  const launcherVisible = launcher.launchPhase !== "covered"
+    && (!launcher.activeAppId || launcher.launchPhase === "launching" || launcher.launchPhase === "staging");
   useEffect(() => {
     if (!launcherVisible) {
       setHovered(false);
@@ -174,22 +175,30 @@ function useIconInteraction(
     dragging: launcher.draggingItemId === itemId,
     dataProps: { "data-webspring-item-id": itemId, "data-order-index": index },
     hoverEvents: {
-      onPointerEnter() { setHovered(true); beginHover(); },
-      onPointerLeave(event: PointerEvent<HTMLButtonElement>) { setHovered(false); endHover(event); },
+      onPointerEnter(event: PointerEvent<HTMLButtonElement>) {
+        if (event.pointerType === "touch") return;
+        setHovered(true);
+        beginHover();
+      },
+      onPointerLeave(event: PointerEvent<HTMLButtonElement>) {
+        if (event.pointerType === "touch") return;
+        setHovered(false);
+        endHover(event);
+      },
     },
     onFocusChange(focus: boolean, event: FocusEvent<HTMLButtonElement>) {
       setFocused(focus);
       let visibleFocus = false;
       if (focus) {
-        try { visibleFocus = event.currentTarget.matches(":focus-visible"); }
+        try { visibleFocus = event.currentTarget.matches(":focus-visible") || !event.currentTarget.matches(":focus"); }
         catch { visibleFocus = true; }
       }
       setFocusedVisible(visibleFocus);
-      if (focus) beginHover();
-      else endHover(event);
-    },
-    onDoubleClick() {
-      if (!disabled && !editing) launcher.beginEditing(itemId);
+      if (focus) {
+        if (visibleFocus) beginHover();
+      } else {
+        endHover(event);
+      }
     },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       if (event.key === "Escape" && editing) {
@@ -224,7 +233,7 @@ function useIconInteraction(
 
 /**
  * The Webspring icon view, after SpringBoard's: an app or a folder on a launcher. It launches,
- * opens folders, enters edit mode on a long press or a double-click, and drags and reorders.
+ * opens folders, enters edit mode on a long press, and drags and reorders.
  */
 export function WSIconView(props: WSIconViewProps) {
   const launcher = useWSLauncher();
@@ -263,7 +272,8 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   const loading = normalizeBundleIdentifier(launcher.openingAppId) === appId || app.state === "loading" || app.state === "launching" || normalizeBundleIdentifier(launcher.launchingAppId) === appId;
   const { editing, dragging } = interaction;
   const dropTarget = normalizeBundleIdentifier(launcher.folders.dropTargetId) === appId;
-  const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
+  const launcherVisible = launcher.launchPhase !== "covered"
+    && (!launcher.activeAppId || launcher.launchPhase === "launching" || launcher.launchPhase === "staging");
   const effectActive = launcherVisible && (interaction.hovered || interaction.focusedVisible) && !editing && !disabled;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
 
@@ -282,7 +292,6 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
     title={disabled ? app.disabledReason : undefined}
     onFocus={(event) => { launcher.prefetchApp(app.bundleIdentifier, true); interaction.onFocusChange(true, event); }}
     onBlur={(event) => { launcher.prefetchApp(app.bundleIdentifier, false); interaction.onFocusChange(false, event); }}
-    onDoubleClick={interaction.onDoubleClick}
     onPointerDown={interaction.onPointerDown}
     onPointerMove={interaction.onPointerMove}
     onPointerUp={interaction.onPointerEnd}
@@ -311,7 +320,8 @@ function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit
   const reorderMotion = useReorderMotion(layoutTransition);
   const { reducedMotion } = useNSEAnimationEnvironment();
   const { editing, dragging } = interaction;
-  const launcherVisible = !launcher.activeAppId && launcher.launchPhase !== "covered";
+  const launcherVisible = launcher.launchPhase !== "covered"
+    && (!launcher.activeAppId || launcher.launchPhase === "launching" || launcher.launchPhase === "staging");
   // A folder lights up while it is actively hovered or keyboard-focused on a visible launcher.
   const effectActive = launcherVisible && (interaction.hovered || interaction.focusedVisible) && !editing;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
@@ -333,14 +343,13 @@ function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit
     aria-expanded={open}
     onFocus={(event) => interaction.onFocusChange(true, event)}
     onBlur={(event) => interaction.onFocusChange(false, event)}
-    onDoubleClick={interaction.onDoubleClick}
     onPointerDown={interaction.onPointerDown}
     onPointerMove={interaction.onPointerMove}
     onPointerUp={interaction.onPointerEnd}
     onPointerCancel={interaction.onPointerEnd}
     onLostPointerCapture={interaction.onPointerEnd}
     onKeyDown={interaction.onKeyDown}
-    onClick={(event) => plumbing.openFolder(folder, event.currentTarget)}
+    onClick={(event) => { if (!editing) plumbing.openFolder(folder, event.currentTarget); }}
   >
     <Artwork choreography={choreography} index={index} total={launcher.items.length} state={iconState(launcher, radialExit)} exit={radialExit}>
       <span data-nse-part="bezel" className="webspring-board-icon-well" data-nse-state={loading ? "loading" : undefined}>

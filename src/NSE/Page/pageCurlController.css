@@ -2,7 +2,7 @@
 @layer nse.structure {
 @scope ([data-nse-theme]) to ([data-nse-theme]) {
 .nse-page-controller--curl,
-:where(:scope):is(.nse-page-controller--curl) { position: relative; width: 100%; height: 100%; }
+:where(:scope):is(.nse-page-controller--curl) { position: relative; width: 100%; height: 100%; touch-action: pan-y; }
 .nse-page-controller__leaf,
 :where(:scope):is(.nse-page-controller__leaf) { position: absolute; top: 0; width: 100%; height: 100%; }
 .nse-page-controller__leaf--forward,
@@ -26,7 +26,7 @@
 .nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward .nse-page__dogear,
 :where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward .nse-page__dogear { pointer-events: auto; }
 .nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward::after,
-:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 72px; pointer-events: auto; }
+:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 120px; pointer-events: auto; }
 .nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward .nse-page__sheet,
 :where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward .nse-page__sheet,
 .nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward .nse-page__inside,

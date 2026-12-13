@@ -103,7 +103,7 @@ describe("WSLauncherViewController and WSIconView", () => {
     expect(proxy!.textContent).toContain("One");
   });
 
-  it("previews on hover and focus, and enters edit mode on a double-click", async () => {
+  it("previews on pointer hover and keyboard focus, ignores touch hover, and does not enter edit mode on double-click", async () => {
     const runtime = await createBootedRuntime(["com.example.one", "com.example.two"]);
     class MinimalApp extends WSApplication {
       static override mainViewController = MinimalGridLauncher;
@@ -114,15 +114,19 @@ describe("WSLauncherViewController and WSIconView", () => {
       </SynCloudOSProvider>,
     );
     const one = screen.getByRole("button", { name: "Open One" });
-    fireEvent.pointerEnter(one, { pointerId: 1 });
+    // Touch hover must never mutate preview state before click (prevents iOS Safari double-tap hover trap).
+    fireEvent.pointerEnter(one, { pointerId: 1, pointerType: "touch" });
+    expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBeNull();
+    fireEvent.pointerEnter(one, { pointerId: 1, pointerType: "mouse" });
     await waitFor(() => expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBe("com.example.one"));
-    fireEvent.pointerLeave(one, { pointerId: 1 });
+    fireEvent.pointerLeave(one, { pointerId: 1, pointerType: "mouse" });
     await waitFor(() => expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBeNull());
     fireEvent.focus(screen.getByRole("button", { name: "Open Two" }));
     await waitFor(() => expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBe("com.example.two"));
 
     fireEvent.doubleClick(one);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Move One" })).toBeTruthy());
+    expect(runtime.store.getSnapshot().webspring.layout.isEditing).toBe(false);
+    expect(screen.queryByRole("button", { name: "Move One" })).toBeNull();
   });
 
   it("draws the icon effect, glow artwork and jiggle only where a launcher asks for them", async () => {

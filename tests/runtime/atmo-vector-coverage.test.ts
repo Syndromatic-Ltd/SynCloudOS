@@ -191,10 +191,10 @@ describe("Atmo vector coverage", () => {
     const resident = [...familyRules.join("\n").matchAll(/var\((--nse-atmo-svg-[\w-]+)\)/gu)].map((match) => match[1]);
     expect([...resident].sort()).toEqual([...defined].sort());
     expect(new Set(resident).size).toBe(resident.length);
-    // It must stay invisible, sizeless and inert.
+    // It must stay visually imperceptible and inert while still allocating a 1x1 surface so WebKit rasterizes warmed SVGs.
     for (const declaration of [
-      "content: \"\";", "position: absolute;", "inline-size: 0;", "block-size: 0;",
-      "overflow: hidden;", "pointer-events: none;", "background-repeat: no-repeat;", "background-size: 0 0;",
+      "content: \"\";", "position: absolute;", "inline-size: 1px;", "block-size: 1px;",
+      "opacity: 0.001;", "overflow: hidden;", "pointer-events: none;", "background-repeat: no-repeat;", "background-size: 1px 1px;",
     ]) expect(beforeRule).toContain(declaration);
   });
   it("keeps blur and deep elevation on the inert shared layer with accessibility fallbacks", () => {

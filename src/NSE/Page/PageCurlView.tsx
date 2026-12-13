@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { useObserve } from "../Objects/useObserve";
 import type { NSEPageController } from "./NSEPageController";
@@ -69,7 +69,22 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
   const base = spread ? index - index % 2 : index;
   const [corners, setCorners] = useState<{ forward: PageCorner; backward: PageCorner }>({ forward: "bottom-right", backward: "bottom-left" });
   const sources = useRef(new Map<unknown, HTMLElement>());
-  const swipe = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const surfaceCacheRef = useRef(new Map<string, unknown>());
+  const swipe = useRef<{ pointerId: number; x: number; y: number; triggered: boolean } | null>(null);
+  const singlePagePresetOverrides = useMemo(() => ({
+    interaction: {
+      snapThreshold: 0.18,
+      edgeActivationSize: 120,
+      touch: { snapThreshold: 0.16, edgeActivationSize: 120, dragSlopPx: 4 },
+    },
+  }), []);
+  const spreadPresetOverrides = useMemo(() => ({
+    interaction: {
+      snapThreshold: 0.34,
+      edgeActivationSize: 140,
+      touch: { snapThreshold: 0.22, edgeActivationSize: 140, dragSlopPx: 4 },
+    },
+  }), []);
   // A surface keeps its source callback across progress renders, so replicas
   // never restart or run React views during a drag frame.
   const readers = useRef(new Map<unknown, () => HTMLElement | undefined>());
@@ -121,6 +136,7 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
     return <PageCurlLeaf
       ref={forward ? attachForward : attachBackward}
       preset="bookCurl"
+      presetOverrides={spread ? spreadPresetOverrides : singlePagePresetOverrides}
       curlUnderside={spread ? "back" : "print-through"}
       edge={forward ? "right" : "left"}
       corner={corners[direction]}
@@ -128,6 +144,8 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
       direction={direction}
       reducedMotion={controller.traitCollection.reducedMotion}
       className={`nse-page-controller__leaf nse-page-controller__leaf--${direction}`}
+      surfaceCache={surfaceCacheRef.current}
+      pageKey={`${spread ? "mid" : "min"}:${front}:${back}`}
       front={face(front, `${direction}-front`)}
       inside={face(inside, `${direction}-inside`)}
       back={<>
@@ -137,7 +155,7 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
       dogEar={canTurn}
       dogEarLabel={forward ? "Next page" : "Previous page"}
       disabled={!canTurn || (state.turnDirection != null && state.turnDirection !== direction)}
-      interactive={{ edges: [forward ? "right" : "left"], edgeActivationSize: 72, snapThreshold: spread ? 0.42 : 0.22, preventScroll: true }}
+      interactive={{ edges: [forward ? "right" : "left"], edgeActivationSize: spread ? 140 : 120, snapThreshold: spread ? 0.34 : 0.18, preventScroll: true }}
       onProgressChange={bridge.progress}
       onTurnEnd={bridge.end}
     />;
@@ -147,18 +165,33 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
     data-selected-index={index} data-turn-progress={state.turnProgress} data-turn-direction={state.turnDirection ?? undefined}
     onPointerDown={event => {
       // Edge drags already belong to the leaf. A swipe over ordinary page
-      // content uses the same curl, without also committing the edge gesture.
+      // content (middle of page or opposite direction, including the last
+      // page) uses the same curl cleanly without breaking center taps.
       swipe.current = null;
       if (!event.isPrimary || event.button !== 0 || event.defaultPrevented || state.turnDirection) return;
       if ((event.target as Element).closest("button, a, input, select, textarea, [contenteditable='true'], [data-nse-page-no-drag]")) return;
-      swipe.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      swipe.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, triggered: false };
+    }}
+    onPointerMove={event => {
+      const start = swipe.current;
+      if (!start || start.triggered || start.pointerId !== event.pointerId) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy) * 1.15) return;
+      start.triggered = true;
+      swipe.current = null;
+      if (dx < 0) {
+        if (controller.canNavigateForward) controller.navigateForward();
+      } else if (controller.canNavigateBack) {
+        controller.navigateBack();
+      }
     }}
     onPointerUp={event => {
       const start = swipe.current;
       swipe.current = null;
-      if (!start || start.pointerId !== event.pointerId) return;
+      if (!start || start.triggered || start.pointerId !== event.pointerId) return;
       const dx = event.clientX - start.x;
-      if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(event.clientY - start.y)) return;
+      if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(event.clientY - start.y)) return;
       if (dx < 0) controller.navigateForward(); else controller.navigateBack();
     }}
     onPointerCancel={() => { swipe.current = null; }}>

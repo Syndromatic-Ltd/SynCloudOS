@@ -388,7 +388,17 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
     this.#pendingRestore = null;
     if (!released || this.#disposed || !this.#gl?.isContextLost()) return;
     if (releasedContexts.get(this.#canvas) === released) releasedContexts.delete(this.#canvas);
-    released.extension.restoreContext();
+    try {
+      released.extension.restoreContext();
+    } catch {
+      // WebKit can throw INVALID_OPERATION if restoreContext fires before its
+      // internal loss transition completes; retry once on the next frame.
+      const view = this.#canvas.ownerDocument.defaultView;
+      view?.requestAnimationFrame(() => {
+        if (this.#disposed || !this.#gl?.isContextLost()) return;
+        try { released.extension.restoreContext(); } catch { /* Context cannot be restored. */ }
+      });
+    }
   }
 
   get backend(): "webgl2" | "canvas2d" { return this.#gl ? "webgl2" : "canvas2d"; }

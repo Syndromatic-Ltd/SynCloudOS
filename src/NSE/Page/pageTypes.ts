@@ -476,6 +476,10 @@ export interface PageProps extends Omit<HTMLAttributes<HTMLElement>, "children" 
   tearStubs?: boolean;
   /** Static front/back snapshots used for a flexible book leaf during the turn. */
   turnSurface?: PageTurnSurface;
+  /** @internal Shared curl surface cache owned by an enclosing page controller. */
+  surfaceCache?: Map<string, unknown>;
+  /** @internal Changes synchronously when the page controller swaps the leaf's content. */
+  pageKey?: string;
   as?: PageElement;
   preset?: PagePresetName | PagePreset;
   presetOverrides?: PagePresetOverrides;

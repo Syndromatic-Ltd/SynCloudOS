@@ -6354,7 +6354,7 @@
   --nse-atmo-warm-nse: none;
 }
 
-:scope:where([data-nse-role="appearance-provider"]):has([data-nse-bezel-style="texturedRounded"], [data-nse-control="toolbar"], [data-nse-control="toolbar-item"], [data-nse-control="tab-view"]) {
+:scope:where([data-nse-role="appearance-provider"]):has([data-nse-bezel-style="texturedRounded"], [data-nse-bezel-style="rounded"], [data-nse-control="toolbar"], [data-nse-control="toolbar-item"], [data-nse-control="tab-view"]) {
   --nse-atmo-warm-mb:
     var(--nse-atmo-svg-mb-only-up),
     var(--nse-atmo-svg-mb-only-down),
@@ -6459,15 +6459,17 @@
 
 :scope:where([data-nse-role="appearance-provider"])::before {
   content: "";
-  inline-size: 0;
-  block-size: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0.001;
+  pointer-events: none;
   background-image:
     var(--nse-atmo-warm-mb),
     var(--nse-atmo-warm-gt),
     var(--nse-atmo-warm-si),
     var(--nse-atmo-warm-nse);
   background-repeat: no-repeat;
-  background-size: 0 0;
+  background-size: 1px 1px;
 }
 
 :scope [data-nse-control="save-panel"] [data-nse-part="prompt"] {
