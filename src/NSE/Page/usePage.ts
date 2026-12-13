@@ -574,7 +574,11 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
 
     if (gestureOptions.preventScroll) event.preventDefault();
     if (typeof event.currentTarget.setPointerCapture === "function") {
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic events or pointers already cancelled by the browser have no active pointer to capture.
+      }
     }
 
     const restingProgress = controller.getSnapshot().progress;
