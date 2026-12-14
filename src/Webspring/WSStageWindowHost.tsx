@@ -281,19 +281,13 @@ export function WSStageContentView({
     } as CSSProperties,
   };
 
-  if (!request) {
-    return (
-      <div ref={surface} className={`${className} webspring-app-view-body-surface-off`} {...paint}>
-        {header}
-        {children}
-      </div>
-    );
-  }
-
+  // Always render SmoothSurface even when request is false so toggling cornerRadius
+  // (e.g. cornerRadius = 0 or MultiSwitch flat planes) never changes element type
+  // and unmounts/remounts the entire application subtree.
   return (
     <SmoothSurface
       ref={surface}
-      className={className}
+      className={request ? className : `${className} webspring-app-view-body-surface-off`}
       smoothSurface={request}
       autoEffects={false}
       {...paint}

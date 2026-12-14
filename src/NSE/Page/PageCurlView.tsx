@@ -1,6 +1,5 @@
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { useObserve } from "../Objects/useObserve";
 import type { NSEPageController } from "./NSEPageController";
 import { pageCurlConnection } from "./pageCurlConnection";
 import { rememberPagePrintSource } from "./pageSurfaceKey";
@@ -60,7 +59,22 @@ function PrintReplica({ source, name }: { source: () => HTMLElement | undefined;
 
 /** @internal The existing book-curl leaves, composed from child controller views. */
 export function PageCurlView({ controller }: { readonly controller: NSEPageController<unknown> }) {
-  useObserve(controller);
+  // Re-render only when discrete pagination/turn-direction state changes, never
+  // on 60fps turnProgress ticks (which would reconcile the whole page tree mid-curl
+  // and clobber fast-path DOM/WebGL frames). Keep data-turn-progress synced imperatively.
+  const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller]);
+  useSyncExternalStore(
+    subscribe,
+    () => {
+      const s = controller.getSnapshot();
+      return `${s.selectedIndex}:${s.count}:${controller.spineLocation}:${s.turnDirection ?? ""}:${controller.title}`;
+    },
+  );
+  const controllerHostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => controller.subscribe(() => {
+    const host = controllerHostRef.current;
+    if (host) host.dataset.turnProgress = String(controller.getSnapshot().turnProgress);
+  }), [controller]);
   const state = controller.getSnapshot();
   const bridge = pageCurlConnection(controller);
   const objects = controller.arrangedObjects;
@@ -72,9 +86,6 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
   const surfaceCacheRef = useRef(new Map<string, unknown>());
   const swipe = useRef<{ pointerId: number; x: number; y: number; triggered: boolean } | null>(null);
   const singlePagePresetOverrides = useMemo(() => ({
-    motion: {
-      projection: "contained" as const,
-    },
     interaction: {
       snapThreshold: 0.18,
       edgeActivationSize: 120,
@@ -163,7 +174,7 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
       onTurnEnd={bridge.end}
     />;
   }
-  return <div className="nse-page-controller nse-page-controller--curl" aria-label={controller.title}
+  return <div ref={controllerHostRef} className="nse-page-controller nse-page-controller--curl" aria-label={controller.title}
     data-nse-control="page-controller" data-nse-part="content" data-transition-style="pageCurl" data-spine-location={controller.spineLocation}
     data-selected-index={index} data-turn-progress={state.turnProgress} data-turn-direction={state.turnDirection ?? undefined}
     onPointerDown={event => {

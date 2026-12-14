@@ -23,7 +23,7 @@ import { flushSync } from "react-dom";
 import { renderNSEViewSnapshot } from "../Graphics/snapshotNSEView";
 import { PageCurlRenderer, type PageCurlFrame, type PageCurlMargin } from "./PageCurlRenderer";
 import { getPageTearMargin } from "./pageGeometry";
-import { pageSurfaceKey } from "./pageSurfaceKey";
+import { pageBackFrontSurfaceKey, pageSurfaceKey } from "./pageSurfaceKey";
 import type { PageCurlCylinder, PageEdge, PageGeometry, PageMotionPreset, PageTearPose } from "./pageTypes";
 
 /** How long the page's content must hold still before it is redrawn for the curl. */
@@ -271,6 +271,8 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
   const waitRef = useRef<{ promise: Promise<void>; resolve: () => void } | null>(null);
   const phaseRef = useRef(geometry.phase);
   phaseRef.current = geometry.phase;
+  const liveFrameGeometryRef = useRef<PageGeometry | null>(null);
+  if (geometry.phase === "idle") liveFrameGeometryRef.current = null;
   const staleRef = useRef(false);
   const undersideRef = useRef(underside);
   undersideRef.current = underside;
@@ -284,7 +286,14 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     [geometry.corner, geometry.edge, motion.perspective, pageHeight, pageWidth, tearing]
   );
   const nextMargin = geometry.projection === "spread"
-    ? { left: pageWidth, right: pageWidth, top: Math.round(pageHeight * 0.12), bottom: Math.round(pageHeight * 0.12) }
+    ? underside === "print-through"
+      ? {
+          left: geometry.edge === "right" ? pageWidth : 24,
+          right: geometry.edge === "left" ? pageWidth : 24,
+          top: Math.round(pageHeight * 0.08),
+          bottom: Math.round(pageHeight * 0.08),
+        }
+      : { left: pageWidth, right: pageWidth, top: Math.round(pageHeight * 0.12), bottom: Math.round(pageHeight * 0.12) }
     : tearing
       ? tearMargin
       : { left: 24, right: 24, top: Math.round(pageHeight * 0.06), bottom: Math.round(pageHeight * 0.06) };
@@ -428,7 +437,25 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
       remember(frontKey, recall(frontKey) ?? await drawPage(front, paper));
       if (withBack) {
         // The CSS fold's own see-through ghost is not paper; the renderer paints the print through.
-        remember(backKey, recall(backKey) ?? await drawPage(back, paper, { exclude: [".nse-page__curl-ghost"] }));
+        const drawnBack = recall(backKey) ?? await drawPage(back, paper, { exclude: [".nse-page__curl-ghost"] });
+        remember(backKey, drawnBack);
+        // On a two-page spread, the turned leaf's back becomes the facing leaf's
+        // front on the next spread. Horizontally un-mirroring the already-drawn
+        // canvas (<0.5ms) gives the opposite leaf a guaranteed cache hit on turn-end
+        // so neither page ever flashes blank while newly mounted images decode.
+        const facingFrontKey = pageBackFrontSurfaceKey(back);
+        if (facingFrontKey && !cacheRef.current.has(facingFrontKey)) {
+          const flipped = document.createElement("canvas");
+          flipped.width = drawnBack.canvas.width;
+          flipped.height = drawnBack.canvas.height;
+          const ctx = flipped.getContext("2d");
+          if (ctx) {
+            ctx.translate(flipped.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(drawnBack.canvas, 0, 0);
+            remember(facingFrontKey, { canvas: flipped, paper: drawnBack.paper });
+          }
+        }
       }
       if (generation !== generationRef.current || !rendererRef.current) return;
       // A turn that began meanwhile keeps the surface it started with; the
@@ -445,6 +472,14 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     });
   }, [adoptDrawn, backRef, frontRef, giveUp, recall, remember, schedulePrefetch]);
 
+  const latestHoldFrameRef = useRef<PageCurlFrame | null>(null);
+  latestHoldFrameRef.current = frameFor(
+    { ...geometry, curlCylinder: null, tear: null },
+    motion,
+    margin.current,
+    underside,
+  );
+
   // A page turned onto shows fresh elements whose images have yet to decode;
   // painted at once they would blink empty. The canvas, already holding the
   // page drawn ahead of time, covers it lying flat until they have, so the
@@ -456,17 +491,28 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     holdRef.current = token;
     if (sync) flushSync(() => setHolding(true));
     else setHolding(true);
+    const drawFlatHold = () => {
+      if (holdRef.current !== token) return;
+      const frame = latestHoldFrameRef.current;
+      if (frame) rendererRef.current?.draw(frame);
+    };
     const release = () => {
       if (holdRef.current !== token) return;
       holdRef.current = null;
       setHolding(false);
     };
     const decoded = Promise.all(Array.from(front.querySelectorAll("img"), (image) => image.decode().catch(() => undefined)));
-    void decoded.then(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))).then(release);
+    void decoded.then(() => new Promise<void>((done) => requestAnimationFrame(() => {
+      drawFlatHold();
+      requestAnimationFrame(() => {
+        drawFlatHold();
+        done();
+      });
+    }))).then(release);
     setTimeout(release, HOLD_LIMIT_MS);
   }, [frontRef]);
 
-  const invalidate = useCallback((fromMutation = false, syncHold = true) => {
+  const invalidate = useCallback((shouldHold = false, syncHold = true) => {
     generationRef.current += 1;
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     timerRef.current = null;
@@ -487,7 +533,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     if (adopted === "none") {
       setHasSurface(false);
       markReady(false);
-    } else if (fromMutation) holdUntilPainted(syncHold);
+    } else if (shouldHold) holdUntilPainted(syncHold);
     timerRef.current = setTimeout(draw, SNAPSHOT_SETTLE_MS);
   }, [adoptDrawn, draw, holdUntilPainted, markReady]);
 
@@ -503,6 +549,9 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
   }, [enabled, invalidate, pageKey]);
 
   // Any change to what the page shows makes the textures stale.
+  // Background mutations on an already-resting page (e.g. PrintReplica sync or
+  // chrome state attributes) silently refresh textures without popping the
+  // WebGL hold canvas back over the live DOM.
   useEffect(() => {
     if (!enabled || typeof WebGL2RenderingContext === "undefined" || typeof MutationObserver === "undefined") return;
     const front = frontRef.current, back = backRef.current;
@@ -510,7 +559,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     // Only the pages' contents matter: the face and flap roots' own clipping
     // styles change with every pose, and the pages are drawn unclipped.
     const observer = new MutationObserver((records) => {
-      if (records.some((record) => record.type !== "attributes" || (record.target !== front && record.target !== back))) invalidate(true);
+      if (records.some((record) => record.type !== "attributes" || (record.target !== front && record.target !== back))) invalidate(false);
     });
     const onLoad = () => invalidate();
     for (const element of [front, back]) {
@@ -585,16 +634,26 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
   );
 
   // React-rendered poses (turn starts, settles) draw before the browser paints them.
+  // While holding a newly committed page flat, always draw FLAT even before the
+  // parent page controller's layout effect resets progress from 1 -> 0.
+  // While moving, draw the latest fast-path frame if one exists so an incidental
+  // parent re-render (e.g. chrome hiding mid-turn) never flashes stale progress=0.
   useLayoutEffect(() => {
     if (!active) return;
-    rendererRef.current?.draw(frameFor(geometry, motion, margin.current, underside));
-  }, [active, geometry, motion, underside]);
+    const drawGeometry = holding && !moving
+      ? { ...geometry, curlCylinder: null, tear: null }
+      : moving && liveFrameGeometryRef.current
+        ? liveFrameGeometryRef.current
+        : geometry;
+    rendererRef.current?.draw(frameFor(drawGeometry, motion, margin.current, underside));
+  }, [active, geometry, holding, motion, moving, underside]);
 
   // Drag and turn frames bypass React; note when the page lifts, whichever
   // renderer draws it, so the renderer is never swapped under a lifted page.
   useEffect(() => {
     if (!enabled) return;
     return subscribeFrame((frameGeometry) => {
+      liveFrameGeometryRef.current = frameGeometry.phase === "idle" ? null : frameGeometry;
       if (frameGeometry.phase !== "idle" && (frameGeometry.curlCylinder || frameGeometry.tear)) liftedRef.current = true;
     });
   }, [enabled, subscribeFrame]);

@@ -78,7 +78,7 @@ describe("stage presentation", () => {
     const exit = compileNSEPresentation(staged.surface.exit!, "surface", "exit");
     expect(exit.animations.find(({ keyPath }) => keyPath === "opacity")!.keyframes!.every(({ value }) => value === 0)).toBe(true);
     expect(exit.animations.find(({ keyPath }) => keyPath === "transform")).toMatchObject({ from: "translate(0px, 0px) scale(0.04)" });
-    expect(staged.root.exit).toMatchObject({ delay: 0.3, duration: 0.2 });
+    expect(staged.root.exit).toMatchObject({ delay: 0.14, duration: 0.26 });
     expect(endpoints(staged.root.exit)).toEqual({ opacity: [0, 0] });
     const presented = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: false });
     // The plane shrinks for 0.48 s while its opacity follows from 0.22 s to 0.44 s.

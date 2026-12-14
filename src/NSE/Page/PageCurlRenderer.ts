@@ -437,14 +437,11 @@ export class PageCurlRenderer {
   /** Returns null where WebGL 2 is unavailable; the CSS curl then stands in. */
   static create(canvas: HTMLCanvasElement, onContextLost?: () => void): PageCurlRenderer | null {
     if (typeof WebGL2RenderingContext === "undefined") return null;
-    // preserveDrawingBuffer prevents compositor invalidations (e.g. while holding
-    // a landed flat page during image decode) from clearing the canvas to blank.
     const gl = canvas.getContext("webgl2", {
       alpha: true,
       premultipliedAlpha: true,
       antialias: true,
       depth: true,
-      preserveDrawingBuffer: true,
       powerPreference: "high-performance",
     });
     if (!gl || gl.isContextLost()) return null;

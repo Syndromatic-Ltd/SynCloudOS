@@ -94,6 +94,34 @@ export interface ViewSnapshotRender {
   readonly zoom: number;
 }
 
+function usesLoadedCustomFont(element: Element, view: Window | null): boolean {
+  const fonts = element.ownerDocument.fonts;
+  if (!fonts || !view) return false;
+  const loadedFamilies = new Set<string>();
+  fonts.forEach((face) => {
+    if (face.status === "loaded") {
+      loadedFamilies.add(face.family.replace(/^["']|["']$/g, "").toLowerCase());
+    }
+  });
+  if (!loadedFamilies.size) return false;
+  const checkNode = (node: Element) => {
+    const family = view.getComputedStyle(node).fontFamily;
+    if (!family) return false;
+    for (const part of family.split(",")) {
+      const normalized = part.trim().replace(/^["']|["']$/g, "").toLowerCase();
+      if (loadedFamilies.has(normalized)) return true;
+    }
+    return false;
+  };
+  if (checkNode(element)) return true;
+  const descendants = element.querySelectorAll("*");
+  const limit = Math.min(descendants.length, 48);
+  for (let i = 0; i < limit; i += 1) {
+    if (checkNode(descendants[i]!)) return true;
+  }
+  return false;
+}
+
 function abortBetweenStages(signal: AbortSignal) {
   const check = () => signal.throwIfAborted();
   return { name: "nse-abort", afterClone: check, beforeRender: check, afterRender: check, beforeExport: check };
@@ -168,7 +196,7 @@ export async function renderNSEViewSnapshot(element: Element, options: NSEViewSn
     backgroundColor: options.backgroundColour ?? "transparent",
     cache: "soft",
     dpr: 1,
-    embedFonts: true,
+    embedFonts: usesLoadedCustomFont(element, view),
     fast: !options.idle,
     scale,
     width: outputWidth,

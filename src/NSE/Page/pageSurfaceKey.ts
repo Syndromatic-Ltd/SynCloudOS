@@ -15,3 +15,14 @@ export function pageSurfaceKey(container: HTMLElement): string {
   }
   return container.innerHTML;
 }
+
+/** Semantic front-face key of the reversed page inside a two-page spread's back face,
+ *  so un-mirroring the rendered back canvas warms the facing leaf's next front for free. */
+export function pageBackFrontSurfaceKey(back: HTMLElement): string | null {
+  const reverse = back.querySelector(".nse-page-controller__reverse");
+  if (!reverse) return null;
+  const page = reverse.querySelector(".nse-page-controller__page");
+  const source = page ? printSources.get(page) ?? page : null;
+  const view = source?.querySelector("[data-nse-view-controller]");
+  return view ? `controller-print:${view.innerHTML}` : null;
+}
