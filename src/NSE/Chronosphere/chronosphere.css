@@ -547,11 +547,12 @@
 @media (max-width:759px) {
   .chronosphere-pane-caption,
 :where(:scope):is(.chronosphere-pane-caption) { width:64%; }
-  /* Place navigation arrows on the right edge on phones, clear of the ruler ticks. */
+  /* Place navigation arrows on the right edge on phones, collinear on the
+     same 3D ground plane and clear of the ruler ticks. */
   .chronosphere-navigation,
-:where(:scope):is(.chronosphere-navigation) { left:auto; right:28px; bottom:88px; }
+:where(:scope):is(.chronosphere-navigation) { left:auto; right:20px; bottom:88px; }
   .chronosphere-time-arrow-present,
-:where(:scope):is(.chronosphere-time-arrow-present) { margin-left:16px; }
+:where(:scope):is(.chronosphere-time-arrow-present) { margin-top:-9px; margin-left:30px; }
   .chronosphere-card,
 :where(:scope):is(.chronosphere-card),
   .chronosphere-backframe,
@@ -561,7 +562,7 @@
   .chronosphere-detail-card,
 :where(:scope):is(.chronosphere-detail-card) { max-height:100%; padding:22px 20px 16px; }
   .chronosphere-time-arrow,
-:where(:scope):is(.chronosphere-time-arrow) { width:55px; height:40px; }
+:where(:scope):is(.chronosphere-time-arrow) { width:57px; height:38px; }
   /* Keep the mobile control bar on a flat 2D plane over the WebGL2 Vortex canvas
      so mobile tile GPUs (Adreno/Mali) never corrupt or clip nearby tiles. */
   .chronosphere-floor,
