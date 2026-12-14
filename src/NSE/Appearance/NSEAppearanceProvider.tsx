@@ -83,18 +83,40 @@ function extractCssUrl(raw: string): string | null {
   return match?.[1] ?? null;
 }
 
+function isWebKitEngine(view: Window): boolean {
+  const ua = view.navigator?.userAgent ?? "";
+  return /AppleWebKit/u.test(ua) && !/Chrome|Chromium|CriOS|Edg/u.test(ua);
+}
+
 function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
   const view = element.ownerDocument.defaultView;
   if (!view || typeof view.fetch !== "function") return () => undefined;
   let cancelled = false;
   let handle: number | ReturnType<typeof setTimeout> | null = null;
+  let repaintFrame: number | null = null;
   let cursor = 0;
+  const webkit = isWebKitEngine(view);
+
+  const nudgeWebKitRepaint = () => {
+    if (!webkit || cancelled || !element.isConnected || repaintFrame !== null) return;
+    repaintFrame = view.requestAnimationFrame(() => {
+      repaintFrame = null;
+      if (cancelled || !element.isConnected) return;
+      // Nudge WebKit's compositor to repaint cold-loaded external SVG CSS backgrounds
+      // that completed fetching during an initial launch scale transform.
+      const bezels = element.querySelectorAll<HTMLElement>('[data-nse-control="tab-view"] [data-nse-part="bezel"]');
+      for (const bezel of bezels) bezel.style.opacity = "0.999";
+      view.requestAnimationFrame(() => {
+        for (const bezel of bezels) bezel.style.opacity = "";
+      });
+    });
+  };
 
   const schedule = (fn: () => void) => {
     if (typeof view.requestIdleCallback === "function") {
       handle = view.requestIdleCallback(fn, { timeout: 3000 });
     } else {
-      handle = setTimeout(fn, 250);
+      handle = setTimeout(fn, webkit ? 60 : 250);
     }
   };
 
@@ -103,14 +125,18 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
     if (cancelled || !element.isConnected) return;
     const style = view.getComputedStyle(element);
     let warmed = 0;
+    const batch: Promise<unknown>[] = [];
     while (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && warmed < 6) {
       const token = ATMO_INTERACTIVE_VECTOR_TOKENS[cursor++]!;
       const url = extractCssUrl(style.getPropertyValue(token));
       if (!url || url.startsWith("data:") || warmedVectorUrls.has(url)) continue;
       warmedVectorUrls.add(url);
       // Warm HTTP cache without instantiating Blink SVGImage Documents (~400 DOM nodes each).
-      void view.fetch(url, { credentials: "same-origin" }).catch(() => undefined);
+      batch.push(view.fetch(url, { credentials: "same-origin" }).catch(() => undefined));
       warmed += 1;
+    }
+    if (webkit && batch.length > 0) {
+      void Promise.all(batch).then(nudgeWebKitRepaint);
     }
     if (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && !cancelled) schedule(step);
   };
@@ -118,6 +144,7 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
   schedule(step);
   return () => {
     cancelled = true;
+    if (repaintFrame !== null) view.cancelAnimationFrame(repaintFrame);
     if (handle === null) return;
     if (typeof view.cancelIdleCallback === "function" && typeof handle === "number") view.cancelIdleCallback(handle);
     else clearTimeout(handle);

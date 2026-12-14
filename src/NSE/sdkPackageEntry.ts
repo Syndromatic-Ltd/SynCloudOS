@@ -761,6 +761,19 @@ export { observes } from "./Objects/observes";
 export type { NSEObservationOptions } from "./Objects/observes";
 
 export type { NSENavigationRestorationDescriptor } from "./Navigation/navigationRestoration";
+export {
+  nseNavigationPaneAttributes,
+  nseNavigationTransitionAttributes,
+  nseNavigationTransitionSpecs,
+  useNSENavigationTransition,
+  useNSENavigationTransitionAnimation,
+} from "./Navigation/nseNavigationTransition";
+export type {
+  NSENavigationTransition,
+  NSENavigationTransitionDirection,
+  NSENavigationTransitionSpecOptions,
+  NSENavigationTransitionSpecs,
+} from "./Navigation/nseNavigationTransition";
 
 export { actionRef } from "./Controls/Core/actionReference";
 export type { NSEActionReference, NSEActionPayloadCheck } from "./Controls/Core/actionReference";

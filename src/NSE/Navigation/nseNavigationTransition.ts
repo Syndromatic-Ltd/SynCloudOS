@@ -7,6 +7,7 @@ import { useNSEAnimationEnvironment } from "../Animation/NSEAnimationEnvironment
 import { compileNSEPresentation, type PresentationTrack } from "../Animation/NSEPresentation";
 import { useProvidedNSEAppearance } from "../Appearance/NSEAppearanceProvider";
 import type { NSEThemeMotion } from "../Theme/contract/motion";
+import "./nseNavigationTransition.css";
 
 /** A hierarchy move: push drills in from the trailing edge, pop returns to the page underneath. */
 export type NSENavigationTransitionDirection = "push" | "pop";

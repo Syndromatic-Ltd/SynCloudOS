@@ -1081,6 +1081,8 @@
 .webspring-app-view-surface:is([data-nse-transition="incoming"], [data-nse-transition="outgoing"]) {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  clip-path: inset(0);
+  -webkit-clip-path: inset(0);
   will-change: transform, opacity;
 }
 

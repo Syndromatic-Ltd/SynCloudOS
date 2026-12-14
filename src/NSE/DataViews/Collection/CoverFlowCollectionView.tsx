@@ -424,7 +424,10 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         const ctx = copy.getContext("2d");
         if (!ctx) return;
         ctx.drawImage(canvas, 0, 0, outWidth, outHeight);
-        const url = copy.toDataURL("image/webp", 0.84);
+        let url = copy.toDataURL("image/webp", 0.84);
+        // Safari does not encode WebP via canvas.toDataURL and silently falls back to uncompressed PNG;
+        // use compact JPEG there instead of holding a large PNG data URL in RAM.
+        if (url.startsWith("data:image/png")) url = copy.toDataURL("image/jpeg", 0.86);
         if (url && url.startsWith("data:image/")) setSnapshotUrl(url);
       } catch {
         // Fallback cleanly to the dark CoverFlow well if snapshot capture is unavailable.

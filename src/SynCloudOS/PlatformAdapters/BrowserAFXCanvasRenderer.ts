@@ -513,6 +513,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       this.#drawGL(scene, width, height, ratio, this.#stage!.framebuffer);
       if (gl.isContextLost()) throw new DOMException('Layer renderer GPU context was lost.', 'InvalidStateError');
       this.#publishViewport(scene, width, height, ratio);
+      gl.disable(gl.SCISSOR_TEST);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.#stage!.framebuffer);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);

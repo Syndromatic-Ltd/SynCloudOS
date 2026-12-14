@@ -96,7 +96,7 @@ export function TransitionSlot({ transition, Renderer, className }: {
     const rtl = incoming.current?.ownerDocument.defaultView?.getComputedStyle(incoming.current).direction === "rtl";
     const hierarchy = effect === NSEViewControllerTransitionOptions.push ? "push" as const : effect === NSEViewControllerTransitionOptions.pop ? "pop" as const : null;
     const hierarchySpecs = hierarchy ? nseNavigationTransitionSpecs(hierarchy, {
-      reducedMotion, rtl, motion: hierarchyMotion?.[hierarchy === "push" ? "presentation" : "dismissal"],
+      reducedMotion, rtl, motion: hierarchyMotion?.presentation,
     }) : null;
     const x = effect === 8 || effect === (rtl ? 64 : 32) ? 100 : effect === 16 || effect === (rtl ? 32 : 64) ? -100 : 0;
     const y = effect === 2 ? 100 : effect === 4 ? -100 : 0;
