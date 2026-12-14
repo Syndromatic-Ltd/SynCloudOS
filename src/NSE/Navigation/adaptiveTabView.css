@@ -115,11 +115,11 @@
 }
 .nse-adaptive-tab-content[data-nse-navigation-transition="push"]>[data-nse-navigation-layer="under"]::after,
 :where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition="push"])>[data-nse-navigation-layer="under"]::after {
-  animation: nse-navigation-under-dim-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: nse-navigation-under-dim-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .nse-adaptive-tab-content[data-nse-navigation-transition="pop"]>[data-nse-navigation-layer="under"]::after,
 :where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition="pop"])>[data-nse-navigation-layer="under"]::after {
-  animation: nse-navigation-under-dim-out 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: nse-navigation-under-dim-out 350ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 }
 }

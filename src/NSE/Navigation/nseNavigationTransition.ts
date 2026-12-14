@@ -30,8 +30,11 @@ export interface NSENavigationTransitionSpecs {
 /** How far the page underneath travels, as a percentage of its width. */
 const parallax = 30;
 const reducedDuration = 0.12;
-const fallbackTiming: AFXAnimationTiming = Object.freeze({ kind: "cubic-bezier", x1: 0.22, y1: 1, x2: 0.36, y2: 1 });
-const fallbackDuration: Readonly<Record<NSENavigationTransitionDirection, number>> = Object.freeze({ push: 0.34, pop: 0.32 });
+/** Critically-damped iOS-style AFXSpring defaults for hierarchy push/pop. */
+const defaultNavigationSpring: Readonly<Record<NSENavigationTransitionDirection, Readonly<{ duration: number; bounce: number }>>> = Object.freeze({
+  push: Object.freeze({ duration: 0.38, bounce: 0 }),
+  pop: Object.freeze({ duration: 0.35, bounce: 0 }),
+});
 
 function timingFromMotion(motion: NSEThemeMotion): Readonly<{ duration: number; timing: AFXAnimationTiming }> {
   if ("timingFunction" in motion) {
@@ -47,9 +50,11 @@ function timingFromMotion(motion: NSEThemeMotion): Readonly<{ duration: number; 
  * 30% and dims; pop reverses both in lockstep. Reduced motion is a short crossfade with no travel.
  */
 export function nseNavigationTransitionSpecs(direction: NSENavigationTransitionDirection, options: NSENavigationTransitionSpecOptions): NSENavigationTransitionSpecs {
-  const themed = options.motion && Number.isFinite(options.motion.duration) && options.motion.duration > 0 ? timingFromMotion(options.motion) : null;
-  const duration = themed?.duration ?? fallbackDuration[direction];
-  const timing = themed?.timing ?? fallbackTiming;
+  const themed = options.motion && Number.isFinite(options.motion.duration) && options.motion.duration > 0
+    ? timingFromMotion(options.motion)
+    : timingFromMotion(defaultNavigationSpring[direction]);
+  const duration = themed.duration;
+  const timing = themed.timing;
   if (options.reducedMotion) {
     return {
       duration: Math.min(reducedDuration, duration),
@@ -136,9 +141,11 @@ export function useNSENavigationTransitionAnimation(
     try { lease = animator.animations.acquireOwner({ appId: animator.ownerAppId, viewId }); }
     catch { done(transition.id); return undefined; }
     const rtl = incoming.ownerDocument.defaultView?.getComputedStyle(incoming).direction === "rtl";
-    // Both push and pop use decelerating presentation motion rather than a fast
-    // ease-in dismissal slam, keeping pop reversals smooth on touch devices.
-    const motion = provided?.theme.motion?.presentation;
+    // Prefer spring theme motion when provided; otherwise use the default
+    // critically-damped AFXSpring so hierarchy push/pop never falls back to a
+    // fast flat ease-out glide.
+    const candidateMotion = provided?.theme.motion?.presentation;
+    const motion = candidateMotion && "bounce" in candidateMotion ? candidateMotion : undefined;
     const specs = nseNavigationTransitionSpecs(transition.direction, { reducedMotion: reduced, rtl, motion });
     // A target the platform sees as hidden (or a backgrounded page) gets its end state written inline
     // rather than animated; both panes outlive the transition, so put their own inline values back.

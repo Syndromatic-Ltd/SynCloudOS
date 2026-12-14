@@ -52,22 +52,26 @@ const keyPaths = (entry: Played) => entry.definition.animations.map(animation =>
 const traits = (width: number, height: number, reducedMotion = false) => ({ ...createStaticPresentationTraits({ width, height }), reducedMotion });
 
 describe("navigation transition specs", () => {
-  it("pushes the incoming pane in from the trailing edge while the root recedes with parallax", () => {
+  it("pushes the incoming pane in from the trailing edge while the root recedes with parallax using AFXSpring", () => {
     const push = nseNavigationTransitionSpecs("push", { reducedMotion: false });
     expect(push.incoming.tracks).toEqual([{ keyPath: "transform", unit: "%", values: [{ x: 100 }, { x: 0 }] }]);
     expect(push.outgoing.tracks).toEqual([
       { keyPath: "transform", unit: "%", values: [{ x: 0 }, { x: -30 }] },
     ]);
-    expect(push.duration).toBeCloseTo(0.34, 5);
+    expect(push.timing).toMatchObject({ kind: "spring", mass: 1 });
+    expect(push.duration).toBeGreaterThan(0.35);
+    expect(push.duration).toBeLessThan(0.85);
   });
 
-  it("pops in lockstep reverse and mirrors for right-to-left", () => {
+  it("pops in lockstep reverse and mirrors for right-to-left using AFXSpring", () => {
     const pop = nseNavigationTransitionSpecs("pop", { reducedMotion: false });
     expect(pop.outgoing.tracks).toEqual([{ keyPath: "transform", unit: "%", values: [{ x: 0 }, { x: 100 }] }]);
     expect(pop.incoming.tracks).toEqual([
       { keyPath: "transform", unit: "%", values: [{ x: -30 }, { x: 0 }] },
     ]);
-    expect(pop.duration).toBeCloseTo(0.32, 5);
+    expect(pop.timing).toMatchObject({ kind: "spring", mass: 1 });
+    expect(pop.duration).toBeGreaterThan(0.35);
+    expect(pop.duration).toBeLessThan(0.85);
     const rtl = nseNavigationTransitionSpecs("push", { reducedMotion: false, rtl: true });
     expect(rtl.incoming.tracks[0]).toEqual({ keyPath: "transform", unit: "%", values: [{ x: -100 }, { x: 0 }] });
   });

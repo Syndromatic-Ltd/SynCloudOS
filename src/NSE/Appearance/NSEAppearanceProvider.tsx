@@ -62,7 +62,15 @@ const defaultResolvedAppearance: NSEResolvedAppearance = Object.freeze({
 const NSEAppearanceContext = createContext<EffectiveAppearance>(defaultResolvedAppearance);
 const emptySubscribe = () => () => undefined;
 
-/** Interactive Atmo state vectors warmed lazily via Image() off-DOM on idle
+/** First-paint Atmo tabbar vectors preloaded immediately at high priority so
+ *  initially visible selected and resting tabs never flash blank on boot. */
+export const ATMO_FIRST_PAINT_VECTOR_TOKENS: readonly string[] = Object.freeze([
+  ...(["first", "middle", "last", "only"] as const).flatMap((segment) =>
+    (["sel", "up"] as const).flatMap((state) =>
+      (["start", "body", "end"] as const).map((piece) => `--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}`))),
+]);
+
+/** Interactive Atmo state vectors warmed lazily off-DOM on idle
  *  so first-press never flashes without mounting SVG Documents into the DOM. */
 export const ATMO_INTERACTIVE_VECTOR_TOKENS: readonly string[] = Object.freeze([
   "--nse-atmo-svg-mb-only-down", "--nse-atmo-svg-mb-only-sel", "--nse-atmo-svg-mb-only-seldown",
@@ -77,6 +85,7 @@ export const ATMO_INTERACTIVE_VECTOR_TOKENS: readonly string[] = Object.freeze([
 ]);
 
 const warmedVectorUrls = new Set<string>();
+const preloadedVectorUrls = new Set<string>();
 
 function extractCssUrl(raw: string): string | null {
   const match = raw.match(/url\(\s*["']?([^"')]+)["']?\s*\)/u);
@@ -88,8 +97,20 @@ function isWebKitEngine(view: Window): boolean {
   return /AppleWebKit/u.test(ua) && !/Chrome|Chromium|CriOS|Edg/u.test(ua);
 }
 
+function ensureImagePreloadLink(doc: Document, url: string): void {
+  if (!doc.head || preloadedVectorUrls.has(url)) return;
+  preloadedVectorUrls.add(url);
+  const link = doc.createElement("link");
+  link.rel = "preload";
+  link.as = "image";
+  link.href = url;
+  if ("fetchPriority" in link) (link as HTMLLinkElement & { fetchPriority: string }).fetchPriority = "high";
+  doc.head.appendChild(link);
+}
+
 function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
-  const view = element.ownerDocument.defaultView;
+  const doc = element.ownerDocument;
+  const view = doc.defaultView;
   if (!view || typeof view.fetch !== "function") return () => undefined;
   let cancelled = false;
   let handle: number | ReturnType<typeof setTimeout> | null = null;
@@ -111,6 +132,22 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
       for (const bezel of bezels) bezel.style.display = "";
     });
   };
+
+  // Phase 0: Immediately preload first-paint tabbar SVGs into browser image
+  // memory cache at high priority (no idle delay, zero SVGImage DOM nodes).
+  const initialStyle = view.getComputedStyle(element);
+  const firstPaintBatch: Promise<unknown>[] = [];
+  for (const token of ATMO_FIRST_PAINT_VECTOR_TOKENS) {
+    const url = extractCssUrl(initialStyle.getPropertyValue(token));
+    if (!url || url.startsWith("data:")) continue;
+    ensureImagePreloadLink(doc, url);
+    if (warmedVectorUrls.has(url)) continue;
+    warmedVectorUrls.add(url);
+    firstPaintBatch.push(view.fetch(url, { credentials: "same-origin" }).catch(() => undefined));
+  }
+  if (webkit && firstPaintBatch.length > 0) {
+    void Promise.all(firstPaintBatch).then(nudgeWebKitRepaint);
+  }
 
   const schedule = (fn: () => void) => {
     if (typeof view.requestIdleCallback === "function") {
