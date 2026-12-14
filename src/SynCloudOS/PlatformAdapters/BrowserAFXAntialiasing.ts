@@ -61,6 +61,7 @@ uniform sampler2D u_mask;
 uniform bool u_has_mask;
 uniform bool u_premultiplied;
 uniform bool u_accumulated;
+uniform bool u_flip_y;
 in vec2 v_local_uv;
 in float v_opacity;
 flat in vec4 v_colour_scale;
@@ -80,7 +81,7 @@ void main() {
   vec2 local = clamp(v_local_uv, 0.0, 1.0);
   vec2 uv = v_contents_rect.xy + local * v_contents_rect.zw;
   vec2 mask_uv = v_mask_rect.xy + local * v_mask_rect.zw;
-  vec4 source = texture(u_video, vec2(uv.x, 1.0 - uv.y));
+  vec4 source = texture(u_video, u_flip_y ? uv : vec2(uv.x, 1.0 - uv.y));
   float mask_alpha = u_has_mask ? texture(u_mask, vec2(mask_uv.x, 1.0 - mask_uv.y)).a : 1.0;
   if (u_accumulated) {
     float alpha = clamp(source.a * v_colour_scale.a + v_colour_offset.a, 0.0, 1.0);

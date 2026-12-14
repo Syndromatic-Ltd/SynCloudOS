@@ -31,7 +31,7 @@ import { createBrowserFileSystemAccessPanelPort } from "./BrowserFileSystemAcces
 import { createBrowserDownloadFilePanelPort } from "./BrowserDownloadFilePanelPort";
 import { BrowserAudioCaptureAdapter, createBrowserAudioCapturePlatform } from "./BrowserAudioCaptureAdapter";
 import { BrowserVideoCaptureAdapter, createBrowserVideoCapturePlatform } from "./BrowserVideoCaptureAdapter";
-import { BrowserVideoDecoder } from "./BrowserVideoDecoder";
+import { BrowserWorkerVideoDecoder, registerBrowserWebMWorkerDemuxer } from "./BrowserWorkerVideoDecoder";
 import { BrowserVideoEncoder } from "./BrowserVideoEncoder";
 import { createBrowserVideoWorkerTransport } from "../VideoFX/platformAdapterVideoWorker";
 import { BrowserMotionAdapter } from "./BrowserMotionAdapter";
@@ -756,7 +756,12 @@ export function createBrowserRuntimeEnvironment(options: { readonly cursorImages
     videoCapture: new BrowserVideoCaptureAdapter(browserNavigator ? createBrowserVideoCapturePlatform(browserNavigator) : null, videoPresentation),
     videoPresentation,
     speechSynthesis: createBrowserSpeechSynthesisAdapter(browserWindow),
-    videoDecoder: { createBackend: (options) => new BrowserVideoDecoder(options) },
+    videoDecoder: {
+      createBackend: (options) => {
+        registerBrowserWebMWorkerDemuxer();
+        return new BrowserWorkerVideoDecoder(options);
+      },
+    },
     videoEncoder: { createBackend: () => new BrowserVideoEncoder() },
     videoProcessing: { createBackend: ownerId => createBrowserVideoWorkerTransport(ownerId) },
     location: browserWindow && browserNavigator ? new BrowserLocationAdapter(browserWindow, browserNavigator) : undefined,

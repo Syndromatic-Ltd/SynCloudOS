@@ -1042,14 +1042,14 @@
 /* The stage is the launcher's sibling, so it reads the launch phase through :has(). */
 :where(:root):has(.webspring-view[data-launch-phase="launching"]) .webspring-app-view-frame,
 :where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
-  animation: webspring-launch-frame-blackout 360ms 300ms linear both;
+  animation: webspring-launch-frame-blackout 240ms 240ms linear both;
 }
 
 /* On the Board the wallpaper stays visible while the app grows out of its
-   icon, and darkens only as the zoom lands. Total 540ms matches launchCompletionDelay. */
+   icon, and darkens only as the zoom lands. Total 440ms matches launchCompletionDelay. */
 :where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
   animation-duration: 180ms;
-  animation-delay: 360ms;
+  animation-delay: 260ms;
 }
 
 @property --webspring-launch-frame-shade {

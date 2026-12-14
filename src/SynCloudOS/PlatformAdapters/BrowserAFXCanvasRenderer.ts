@@ -55,6 +55,7 @@ uniform sampler2D u_mask;
 uniform bool u_has_mask;
 uniform bool u_premultiplied;
 uniform bool u_accumulated;
+uniform bool u_flip_y;
 in vec2 v_uv;
 in float v_opacity;
 in vec4 v_colour_scale;
@@ -62,7 +63,7 @@ in vec4 v_colour_offset;
 in vec2 v_mask_uv;
 out vec4 out_colour;
 void main() {
-  vec4 source = texture(u_video, v_uv);
+  vec4 source = texture(u_video, u_flip_y ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv);
   float mask_alpha = u_has_mask ? texture(u_mask, v_mask_uv).a : 1.0;
   if (u_accumulated) {
     // Addition can retain RGB above (or beside a rounded-zero) alpha.
@@ -79,7 +80,8 @@ void main() {
   out_colour = vec4(colour.rgb, colour.a * v_opacity * mask_alpha);
 }`;
 
-const vertexStride = 17;
+export const ordinaryVertexStride = 17;
+const vertexStride = ordinaryVertexStride;
 const nearPlane = .05;
 const neutralModulation: NonNullable<AFXRendererQuad["colourModulation"]> = Object.freeze({
   scale: Object.freeze({ r: 1, g: 1, b: 1, a: 1 }),
@@ -255,6 +257,7 @@ interface Pipeline {
   readonly hasMask: WebGLUniformLocation | null;
   readonly premultiplied: WebGLUniformLocation | null;
   readonly accumulated: WebGLUniformLocation | null;
+  readonly flipY: WebGLUniformLocation | null;
   readonly stride: number;
 }
 const ordinaryAttributes = [
@@ -666,6 +669,8 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
         gl.uniform1i(pipeline.hasMask, mask ? 1 : 0);
         gl.uniform1i(pipeline.premultiplied, premultiplied ? 1 : 0);
         gl.uniform1i(pipeline.accumulated, accumulated ? 1 : 0);
+        const flipY = !effectTexture && !(content instanceof GFXImage) && content.storageKind === "video-surface";
+        gl.uniform1i(pipeline.flipY, flipY ? 1 : 0);
         // Straight outputs weight RGB by alpha; accumulated images already
         // contain that weight. Keep the same additive alpha contribution.
         if (accumulated) gl.blendFuncSeparate(gl.ONE, addition ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA, addition ? gl.SRC_ALPHA : gl.ONE,
@@ -793,7 +798,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       const pipeline: Pipeline = { program: value, attributes, stride: antialias ? antialiasedVertexStride : vertexStride,
         video: gl.getUniformLocation(value, 'u_video'), mask: gl.getUniformLocation(value, 'u_mask'),
         hasMask: gl.getUniformLocation(value, 'u_has_mask'), premultiplied: gl.getUniformLocation(value, 'u_premultiplied'),
-        accumulated: gl.getUniformLocation(value, 'u_accumulated') };
+        accumulated: gl.getUniformLocation(value, 'u_accumulated'), flipY: gl.getUniformLocation(value, 'u_flip_y') };
       this.#pipelines.set(antialias, pipeline);
       return pipeline;
     } catch (error) { gl.deleteProgram(value); throw error; }
@@ -886,17 +891,9 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       } else if (content.storageKind === "video-surface") {
         content.withVideoFrame((surface) => {
           allocate(surface.displayWidth ?? surface.codedWidth, surface.displayHeight ?? surface.codedHeight);
-        // CALayer contentsRect and the Canvas2D fallback use a top-left source
-        // origin. WebGL uploads TexImageSource rows in the opposite orientation,
-        // so normalize the VideoFrame at upload rather than teaching layers a
-        // video-only UV convention. Reflections then get exactly one geometric
-        // Y inversion from their layer transform.
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-        try {
+          // Upload VideoFrame without UNPACK_FLIP_Y_WEBGL so ANGLE/GPU drivers stay
+          // on the zero-copy external-image upload path; the quad shader flips V via u_flip_y.
           gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, surface as unknown as TexImageSource);
-        } finally {
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        }
         });
       } else {
         const image = content.toGFXImage();

@@ -89,7 +89,9 @@ function pendingFolder(app: WSApp): WSFolderItem {
 /** Where an icon is in the entrance and launch choreography. Only icons with an exit take part in a launch. */
 function iconState(launcher: WSLauncherViewController, exit: WSRadialExit | undefined): WebspringIconState {
   if (exit) {
-    if (launcher.launchPhase === "launching" || launcher.launchPhase === "staging") return "launching";
+    // Wait until the staged app is ready to present ("launching") before scattering
+    // Board icons, matching the Dial so slow loads never leave an empty screen.
+    if (launcher.launchPhase === "launching") return "launching";
     if (launcher.launchPhase === "covered") return "covered";
     if (launcher.launchPhase === "returning") return "returning";
   }

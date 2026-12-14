@@ -329,9 +329,13 @@ export interface WSStageWindowHostProps {
 
 async function decodeStagedArtwork(frame: Element) {
   const images = Array.from(frame.querySelectorAll("img")).filter(
-    (image) => image.currentSrc || image.src
+    (image) => (image.currentSrc || image.src) && image.loading !== "lazy"
   );
-  await Promise.all(images.map((image) => image.decode?.().catch(() => undefined)));
+  if (images.length === 0) return;
+  await Promise.race([
+    Promise.all(images.map((image) => image.decode?.().catch(() => undefined))),
+    new Promise<void>((resolve) => { setTimeout(resolve, 160); }),
+  ]);
 }
 
 /** A full-screen application's window on the stage: its frame, top bar and content, under one watchdog. */

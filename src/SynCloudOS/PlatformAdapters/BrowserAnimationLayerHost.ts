@@ -29,11 +29,15 @@ import { AFXTiledLayer } from "../../FX/AnimationFX/AFXTiledLayer";
 import type { AnimationLayerHost, AnimationLayerKinds } from "../HostServices/PlatformAdapterRuntimePorts";
 import { BrowserAnimationLayerSurface } from "./BrowserAnimationAdapter";
 import { BrowserAFXCanvasRenderer } from "./BrowserAFXCanvasRenderer";
-import { AFXRenderer } from "../../FX/AnimationFX/AFXRenderer";
+import { BrowserAFXWebGPURenderer, getReadyBrowserAFXWebGPU, prewarmBrowserAFXWebGPU } from "./BrowserAFXWebGPURenderer";
+import { AFXRenderer, type AFXRendererTarget } from "../../FX/AnimationFX/AFXRenderer";
 import { registerRenderedCanvasCapture } from "../HostServices/PlatformAdapterRuntimeServices";
 
 const boundElements = new WeakSet<object>();
 export function createBrowserAnimationLayerHost(document: Document, scheduler: AFXFrameScheduler): AnimationLayerHost {
+  // Eagerly warm the shared WebGPU device at runtime startup so video-heavy
+  // canvases (e.g. AnimationFX) can bind zero-copy importExternalTexture synchronously.
+  void prewarmBrowserAFXWebGPU();
   return Object.freeze({
     createRenderer(target: object, options: Parameters<AnimationLayerHost["createRenderer"]>[1], signal: AbortSignal,
       residency?: Parameters<AnimationLayerHost["createRenderer"]>[3]): AFXRenderer {
@@ -43,10 +47,22 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
         throw new TypeError("Layer renderer target must be a canvas from the owning browser document.");
       if (boundElements.has(target)) throw new DOMException("Canvas already has a live layer binding.", "InvalidStateError");
       boundElements.add(target);
-      let renderer: BrowserAFXCanvasRenderer | null = null;
+      type ManagedAFXRenderer = AFXRendererTarget & {
+        measureResidency(): Iterable<{ readonly key: unknown; readonly bytes: number; readonly state: "active" | "idle" }>;
+        releaseIdle(targetBytes: number): number;
+      };
+      let renderer: ManagedAFXRenderer | null = null;
       try {
         const { layout, ...rendererOptions } = options;
-        renderer = new BrowserAFXCanvasRenderer(target, { layout });
+        const webgpuState = getReadyBrowserAFXWebGPU();
+        if (webgpuState) {
+          try {
+            renderer = new BrowserAFXWebGPURenderer(target, webgpuState, { layout });
+          } catch {
+            renderer = null;
+          }
+        }
+        renderer ??= new BrowserAFXCanvasRenderer(target, { layout });
         const layerRenderer = new AFXRenderer({
           target: renderer, scheduler, width: target.width, height: target.height,
           ...rendererOptions, signal,

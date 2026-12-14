@@ -63,10 +63,11 @@ export interface ApplicationStageMotionInput {
   readonly presentationMotion?: "host" | "content";
 }
 
-const { standard: material, accelerate } = AnimationDefaults.easing;
+const { standard: material, decelerate } = AnimationDefaults.easing;
 const reducedFade = AnimationDefaults.durationSeconds.reducedFade;
 const bezier = (x1: number, y1: number, x2: number, y2: number): AFXAnimationTiming =>
   Object.freeze({ kind: "cubic-bezier", x1, y1, x2, y2 });
+const closeShrinkEase = bezier(0.22, 0.72, 0.32, 1);
 const multiSwitchEase = bezier(0.55, 0.06, 0.18, 1);
 const multiSwitchSettleEase = bezier(0.33, 0.01, 0.22, 1);
 // The outgoing plane trails the incoming one, so the incoming app slides over it.
@@ -123,7 +124,7 @@ const modelOpacity = (style: CSSProperties) => typeof style.opacity === "number"
 
 /** The stage's presentations for one app view in one role. Timings match the
  * Framer definitions they replace. */
-const defaultLaunchZoom = Object.freeze({ delay: 0.72, duration: 0.68, easing: "accelerate" as const });
+const defaultLaunchZoom = Object.freeze({ delay: 0.42, duration: 0.52, easing: "decelerate" as const });
 
 export function resolveApplicationStageMotion({ reducedMotion, role, staged, launching, launchZoom = defaultLaunchZoom, presentationMotion = "host" }: ApplicationStageMotionInput): ApplicationStageMotion {
   if (presentationMotion === "content") {
@@ -159,7 +160,7 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
     // A launch from Webspring waits for the launch choreography before zooming.
     const delay = launching ? launchZoom.delay : 0;
     const duration = launching ? launchZoom.duration : defaultLaunchZoom.duration;
-    const easing = launching ? AnimationDefaults.easing[launchZoom.easing] : accelerate;
+    const easing = launching ? AnimationDefaults.easing[launchZoom.easing] : decelerate;
     return {
       state: "presented", style: {},
       enter: onPresentation(reducedMotion
@@ -180,7 +181,7 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
         // opacity tracks never multiply and fade the closing app prematurely.
         : reducedMotion
           ? fade(rootOpacity, 0, 0.08, framerTween)
-          : spec(0.48, "linear", [opacityTrack([rootOpacity, rootOpacity, 0], [0, 0.88, 1])]),
+          : spec(0.44, "linear", [opacityTrack([rootOpacity, rootOpacity, 0], [0, 0.9, 1])]),
     },
     surface: {
       ...surface,
@@ -188,10 +189,10 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
         ? fade(surfaceOpacity, 0, 0.01, "linear")
         : reducedMotion
           ? fade(surfaceOpacity, 0, 0.08, framerTween)
-          // The app visibly shrinks toward the centre at full opacity first,
-          // then fades out in the tail of the shrink (iOS 5 return choreography).
-          : spec(0.48, accelerate, [
-              opacityTrack([surfaceOpacity, surfaceOpacity, 0, 0], [0, 0.28 / 0.48, 0.46 / 0.48, 1]),
+          // Pull away from the viewport edges immediately so the dimmed launcher
+          // is revealed around the shrinking window before the window fades out.
+          : spec(0.44, closeShrinkEase, [
+              opacityTrack([surfaceOpacity, surfaceOpacity, 0, 0], [0, 0.22 / 0.44, 0.42 / 0.44, 1]),
               transformTrack([{ scale: surfaceScale }, { scale: 0 }]),
             ]),
     },

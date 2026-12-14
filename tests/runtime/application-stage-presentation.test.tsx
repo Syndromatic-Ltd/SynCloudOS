@@ -64,13 +64,13 @@ describe("stage presentation", () => {
     const presented = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: false });
     expect(presented.surface.style).toEqual({});
     const zoom = resolved(presented.surface.enter, "staged");
-    expect(zoom).toMatchObject({ duration: 0.68 });
+    expect(zoom).toMatchObject({ duration: 0.52 });
     expect(endpoints(zoom)).toEqual({ opacity: [0, 1], transform: ["translate(0px, 0px) scale(0.04)", "none"] });
     // Leaving an incoming MultiSwitch role does not replay the launch.
     expect(resolved(presented.surface.enter, "incoming")).toBeNull();
     expect(resolved(presented.root.enter, "incoming")).toBeNull();
     const launching = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: true });
-    expect(resolved(launching.surface.enter, null)).toMatchObject({ delay: 0.72 });
+    expect(resolved(launching.surface.enter, null)).toMatchObject({ delay: 0.42 });
   });
 
   it("exits from the pose the element shows, so a staged window never flashes", () => {
@@ -78,15 +78,15 @@ describe("stage presentation", () => {
     const exit = compileNSEPresentation(staged.surface.exit!, "surface", "exit");
     expect(exit.animations.find(({ keyPath }) => keyPath === "opacity")!.keyframes!.every(({ value }) => value === 0)).toBe(true);
     expect(exit.animations.find(({ keyPath }) => keyPath === "transform")).toMatchObject({ from: "translate(0px, 0px) scale(0.04)" });
-    expect(staged.root.exit).toMatchObject({ duration: 0.48 });
+    expect(staged.root.exit).toMatchObject({ duration: 0.44 });
     expect(endpoints(staged.root.exit)).toEqual({ opacity: [0, 0] });
     const presented = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: false });
-    // The plane shrinks for 0.48 s while its opacity holds until 0.28 s and fades by 0.46 s.
+    // The plane shrinks for 0.44 s while its opacity holds until 0.22 s and fades by 0.42 s.
     const surfaceExit = compileNSEPresentation(presented.surface.exit!, "surface", "exit");
     const opacity = surfaceExit.animations.find(({ keyPath }) => keyPath === "opacity")!.keyframes!;
-    expect(surfaceExit.duration).toBe(0.48);
-    expect(opacity.find(({ offset }) => offset > 0.28 / 0.48 - 0.02 && offset < 0.28 / 0.48)!.value).toBe(1);
-    expect(opacity.find(({ offset }) => offset > 0.46 / 0.48)!.value).toBe(0);
+    expect(surfaceExit.duration).toBe(0.44);
+    expect(opacity.find(({ offset }) => offset > 0.22 / 0.44 - 0.02 && offset < 0.22 / 0.44)!.value).toBe(1);
+    expect(opacity.find(({ offset }) => offset > 0.42 / 0.44)!.value).toBe(0);
   });
 
   it("holds each MultiSwitch plane at the pose its presentation ends on", () => {

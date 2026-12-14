@@ -29,8 +29,13 @@ export interface WebspringLaunchDimMotion {
   readonly exit: PresentationSpec;
 }
 
-const fade = (from: number, to: number, duration: number, timing: PresentationSpec["timing"]): PresentationSpec =>
-  Object.freeze({ duration, timing, tracks: Object.freeze([Object.freeze({ keyPath: "opacity" as const, values: Object.freeze([from, to]) })]) });
+const fade = (from: number, to: number, duration: number, timing: PresentationSpec["timing"], delay = 0): PresentationSpec =>
+  Object.freeze({
+    duration,
+    timing,
+    ...(delay > 0 ? { delay } : {}),
+    tracks: Object.freeze([Object.freeze({ keyPath: "opacity" as const, values: Object.freeze([from, to]) })]),
+  });
 
 const dim = (
   opacity: number,
@@ -38,16 +43,18 @@ const dim = (
   exitDuration: number,
   enterTiming: PresentationSpec["timing"],
   exitTiming: PresentationSpec["timing"],
+  exitDelay = 0,
 ): WebspringLaunchDimMotion =>
   Object.freeze({
     opacity,
     enter: fade(0, opacity, enterDuration, enterTiming),
-    exit: fade(opacity, 0, exitDuration, exitTiming),
+    exit: fade(opacity, 0, exitDuration, exitTiming, exitDelay),
   });
 
-const undimCurve: PresentationSpec["timing"] = Object.freeze({ kind: "cubic-bezier", x1: 0.32, y1: 0, x2: 0.58, y2: 1 });
-// Start near-black as an application closes and undim smoothly as the launcher returns.
-const standard = dim(0.94, 0.48, 0.54, "ease-out", undimCurve);
+const undimCurve: PresentationSpec["timing"] = Object.freeze({ kind: "cubic-bezier", x1: 0.25, y1: 0, x2: 0.45, y2: 1 });
+// Hold the dimmed backdrop briefly as the closing app clears the viewport edges,
+// then smoothly undim as the launcher icons fly back into place.
+const standard = dim(0.94, 0.42, 0.46, "ease-out", undimCurve, 0.14);
 const reduced = dim(0.76, AnimationDefaults.durationSeconds.reducedFade, AnimationDefaults.durationSeconds.reducedFade, "ease-in-out", "ease-in-out");
 
 export function resolveWebspringLaunchDimMotion(reducedMotion: boolean): WebspringLaunchDimMotion {

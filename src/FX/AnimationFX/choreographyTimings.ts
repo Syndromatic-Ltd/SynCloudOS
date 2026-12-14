@@ -25,5 +25,5 @@ export const choreographyTimings = Object.freeze({
   multiSwitchMotionMs: 720,
   multiSwitchSettleFallbackMs: 860,
   webspringLaunchCoverFallbackMs: 1800,
-  webspringLaunchStageFallbackMs: 800,
+  webspringLaunchStageFallbackMs: 350,
 });

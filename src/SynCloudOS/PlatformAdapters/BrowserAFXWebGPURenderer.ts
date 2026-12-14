@@ -1,0 +1,699 @@
+/*
+ * SynCloudOS
+ * Copyright © 2026 Syndromatic Ltd. All rights reserved.
+ *
+ * Designed by Kavish Krishnakumar in Manchester.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but with ABSOLUTELY NO WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+import type { AFXRendererQuad, AFXRendererScene, AFXRendererTarget, AFXRendererViewport } from "../../FX/AnimationFX/AFXRenderer";
+import { GFXImage } from "../../FX/GraphicsFX/GFXImage";
+import { IFXShader } from "../../FX/ImageFX/IFXShader";
+import type { VFXFrame } from "../../FX/VideoFX/VFXFrame";
+import { afxImageTexturePixels } from "./BrowserAFXImagePixels";
+import { ordinaryVertexStride, packQuadVertices } from "./BrowserAFXCanvasRenderer";
+
+// Minimal structural WebGPU types so this adapter compiles cleanly without
+// requiring @webgpu/types in downstream TypeScript configurations.
+interface WGPUDevice {
+  readonly queue: WGPUQueue;
+  readonly lost: Promise<{ readonly reason?: string; readonly message?: string }>;
+  createShaderModule(descriptor: { code: string }): unknown;
+  createBindGroupLayout(descriptor: unknown): unknown;
+  createPipelineLayout(descriptor: { bindGroupLayouts: readonly unknown[] }): unknown;
+  createRenderPipeline(descriptor: unknown): unknown;
+  createBindGroup(descriptor: unknown): unknown;
+  createSampler(descriptor: unknown): unknown;
+  createBuffer(descriptor: { size: number; usage: number }): WGPUBuffer;
+  createTexture(descriptor: {
+    size: readonly [number, number, number?];
+    format: string;
+    usage: number;
+    sampleCount?: number;
+  }): WGPUTexture;
+  importExternalTexture(descriptor: { source: VideoFrame }): unknown;
+  createCommandEncoder(): WGPUCommandEncoder;
+}
+interface WGPUQueue {
+  writeBuffer(buffer: WGPUBuffer, bufferOffset: number, data: ArrayBufferView, dataOffset?: number, size?: number): void;
+  writeTexture(
+    destination: { texture: WGPUTexture },
+    data: ArrayBufferView,
+    dataLayout: { bytesPerRow: number; rowsPerImage?: number },
+    size: readonly [number, number, number?],
+  ): void;
+  submit(commandBuffers: readonly unknown[]): void;
+}
+interface WGPUBuffer { readonly size: number; destroy(): void; }
+interface WGPUTexture { createView(): unknown; destroy(): void; }
+interface WGPUCommandEncoder {
+  beginRenderPass(descriptor: unknown): WGPURenderPassEncoder;
+  finish(): unknown;
+}
+interface WGPURenderPassEncoder {
+  setPipeline(pipeline: unknown): void;
+  setBindGroup(index: number, bindGroup: unknown): void;
+  setVertexBuffer(slot: number, buffer: WGPUBuffer): void;
+  draw(vertexCount: number, instanceCount?: number, firstVertex?: number, firstInstance?: number): void;
+  end(): void;
+}
+interface WGPUCanvasContext {
+  configure(configuration: { device: WGPUDevice; format: string; alphaMode?: "premultiplied" | "opaque" }): void;
+  getCurrentTexture(): WGPUTexture;
+  unconfigure?(): void;
+}
+interface WGPUAdapter { requestDevice(): Promise<WGPUDevice>; }
+interface WGPU {
+  requestAdapter(options?: { powerPreference?: "high-performance" | "low-power" }): Promise<WGPUAdapter | null>;
+  getPreferredCanvasFormat(): string;
+}
+
+const GPU_BUFFER_USAGE_VERTEX = 0x0020;
+const GPU_BUFFER_USAGE_COPY_DST = 0x0008;
+const GPU_TEXTURE_USAGE_COPY_DST = 0x0002;
+const GPU_TEXTURE_USAGE_TEXTURE_BINDING = 0x0004;
+const GPU_TEXTURE_USAGE_RENDER_ATTACHMENT = 0x0010;
+const GPU_SHADER_STAGE_FRAGMENT = 0x2;
+
+const WGSL_COMMON_VERTEX = /* wgsl */ `
+struct VertexInput {
+  @location(0) clip: vec4f,
+  @location(1) uv: vec2f,
+  @location(2) opacity: f32,
+  @location(3) colour_scale: vec4f,
+  @location(4) colour_offset: vec4f,
+  @location(5) mask_uv: vec2f,
+};
+
+struct VertexOutput {
+  @builtin(position) position: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) opacity: f32,
+  @location(2) colour_scale: vec4f,
+  @location(3) colour_offset: vec4f,
+  @location(4) mask_uv: vec2f,
+};
+
+@vertex
+fn vs_main(in: VertexInput) -> VertexOutput {
+  var out: VertexOutput;
+  // Convert WebGL NDC Z [-1, 1] to WebGPU clip Z [0, w].
+  let z_webgpu = (in.clip.z + in.clip.w) * 0.5;
+  out.position = vec4f(in.clip.x, in.clip.y, z_webgpu, in.clip.w);
+  out.uv = in.uv;
+  out.opacity = in.opacity;
+  out.colour_scale = in.colour_scale;
+  out.colour_offset = in.colour_offset;
+  out.mask_uv = in.mask_uv;
+  return out;
+}
+
+@group(0) @binding(0) var u_sampler: sampler;
+@group(0) @binding(1) var u_mask_sampler: sampler;
+@group(0) @binding(2) var u_mask: texture_2d<f32>;
+`;
+
+const WGSL_EXTERNAL_SHADER = WGSL_COMMON_VERTEX + /* wgsl */ `
+@group(1) @binding(0) var u_video_ext: texture_external;
+
+@fragment
+fn fs_external(in: VertexOutput) -> @location(0) vec4f {
+  // VideoFrame external textures use top-left (0, 0); packQuadVertices stores (u, 1 - v).
+  let sample_uv = vec2f(in.uv.x, 1.0 - in.uv.y);
+  let source = textureSampleBaseClampToEdge(u_video_ext, u_sampler, sample_uv);
+  let mask_alpha = textureSample(u_mask, u_mask_sampler, in.mask_uv).a;
+  let colour = clamp(source * in.colour_scale + in.colour_offset, vec4f(0.0), vec4f(1.0));
+  return vec4f(colour.rgb, colour.a * in.opacity * mask_alpha);
+}
+`;
+
+const WGSL_TEXTURE2D_SHADER = WGSL_COMMON_VERTEX + /* wgsl */ `
+@group(1) @binding(0) var u_video_2d: texture_2d<f32>;
+
+@fragment
+fn fs_texture2d(in: VertexOutput) -> @location(0) vec4f {
+  let source = textureSample(u_video_2d, u_sampler, in.uv);
+  let mask_alpha = textureSample(u_mask, u_mask_sampler, in.mask_uv).a;
+  let colour = clamp(source * in.colour_scale + in.colour_offset, vec4f(0.0), vec4f(1.0));
+  return vec4f(colour.rgb, colour.a * in.opacity * mask_alpha);
+}
+`;
+
+interface SharedWebGPUState {
+  readonly device: WGPUDevice;
+  readonly format: string;
+}
+
+let sharedWebGPU: SharedWebGPUState | null = null;
+let prewarmPromise: Promise<SharedWebGPUState | null> | null = null;
+let webgpuUnavailable = false;
+
+function navigatorGPU(): WGPU | null {
+  if (typeof navigator === "undefined") return null;
+  const gpu = (navigator as unknown as { gpu?: WGPU }).gpu;
+  if (!gpu || typeof gpu.requestAdapter !== "function" || typeof gpu.getPreferredCanvasFormat !== "function") return null;
+  return gpu;
+}
+
+/** Eagerly requests a WebGPU adapter + device once per page so createRenderer stays synchronous. */
+export function prewarmBrowserAFXWebGPU(): Promise<SharedWebGPUState | null> {
+  if (sharedWebGPU) return Promise.resolve(sharedWebGPU);
+  if (webgpuUnavailable) return Promise.resolve(null);
+  if (prewarmPromise) return prewarmPromise;
+  const gpu = navigatorGPU();
+  if (!gpu) {
+    webgpuUnavailable = true;
+    return Promise.resolve(null);
+  }
+  prewarmPromise = (async () => {
+    try {
+      const adapter = await gpu.requestAdapter({ powerPreference: "high-performance" });
+      if (!adapter) { webgpuUnavailable = true; return null; }
+      const device = await adapter.requestDevice();
+      const format = gpu.getPreferredCanvasFormat();
+      const state: SharedWebGPUState = { device, format };
+      sharedWebGPU = state;
+      void device.lost.then(() => {
+        if (sharedWebGPU === state) sharedWebGPU = null;
+        prewarmPromise = null;
+      });
+      return state;
+    } catch {
+      webgpuUnavailable = true;
+      return null;
+    }
+  })();
+  return prewarmPromise;
+}
+
+/** Returns the already-warmed WebGPU device state if ready synchronously, else kicks off prewarm. */
+export function getReadyBrowserAFXWebGPU(): SharedWebGPUState | null {
+  if (sharedWebGPU) return sharedWebGPU;
+  void prewarmBrowserAFXWebGPU();
+  return null;
+}
+
+interface TextureRecord {
+  readonly texture: WGPUTexture;
+  readonly view: unknown;
+  readonly width: number;
+  readonly height: number;
+  readonly bytes: number;
+}
+
+interface RenderGroup {
+  content: VFXFrame | GFXImage;
+  mask: GFXImage | null;
+  opaque: boolean;
+  addition: boolean;
+  depthContext: number;
+  nearest: boolean;
+  start: number;
+  end: number;
+  first: number;
+  count: number;
+}
+
+type PipelineKey = `${"ext" | "tex2d"}:${"alpha" | "add"}:${0 | 1}:${0 | 1}:${1 | 4}`;
+
+/**
+ * WebGPU AFXRendererTarget with zero-copy VideoFrame sampling via
+ * `device.importExternalTexture({ source: videoFrame })` and hardware 4x MSAA.
+ */
+export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
+  readonly supportsParticleBatches = false;
+  readonly #canvas: HTMLCanvasElement;
+  readonly #cssLayout: boolean;
+  readonly #device: WGPUDevice;
+  readonly #format: string;
+  readonly #context: WGPUCanvasContext;
+  readonly #externalShaderModule: unknown;
+  readonly #texture2dShaderModule: unknown;
+  readonly #commonBindGroupLayout: unknown;
+  readonly #externalBindGroupLayout: unknown;
+  readonly #texture2dBindGroupLayout: unknown;
+  readonly #externalPipelineLayout: unknown;
+  readonly #texture2dPipelineLayout: unknown;
+  readonly #pipelines = new Map<PipelineKey, unknown>();
+  readonly #linearSampler: unknown;
+  readonly #nearestSampler: unknown;
+  readonly #whiteMaskTexture: TextureRecord;
+  readonly #textures = new Map<VFXFrame | GFXImage, TextureRecord>();
+  readonly #groups: RenderGroup[] = [];
+  readonly #invalidationListeners = new Set<() => void>();
+  #geometry = new Float32Array(0);
+  #vertexBuffer: WGPUBuffer | null = null;
+  #msaaTexture: WGPUTexture | null = null;
+  #msaaView: unknown = null;
+  #depthTexture: WGPUTexture | null = null;
+  #depthView: unknown = null;
+  #targetWidth = 0;
+  #targetHeight = 0;
+  #targetSamples: 1 | 4 = 1;
+  #deviceLost = false;
+  #disposed = false;
+
+  constructor(canvas: HTMLCanvasElement, state: SharedWebGPUState, options: Readonly<{ layout?: "css" | "layer" }> = {}) {
+    this.#canvas = canvas;
+    this.#cssLayout = options.layout === "css";
+    this.#device = state.device;
+    this.#format = state.format;
+
+    const ctx = canvas.getContext("webgpu") as WGPUCanvasContext | null;
+    if (!ctx) throw new DOMException("WebGPU canvas context is unavailable.", "NotSupportedError");
+    this.#context = ctx;
+    this.#context.configure({ device: this.#device, format: this.#format, alphaMode: "premultiplied" });
+
+    this.#externalShaderModule = this.#device.createShaderModule({ code: WGSL_EXTERNAL_SHADER });
+    this.#texture2dShaderModule = this.#device.createShaderModule({ code: WGSL_TEXTURE2D_SHADER });
+
+    this.#commonBindGroupLayout = this.#device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: "filtering" } },
+        { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: "filtering" } },
+        { binding: 2, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: "float" } },
+      ],
+    });
+    this.#externalBindGroupLayout = this.#device.createBindGroupLayout({
+      entries: [{ binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, externalTexture: {} }],
+    });
+    this.#texture2dBindGroupLayout = this.#device.createBindGroupLayout({
+      entries: [{ binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: "float" } }],
+    });
+    this.#externalPipelineLayout = this.#device.createPipelineLayout({
+      bindGroupLayouts: [this.#commonBindGroupLayout, this.#externalBindGroupLayout],
+    });
+    this.#texture2dPipelineLayout = this.#device.createPipelineLayout({
+      bindGroupLayouts: [this.#commonBindGroupLayout, this.#texture2dBindGroupLayout],
+    });
+
+    this.#linearSampler = this.#device.createSampler({
+      minFilter: "linear", magFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge",
+    });
+    this.#nearestSampler = this.#device.createSampler({
+      minFilter: "nearest", magFilter: "nearest", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge",
+    });
+
+    const whiteTex = this.#device.createTexture({
+      size: [1, 1],
+      format: "rgba8unorm",
+      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
+    });
+    this.#device.queue.writeTexture({ texture: whiteTex }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, [1, 1]);
+    this.#whiteMaskTexture = { texture: whiteTex, view: whiteTex.createView(), width: 1, height: 1, bytes: 4 };
+
+    void this.#device.lost.then(() => {
+      if (this.#disposed) return;
+      this.#deviceLost = true;
+    });
+  }
+
+  get available(): boolean {
+    return !this.#disposed && !this.#deviceLost;
+  }
+
+  subscribeInvalidation(listener: () => void): () => void {
+    this.#invalidationListeners.add(listener);
+    return () => { this.#invalidationListeners.delete(listener); };
+  }
+
+  setViewport(viewport: AFXRendererViewport): void {
+    if (this.#disposed) return;
+    const width = Math.max(1, Math.round(viewport.width * viewport.pixelRatio));
+    const height = Math.max(1, Math.round(viewport.height * viewport.pixelRatio));
+    if (this.#canvas.width !== width) this.#canvas.width = width;
+    if (this.#canvas.height !== height) this.#canvas.height = height;
+    if (!this.#cssLayout) {
+      this.#canvas.style.width = `${viewport.width}px`;
+      this.#canvas.style.height = `${viewport.height}px`;
+    }
+  }
+
+  render(scene: AFXRendererScene): boolean {
+    if (this.#disposed || this.#deviceLost) return false;
+    const ratio = scene.pixelRatio ?? 1;
+    const pixelWidth = Math.max(1, Math.round(scene.width * ratio));
+    const pixelHeight = Math.max(1, Math.round(scene.height * ratio));
+    if (this.#canvas.width !== pixelWidth) this.#canvas.width = pixelWidth;
+    if (this.#canvas.height !== pixelHeight) this.#canvas.height = pixelHeight;
+
+    const quads = scene.quads;
+    let wantAntialias = false;
+    for (let i = 0; i < quads.length; i++) {
+      const quad = quads[i]!;
+      if (quad.content instanceof IFXShader || quad.group) {
+        throw new DOMException("WebGPU renderer does not support custom GLSL IFXShader graphs.", "NotSupportedError");
+      }
+      if ((quad.edgeAntialiasingMask ?? 0) !== 0) wantAntialias = true;
+    }
+
+    const samples: 1 | 4 = wantAntialias ? 4 : 1;
+    this.#ensureAttachments(pixelWidth, pixelHeight, samples);
+
+    // Group consecutive quads sharing content/mask/blend/depth/sampling state.
+    const groups = this.#groups;
+    let groupCount = 0;
+    const retainedContent = new Set<VFXFrame | GFXImage>();
+
+    for (let i = 0; i < quads.length; i++) {
+      const quad = quads[i]!;
+      if (!quad.content) continue;
+      const content = quad.content as VFXFrame | GFXImage;
+      const mask = quad.mask?.content ?? null;
+      const addition = quad.compositingFilter?.parameters.mode === "addition";
+      const opaque = quad.opacity === 1 && !addition;
+      const depthContext = quad.depthContext ?? 0;
+      const nearest = quad.minificationFilter === "nearest" || quad.magnificationFilter === "nearest";
+      retainedContent.add(content);
+      if (mask) retainedContent.add(mask);
+      const prev = groupCount > 0 ? groups[groupCount - 1]! : null;
+      if (!prev || prev.content !== content || prev.mask !== mask || prev.opaque !== opaque ||
+        prev.addition !== addition || prev.depthContext !== depthContext || prev.nearest !== nearest) {
+        const next = groups[groupCount] ??= {
+          content, mask, opaque, addition, depthContext, nearest, start: i, end: i + 1, first: 0, count: 0,
+        };
+        next.content = content; next.mask = mask; next.opaque = opaque;
+        next.addition = addition; next.depthContext = depthContext; next.nearest = nearest;
+        next.start = i; next.end = i + 1;
+        groupCount++;
+      } else {
+        prev.end = i + 1;
+      }
+    }
+
+    // Evict textures no longer referenced in this frame (keeps GPU VRAM bounded).
+    for (const [key, record] of this.#textures) {
+      if (!retainedContent.has(key)) {
+        record.texture.destroy();
+        this.#textures.delete(key);
+      }
+    }
+
+    const capacity = quads.length * 9 * ordinaryVertexStride;
+    if (this.#geometry.length < capacity) this.#geometry = new Float32Array(capacity);
+    let length = 0;
+    for (let i = 0; i < groupCount; i++) {
+      const group = groups[i]!;
+      const vertices = packQuadVertices(quads, scene, this.#geometry.subarray(length), group.start, group.end);
+      group.first = length / ordinaryVertexStride;
+      group.count = vertices.length / ordinaryVertexStride;
+      length += vertices.length;
+    }
+
+    const byteLength = Math.max(4, length * Float32Array.BYTES_PER_ELEMENT);
+    if (length > 0) {
+      this.#ensureVertexBuffer(byteLength);
+      this.#device.queue.writeBuffer(this.#vertexBuffer!, 0, this.#geometry, 0, length);
+    }
+
+    const swapchainView = this.#context.getCurrentTexture().createView();
+    const encoder = this.#device.createCommandEncoder();
+
+    const makeColourAttachment = (clear: boolean) => (
+      samples === 4
+        ? {
+            view: this.#msaaView,
+            resolveTarget: swapchainView,
+            clearValue: { r: 0, g: 0, b: 0, a: 0 },
+            loadOp: clear ? "clear" : "load",
+            storeOp: "discard",
+          }
+        : {
+            view: swapchainView,
+            clearValue: { r: 0, g: 0, b: 0, a: 0 },
+            loadOp: clear ? "clear" : "load",
+            storeOp: "store",
+          }
+    );
+
+    if (groupCount === 0 || length === 0) {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [makeColourAttachment(true)],
+        depthStencilAttachment: {
+          view: this.#depthView,
+          depthClearValue: 1.0,
+          depthLoadOp: "clear",
+          depthStoreOp: "discard",
+        },
+      });
+      pass.end();
+      this.#device.queue.submit([encoder.finish()]);
+      return true;
+    }
+
+    // Per-frame cache of zero-copy external textures (valid until queue.submit).
+    const externalBindGroups = new Map<VFXFrame, unknown>();
+    const commonBindGroups = new Map<string, unknown>();
+
+    let pass: WGPURenderPassEncoder | null = null;
+    let activeDepthContext = -1;
+    let isFirstPass = true;
+
+    const openPassForContext = (depthContext: number) => {
+      if (pass && activeDepthContext === depthContext) return;
+      if (pass) pass.end();
+      activeDepthContext = depthContext;
+      pass = encoder.beginRenderPass({
+        colorAttachments: [makeColourAttachment(isFirstPass)],
+        depthStencilAttachment: {
+          view: this.#depthView,
+          depthClearValue: 1.0,
+          depthLoadOp: depthContext !== 0 || isFirstPass ? "clear" : "load",
+          depthStoreOp: "store",
+        },
+      });
+      isFirstPass = false;
+      pass.setVertexBuffer(0, this.#vertexBuffer!);
+    };
+
+    for (let i = 0; i < groupCount; i++) {
+      const group = groups[i]!;
+      if (group.count === 0) continue;
+      openPassForContext(group.depthContext);
+
+      const isVideoSurface = !(group.content instanceof GFXImage) && group.content.storageKind === "video-surface";
+      let contentBindGroup: unknown;
+      let useExternal = false;
+
+      if (isVideoSurface) {
+        const vfxFrame = group.content as VFXFrame;
+        let cached = externalBindGroups.get(vfxFrame);
+        if (!cached) {
+          vfxFrame.withVideoFrame((surface) => {
+            const externalTexture = this.#device.importExternalTexture({ source: surface });
+            cached = this.#device.createBindGroup({
+              layout: this.#externalBindGroupLayout,
+              entries: [{ binding: 0, resource: externalTexture }],
+            });
+          });
+          externalBindGroups.set(vfxFrame, cached!);
+        }
+        contentBindGroup = cached!;
+        useExternal = true;
+      } else {
+        const record = this.#textureFor(group.content);
+        contentBindGroup = this.#device.createBindGroup({
+          layout: this.#texture2dBindGroupLayout,
+          entries: [{ binding: 0, resource: record.view }],
+        });
+      }
+
+      const maskRecord = group.mask ? this.#textureFor(group.mask) : this.#whiteMaskTexture;
+      const commonKey = `${group.nearest ? "n" : "l"}:${group.mask ? "m" : "w"}:${maskRecord.width}x${maskRecord.height}`;
+      let commonBindGroup = group.mask ? undefined : commonBindGroups.get(commonKey);
+      if (!commonBindGroup) {
+        commonBindGroup = this.#device.createBindGroup({
+          layout: this.#commonBindGroupLayout,
+          entries: [
+            { binding: 0, resource: group.nearest ? this.#nearestSampler : this.#linearSampler },
+            { binding: 1, resource: this.#linearSampler },
+            { binding: 2, resource: maskRecord.view },
+          ],
+        });
+        if (!group.mask) commonBindGroups.set(commonKey, commonBindGroup);
+      }
+
+      const depthTest: 0 | 1 = group.depthContext !== 0 ? 1 : 0;
+      const depthWrite: 0 | 1 = group.depthContext !== 0 && group.opaque ? 1 : 0;
+      const pipeline = this.#pipelineFor(useExternal, group.addition, depthTest, depthWrite, samples);
+
+      pass!.setPipeline(pipeline);
+      pass!.setBindGroup(0, commonBindGroup);
+      pass!.setBindGroup(1, contentBindGroup);
+      pass!.draw(group.count, 1, group.first, 0);
+    }
+
+    if (pass) (pass as WGPURenderPassEncoder).end();
+    this.#device.queue.submit([encoder.finish()]);
+    return true;
+  }
+
+  *measureResidency(): Iterable<{ readonly key: unknown; readonly bytes: number; readonly state: "active" | "idle" }> {
+    if (this.#disposed || this.#deviceLost) return;
+    for (const record of this.#textures.values()) {
+      yield { key: record.texture, bytes: record.bytes, state: "active" };
+    }
+    if (this.#msaaTexture) {
+      yield { key: this.#msaaTexture, bytes: this.#targetWidth * this.#targetHeight * 4 * this.#targetSamples, state: "active" };
+    }
+    if (this.#depthTexture) {
+      yield { key: this.#depthTexture, bytes: this.#targetWidth * this.#targetHeight * 4 * this.#targetSamples, state: "active" };
+    }
+    if (this.#vertexBuffer) {
+      yield { key: this.#vertexBuffer, bytes: this.#vertexBuffer.size, state: "active" };
+    }
+  }
+
+  releaseIdle(_targetBytes: number): number {
+    return 0;
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    for (const record of this.#textures.values()) record.texture.destroy();
+    this.#textures.clear();
+    this.#whiteMaskTexture.texture.destroy();
+    this.#msaaTexture?.destroy();
+    this.#msaaTexture = null;
+    this.#msaaView = null;
+    this.#depthTexture?.destroy();
+    this.#depthTexture = null;
+    this.#depthView = null;
+    this.#vertexBuffer?.destroy();
+    this.#vertexBuffer = null;
+    try { this.#context.unconfigure?.(); } catch { /* best-effort */ }
+    this.#invalidationListeners.clear();
+  }
+
+  #ensureAttachments(width: number, height: number, samples: 1 | 4): void {
+    if (this.#targetWidth === width && this.#targetHeight === height && this.#targetSamples === samples && this.#depthTexture) {
+      return;
+    }
+    this.#msaaTexture?.destroy();
+    this.#msaaTexture = null;
+    this.#msaaView = null;
+    this.#depthTexture?.destroy();
+    this.#depthTexture = null;
+    this.#depthView = null;
+
+    if (samples === 4) {
+      this.#msaaTexture = this.#device.createTexture({
+        size: [width, height],
+        format: this.#format,
+        usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
+        sampleCount: 4,
+      });
+      this.#msaaView = this.#msaaTexture.createView();
+    }
+    this.#depthTexture = this.#device.createTexture({
+      size: [width, height],
+      format: "depth24plus",
+      usage: GPU_TEXTURE_USAGE_RENDER_ATTACHMENT,
+      sampleCount: samples,
+    });
+    this.#depthView = this.#depthTexture.createView();
+    this.#targetWidth = width;
+    this.#targetHeight = height;
+    this.#targetSamples = samples;
+  }
+
+  #ensureVertexBuffer(requiredBytes: number): void {
+    if (this.#vertexBuffer && this.#vertexBuffer.size >= requiredBytes) return;
+    this.#vertexBuffer?.destroy();
+    const aligned = Math.ceil(requiredBytes / 256) * 256;
+    this.#vertexBuffer = this.#device.createBuffer({
+      size: aligned,
+      usage: GPU_BUFFER_USAGE_VERTEX | GPU_BUFFER_USAGE_COPY_DST,
+    });
+  }
+
+  #textureFor(content: VFXFrame | GFXImage): TextureRecord {
+    const existing = this.#textures.get(content);
+    if (existing) return existing;
+    const image = content instanceof GFXImage ? content : content.toGFXImage();
+    const pixels = afxImageTexturePixels(image);
+    const texture = this.#device.createTexture({
+      size: [image.width, image.height],
+      format: "rgba8unorm",
+      usage: GPU_TEXTURE_USAGE_TEXTURE_BINDING | GPU_TEXTURE_USAGE_COPY_DST,
+    });
+    this.#device.queue.writeTexture(
+      { texture },
+      pixels,
+      { bytesPerRow: image.width * 4, rowsPerImage: image.height },
+      [image.width, image.height],
+    );
+    const record: TextureRecord = {
+      texture,
+      view: texture.createView(),
+      width: image.width,
+      height: image.height,
+      bytes: image.width * image.height * 4,
+    };
+    this.#textures.set(content, record);
+    return record;
+  }
+
+  #pipelineFor(external: boolean, addition: boolean, depthTest: 0 | 1, depthWrite: 0 | 1, samples: 1 | 4): unknown {
+    const key: PipelineKey = `${external ? "ext" : "tex2d"}:${addition ? "add" : "alpha"}:${depthTest}:${depthWrite}:${samples}`;
+    const cached = this.#pipelines.get(key);
+    if (cached) return cached;
+
+    const blend = addition
+      ? {
+          color: { srcFactor: "src-alpha", dstFactor: "one", operation: "add" },
+          alpha: { srcFactor: "src-alpha", dstFactor: "one", operation: "add" },
+        }
+      : {
+          color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
+          alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
+        };
+
+    const shaderModule = external ? this.#externalShaderModule : this.#texture2dShaderModule;
+    const pipeline = this.#device.createRenderPipeline({
+      layout: external ? this.#externalPipelineLayout : this.#texture2dPipelineLayout,
+      vertex: {
+        module: shaderModule,
+        entryPoint: "vs_main",
+        buffers: [{
+          arrayStride: ordinaryVertexStride * Float32Array.BYTES_PER_ELEMENT,
+          attributes: [
+            { shaderLocation: 0, offset: 0 * 4, format: "float32x4" },
+            { shaderLocation: 1, offset: 4 * 4, format: "float32x2" },
+            { shaderLocation: 2, offset: 6 * 4, format: "float32" },
+            { shaderLocation: 3, offset: 7 * 4, format: "float32x4" },
+            { shaderLocation: 4, offset: 11 * 4, format: "float32x4" },
+            { shaderLocation: 5, offset: 15 * 4, format: "float32x2" },
+          ],
+        }],
+      },
+      fragment: {
+        module: shaderModule,
+        entryPoint: external ? "fs_external" : "fs_texture2d",
+        targets: [{ format: this.#format, blend }],
+      },
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: {
+        format: "depth24plus",
+        depthWriteEnabled: depthWrite === 1,
+        depthCompare: depthTest === 1 ? "less-equal" : "always",
+      },
+      multisample: { count: samples },
+    });
+    this.#pipelines.set(key, pipeline);
+    return pipeline;
+  }
+}
