@@ -667,17 +667,27 @@
 
 [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"],
 :where(:scope):is([data-nse-control="sheet"][data-nse-style="stack"]) > [data-nse-part="sheet"] {
-  background: var(--nse-colour-window-background, #eceef1);
-  color: var(--nse-colour-label, #1d2229);
-  box-shadow: 0 -8px 28px rgb(0 0 0 / 32%), 0 0 0 1px rgb(255 255 255 / 14%);
+  background: linear-gradient(180deg, #f2f2f2 0, #dfdfdf 3px, #dfdfdf 29%, #939393 93%, #909090 100%);
+  color: #182332;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 0 3px rgba(0, 0, 0, 0.075),
+    0 -8px 28px rgb(0 0 0 / 34%),
+    0 0 0 1px rgba(0, 0, 0, 0.22);
 }
 
 [data-nse-colour-scheme-resolved="dark"] [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"],
 [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"][data-nse-colour-scheme-resolved="dark"],
 :where(:scope):is([data-nse-colour-scheme-resolved="dark"]) [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"] {
-  background: var(--nse-colour-window-background, #232830);
-  color: var(--nse-colour-label, #eef2f7);
-  box-shadow: 0 -10px 32px rgb(0 0 0 / 56%), 0 0 0 1px rgb(255 255 255 / 12%);
+  background: linear-gradient(180deg, #737373 0, #565656 3px, #565656 29%, #242424 93%, #282828 100%);
+  color: #fff;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 3px rgba(255, 255, 255, 0.07),
+    0 -10px 32px rgb(0 0 0 / 62%),
+    0 0 0 1px rgba(0, 0, 0, 0.55);
 }
 
 /* The grabber hangs from the sheet's top edge as a black tab cut into it. */
@@ -696,4 +706,10 @@
   margin-block-start: -0.5px;
   background: url("./chrome/sheet/grabber-tab.svg") center / 36px 14.65px no-repeat;
   filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.85));
+}
+
+[data-nse-colour-scheme-resolved="dark"] [data-nse-control="sheet"][data-nse-style="stack"] [data-nse-part="handle"] > [data-nse-part="indicator"],
+[data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"][data-nse-colour-scheme-resolved="dark"] [data-nse-part="handle"] > [data-nse-part="indicator"],
+:where(:scope):is([data-nse-colour-scheme-resolved="dark"]) [data-nse-control="sheet"][data-nse-style="stack"] [data-nse-part="handle"] > [data-nse-part="indicator"] {
+  filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.28));
 }
