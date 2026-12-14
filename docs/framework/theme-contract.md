@@ -83,12 +83,12 @@ Contract version 1: 73 controls, 48 colours.
 ### `chronosphere`
 
 - Parts: `accessory`, `actions`, `backdrop`, `background`, `badge`, `bezel`, `body`, `button`, `cell`, `content`, `decoration`, `face`, `footer`, `header`, `indicator`, `label`, `status`, `subtitle`, `surface`, `tick`, `title`, `track`, `viewport`
-- States: `selected`, `state=loading`, `state=open`
+- States: `selected`, `state=entering`, `state=loading`, `state=open`
 - Variants:
   - `data-nse-material`: `paper`
   - `data-nse-position`: `past`, `present`
   - `data-nse-revealed`: `true`
-  - `data-nse-role`: `archive`, `caption`, `current-version`, `details`, `grid`, `preparation`, `signal`, `stack`, `time-navigation`, `timeline`
+  - `data-nse-role`: `archive`, `caption`, `current-version`, `grid`, `preparation`, `signal`, `stack`, `time-navigation`, `timeline`
   - `data-nse-style`: `grid`, `preparation`, `stack`
 
 ### `clip-view`
@@ -377,7 +377,7 @@ Contract version 1: 73 controls, 48 colours.
 
 ### `quick-switch`
 
-- Parts: `background`, `bezel`, `content`, `leading`, `trailing`
+- Parts: `backdrop`, `background`, `bezel`, `content`, `leading`, `trailing`
 - States: none
 
 ### `route-picker-view`
@@ -521,10 +521,10 @@ Contract version 1: 73 controls, 48 colours.
 
 ### `system-alert`
 
-- Parts: `actions`, `backdrop`, `background`, `badge`, `content`, `decoration`, `disclosure`, `image`, `label`, `title`
+- Parts: `actions`, `backdrop`, `background`, `badge`, `content`, `decoration`, `disclosure`, `image`, `label`, `subtitle`, `title`
 - States: none
 - Variants:
-  - `data-nse-appearance-name`: `light`
+  - `data-nse-appearance-name`: `dark`, `light`
   - `data-nse-chrome`: `standard`
   - `data-nse-presentation`: `sheet`
   - `data-nse-role`: `details`

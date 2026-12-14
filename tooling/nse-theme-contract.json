@@ -321,7 +321,6 @@
           "archive",
           "caption",
           "current-version",
-          "details",
           "grid",
           "preparation",
           "signal",
@@ -1275,6 +1274,7 @@
     },
     "quick-switch": {
       "parts": [
+        "backdrop",
         "background",
         "bezel",
         "content",
@@ -1697,11 +1697,13 @@
         "disclosure",
         "image",
         "label",
+        "subtitle",
         "title"
       ],
       "states": [],
       "variants": {
         "appearance-name": [
+          "dark",
           "light"
         ],
         "chrome": [

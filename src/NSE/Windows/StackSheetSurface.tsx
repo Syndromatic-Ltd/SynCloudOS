@@ -38,6 +38,11 @@ export interface StackSheetSurfaceProps {
   readonly scopeId: string;
   readonly title?: string;
   readonly titleId: string;
+  readonly labelledBy?: string;
+  readonly describedBy?: string;
+  readonly appearance?: "dark" | "light";
+  readonly layerClassName?: string;
+  readonly dialogClassName?: string;
   readonly fullSizeContentView?: boolean;
   readonly reducedMotion: boolean;
   readonly portalContainer: HTMLElement | null;
@@ -54,13 +59,19 @@ export function StackSheetSurface({
   scopeId,
   title,
   titleId,
+  labelledBy,
+  describedBy,
+  appearance,
+  layerClassName,
+  dialogClassName,
   fullSizeContentView = false,
   reducedMotion,
   portalContainer,
   onCancel,
   children,
 }: StackSheetSurfaceProps) {
-  const colourScheme = useNSEAppearance().resolvedColourScheme;
+  const inheritedColourScheme = useNSEAppearance().resolvedColourScheme;
+  const colourScheme = appearance ?? inheritedColourScheme;
   const dimRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const backdropRef = useRef<HTMLElement | null>(null);
@@ -272,7 +283,7 @@ export function StackSheetSurface({
   return createPortal(
     <FocusScope options={{ scopeId, kind: "modal", modal: true, trapFocus: true, asChild: true }}>
       <div
-        className="nse-stack-sheet-layer"
+        className={["nse-stack-sheet-layer", layerClassName].filter(Boolean).join(" ")}
         data-nse-control="sheet"
         data-nse-style="stack"
         data-nse-sheet-presentation="stack"
@@ -294,11 +305,12 @@ export function StackSheetSurface({
         />
         <section
           ref={cardRef}
-          className="nse-stack-sheet-card nse-sheet"
+          className={["nse-stack-sheet-card", "nse-sheet", dialogClassName].filter(Boolean).join(" ")}
           role="dialog"
           aria-modal="true"
-          aria-labelledby={title && !fullSizeContentView ? titleId : undefined}
-          aria-label={title && fullSizeContentView ? title : !title ? "Sheet" : undefined}
+          aria-labelledby={labelledBy ?? (title && !fullSizeContentView ? titleId : undefined)}
+          aria-describedby={describedBy}
+          aria-label={!labelledBy && title && fullSizeContentView ? title : !labelledBy && !title ? "Sheet" : undefined}
           tabIndex={-1}
           data-nse-part="sheet"
           data-nse-colour-scheme-resolved={colourScheme}

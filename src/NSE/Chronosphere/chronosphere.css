@@ -337,34 +337,57 @@
   pointer-events: none;
 }
 
-/* --- Detail overlay -------------------------------------------------------- */
+/* --- Detail sheet (canonical NSE sheet / adaptive mobile stack sheet) ------ */
 
-.chronosphere-detail,
-:where(:scope):is(.chronosphere-detail) {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+.chronosphere-detail-sheet-layer,
+:where(:scope):is(.chronosphere-detail-sheet-layer) {
+  z-index: 2000;
 }
 
-.chronosphere-detail-card,
-:where(:scope):is(.chronosphere-detail-card) {
-  width: min(440px, 92vw);
-  max-height: 80vh;
+.chronosphere-detail-sheet-backdrop,
+:where(:scope):is(.chronosphere-detail-sheet-backdrop),
+.chronosphere-detail-sheet-backdrop[data-nse-overlay-region="true"],
+:where(:scope):is(.chronosphere-detail-sheet-backdrop[data-nse-overlay-region="true"]) {
+  position: absolute;
+  inset: 0;
+  z-index: 2000;
+  place-items: start center;
+  padding: var(--nse-safe-area-inset-top, 0px) 16px 16px;
+}
+
+.chronosphere-detail.nse-sheet,
+:where(:scope):is(.chronosphere-detail.nse-sheet) {
+  width: min(460px, calc(100% - 32px));
+  max-block-size: min(78vh, calc(100% - 24px));
   overflow-y: auto;
-  padding: 26px 26px 22px;
-  border-radius: 20px;
+  text-align: start;
+}
+
+.chronosphere-detail-sheet-layer .nse-stack-sheet-card.chronosphere-detail,
+:where(:scope):is(.chronosphere-detail-sheet-layer) .nse-stack-sheet-card.chronosphere-detail {
+  width: 100%;
+  max-block-size: calc(100% - max(18px, var(--nse-safe-area-inset-top, 12px)) - 8px);
+  overflow: hidden;
+}
+
+.chronosphere-detail-sheet-layer .nse-stack-sheet-body,
+:where(:scope):is(.chronosphere-detail-sheet-layer) .nse-stack-sheet-body {
+  padding: 6px 20px calc(18px + max(var(--nse-stack-sheet-keyboard-inset, 0px), env(safe-area-inset-bottom, 0px)));
+}
+
+.chronosphere-detail-head,
+:where(:scope):is(.chronosphere-detail-head) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .chronosphere-detail-title,
 :where(:scope):is(.chronosphere-detail-title) {
-  margin: 6px 0 4px;
-  font-size: 22px;
+  margin: 4px 0 2px;
+  font-size: 20px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .chronosphere-detail-date,
@@ -374,23 +397,14 @@
 
 .chronosphere-detail-body,
 :where(:scope):is(.chronosphere-detail-body) {
-  margin: 16px 0;
-  font-size: 14px;
-  line-height: 1.6;
+  margin: 14px 0;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
-.chronosphere-detail-close,
-:where(:scope):is(.chronosphere-detail-close) {
-  /* A long story scrolls under the button rather than pushing it out of reach. */
-  position: sticky;
-  bottom: 0;
-  appearance: none;
-  font: inherit;
-  font-weight: 600;
-  padding: 9px 20px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background 180ms ease;
+.chronosphere-detail-actions,
+:where(:scope):is(.chronosphere-detail-actions) {
+  margin-top: 16px;
 }
 
 /* --- Entry/exit curtain (host surface gliding away) ------------------------ */
@@ -557,10 +571,6 @@
 :where(:scope):is(.chronosphere-card),
   .chronosphere-backframe,
 :where(:scope):is(.chronosphere-backframe) { width:clamp(180px, min(30vh, 100vw - 176px), 340px); }
-  .chronosphere-detail,
-:where(:scope):is(.chronosphere-detail) { padding:calc(12px + var(--nse-screen-safe-area-inset-top, 0px)) 12px calc(12px + var(--nse-screen-safe-area-inset-bottom, 0px)); }
-  .chronosphere-detail-card,
-:where(:scope):is(.chronosphere-detail-card) { max-height:100%; padding:22px 20px 16px; }
   .chronosphere-time-arrow,
 :where(:scope):is(.chronosphere-time-arrow) { width:57px; height:38px; }
   .chronosphere-floor,
