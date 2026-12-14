@@ -79,6 +79,7 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
   const bridge = pageCurlConnection(controller);
   const objects = controller.arrangedObjects;
   const spread = controller.spineLocation === "mid";
+  const notepad = !spread && controller.curlStyle === "notepad";
   const index = controller.selectedIndex;
   const base = spread ? index - index % 2 : index;
   const [corners, setCorners] = useState<{ forward: PageCorner; backward: PageCorner }>({ forward: "bottom-right", backward: "bottom-left" });
@@ -89,6 +90,19 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
     interaction: {
       snapThreshold: 0.18,
       edgeActivationSize: 120,
+      touch: { snapThreshold: 0.16, edgeActivationSize: 120, dragSlopPx: 4 },
+    },
+  }), []);
+  const notepadPresetOverrides = useMemo(() => ({
+    corner: "bottom-right" as const,
+    motion: {
+      curlPath: "notepad" as const,
+      durationMs: 600,
+    },
+    interaction: {
+      snapThreshold: 0.18,
+      edgeActivationSize: 120,
+      dogEar: false,
       touch: { snapThreshold: 0.16, edgeActivationSize: 120, dragSlopPx: 4 },
     },
   }), []);
@@ -143,33 +157,38 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
   };
   function leaf(direction: Direction) {
     const forward = direction === "forward";
+    const reverseUncurl = notepad && !forward;
     const canTurn = forward ? controller.canNavigateForward : controller.canNavigateBack;
-    const front = forward ? frontForward : frontBack;
-    const inside = spread ? base + (forward ? 3 : -2) : index + (forward ? 1 : -1);
+    const front = reverseUncurl ? clamp(index - 1) : forward ? frontForward : frontBack;
+    const inside = reverseUncurl ? index : spread ? base + (forward ? 3 : -2) : index + (forward ? 1 : -1);
     const back = spread ? base + (forward ? 2 : -1) : inside;
+    const leafEdge = reverseUncurl ? "right" : forward ? "right" : "left";
+    const leafCorner: PageCorner = notepad ? "bottom-right" : corners[direction];
     return <PageCurlLeaf
       ref={forward ? attachForward : attachBackward}
       preset="bookCurl"
-      presetOverrides={spread ? spreadPresetOverrides : singlePagePresetOverrides}
+      presetOverrides={spread ? spreadPresetOverrides : notepad ? notepadPresetOverrides : singlePagePresetOverrides}
       curlUnderside={spread ? "back" : "print-through"}
-      edge={forward ? "right" : "left"}
-      corner={corners[direction]}
-      onPointerDownCapture={event => captureCorner(direction, event)}
+      edge={leafEdge}
+      corner={leafCorner}
+      onPointerDownCapture={notepad ? undefined : event => captureCorner(direction, event)}
       direction={direction}
       reducedMotion={controller.traitCollection.reducedMotion}
       className={`nse-page-controller__leaf nse-page-controller__leaf--${direction}`}
+      data-reverse-uncurl={reverseUncurl ? "true" : undefined}
       surfaceCache={surfaceCacheRef.current}
-      pageKey={`${spread ? "mid" : "min"}:${front}:${back}`}
+      pageKey={reverseUncurl ? `notepad-back:${front}` : `${spread ? "mid" : notepad ? "notepad" : "min"}:${front}:${back}`}
+      holdOnPageSwap={!reverseUncurl}
       front={face(front, `${direction}-front`)}
-      inside={face(inside, `${direction}-inside`)}
+      inside={reverseUncurl ? null : face(inside, `${direction}-inside`)}
       back={<>
         <div className="nse-page-controller__reverse">{face(back, `${direction}-back`)}</div>
         <div className="nse-page__curl-ghost" data-nse-part="face" data-nse-role="page-ghost" aria-hidden="true">{face(front, `${direction}-ghost`)}</div>
       </>}
-      dogEar={canTurn}
+      dogEar={!notepad && canTurn}
       dogEarLabel={forward ? "Next page" : "Previous page"}
       disabled={!canTurn || (state.turnDirection != null && state.turnDirection !== direction)}
-      interactive={{ edges: [forward ? "right" : "left"], edgeActivationSize: spread ? 140 : 120, snapThreshold: spread ? 0.34 : 0.18, preventScroll: true }}
+      interactive={reverseUncurl ? false : { edges: [leafEdge], edgeActivationSize: spread ? 140 : 120, snapThreshold: spread ? 0.34 : 0.18, preventScroll: true }}
       onProgressChange={bridge.progress}
       onTurnEnd={bridge.end}
     />;

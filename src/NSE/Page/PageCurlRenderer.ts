@@ -284,9 +284,14 @@ void main() {
     }
     // Print shows through, and specular sheen appears, only while the paper is
     // lifted into the light; lying flat on the next page it matches the DOM
-    // page pixel-for-pixel so handoff never flashes.
+    // page pixel-for-pixel so handoff never flashes. For single-page print-through
+    // undersides, interpolate toward the front texture instead of multiplying so
+    // dark-mode ruled/textured paper stays dark with subtle print-through.
     float lifted = smoothstep(0.0, uBands.x, vHeight);
-    colour = paper * mix(vec3(1.0), ink, uPrint * lifted) * mix(1.0, shade, lifted) + sheen * lifted;
+    vec3 printed = uPrintThrough > 0.5
+      ? mix(paper, ink, uPrint * lifted)
+      : paper * mix(vec3(1.0), ink, uPrint * lifted);
+    colour = printed * mix(1.0, shade, lifted) + sheen * lifted;
   }
   // The lifted paper's shadow darkens the paper lying on the page, fading out
   // as the paper itself lifts, so it never meets the roll in a hard line.

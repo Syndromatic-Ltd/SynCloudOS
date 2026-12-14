@@ -591,7 +591,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       dragPointerRef.current = local;
     } else if (resolvedMode === "curl") {
       const local = localPointFromEvent(event, root);
-      if (preset.motion.curlPath === "book") {
+      if (preset.motion.curlPath === "book" || preset.motion.curlPath === "notepad") {
         // A book leaf stays where it lies until the finger moves: a tap turns
         // it smoothly from rest instead of first snapping its corner to the
         // finger.
@@ -674,7 +674,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
         }
       }
       dragPointerRef.current = local;
-      progress = preset.motion.curlPath === "book"
+      progress = (preset.motion.curlPath === "book" || preset.motion.curlPath === "notepad")
         ? getPageBookDragProgress(local, resolvedCorner, pageSizeRef.current)
         : getPageCurlDragProgress(local, resolvedCorner, pageSizeRef.current);
     } else {
@@ -885,7 +885,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     const isCurling = frameGeometry.mode === "tear"
       ? !frameGeometry.reduced && frameGeometry.progress > 0.001
       : frameGeometry.mode === "curl" && !frameGeometry.reduced && (restProgress === 0
-        ? frameGeometry.progress > 0.001
+        ? frameGeometry.progress > 0.001 || frameGeometry.phase === "turning" || frameGeometry.phase === "dragging"
         : frameGeometry.progress > restProgress + peekDelta + 0.03);
     if (!webglOwnsFrame) {
       const style = getPageGeometryStyle(frameGeometry, { motion: preset.motion, material: preset.material });

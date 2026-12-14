@@ -22,6 +22,7 @@ import "./nse-page.css";
 
 export { NSEPageController } from "./NSEPageController";
 export type {
+  NSEPageControllerCurlStyle,
   NSEPageControllerOptions,
   NSEPageControllerSnapshot,
   NSEPageControllerSpineLocation,

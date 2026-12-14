@@ -69,6 +69,7 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
     turnSurface,
     surfaceCache,
     pageKey,
+    holdOnPageSwap,
     as: Component = "div",
     preset,
     presetOverrides,
@@ -160,7 +161,8 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
     underside: isTear ? "print-through" : curlUnderside,
     subscribeFrame: page.subscribeFrame,
     surfaceCache: surfaceCache as Map<string, DrawnPage> | undefined,
-    pageKey
+    pageKey,
+    holdOnPageSwap
   });
   awaitSurfaceRef.current = curlSurface.whenReady;
   surfacePendingRef.current = curlSurface.pending;
@@ -189,7 +191,7 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
   const isCurling = isTear
     ? !page.geometry.reduced && (page.geometry.progress > 0.001 || page.geometry.torn)
     : isCurl && !page.geometry.reduced && (restProgress === 0
-      ? page.geometry.progress > 0.001
+      ? page.geometry.progress > 0.001 || page.geometry.phase === "turning" || page.geometry.phase === "dragging"
       : page.geometry.progress > restProgress + peekDelta + 0.03);
   const bookSurfaceActive = turnSurface != null &&
     (page.geometry.edge === "left" || page.geometry.edge === "right") &&

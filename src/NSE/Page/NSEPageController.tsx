@@ -40,12 +40,16 @@ const SWIPE_DISTANCE = 48;
 export type NSEPageControllerTransitionStyle = "stackHistory" | "horizontalStrip" | "pageCurl";
 /** UIPageViewController.SpineLocation: the owner-approved UIKit naming exception. */
 export type NSEPageControllerSpineLocation = "min" | "mid";
+/** How a page-curl sheet peels: `"book"` turns around a vertical spine; `"notepad"` peels diagonally from bottom-right off top-left and un-curls in reverse. */
+export type NSEPageControllerCurlStyle = "book" | "notepad";
 
 export interface NSEPageControllerOptions extends NSEViewControllerOptions {
   /** NSPageController.transitionStyle. Default `stackHistory`, as in AppKit. */
   readonly transitionStyle?: NSEPageControllerTransitionStyle;
   /** Single page (`min`, default), or a two-page spread (`mid`). Applies to pageCurl. */
   readonly spineLocation?: NSEPageControllerSpineLocation;
+  /** Page-curl peel style (`"book"` default, or `"notepad"` for top-bound pads). */
+  readonly curlStyle?: NSEPageControllerCurlStyle;
 }
 
 export interface NSEPageControllerSnapshot {
@@ -72,6 +76,7 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
   #selectedIndex = 0;
   #transitionStyle: NSEPageControllerTransitionStyle;
   #spineLocation: NSEPageControllerSpineLocation;
+  #curlStyle: NSEPageControllerCurlStyle;
   #turnProgress = 0;
   #turnDirection: "forward" | "backward" | null = null;
   #pendingIndex: number | null = null;
@@ -87,6 +92,7 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     super(options);
     this.#transitionStyle = options.transitionStyle ?? "stackHistory";
     this.#spineLocation = options.spineLocation ?? "min";
+    this.#curlStyle = options.curlStyle ?? "book";
     this.#validateStyle(this.#transitionStyle);
     this.#validateSpine(this.#spineLocation);
     connectPageCurl(this, this.#curl);
@@ -118,6 +124,8 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     this.#spineLocation = location;
     this.#update();
   }
+
+  get curlStyle(): NSEPageControllerCurlStyle { return this.#curlStyle; }
 
   /** NSPageController.arrangedObjects. The selected index is kept, or clamped to the new objects. */
   get arrangedObjects(): readonly T[] { return this.#objects; }
@@ -251,7 +259,12 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     this.#turnDirection = direction;
     this.#turnProgress = 0;
     this.notifyObservers();
-    leaf.turnTo(1, { durationMs: 560, direction, edge: direction === "forward" ? "right" : "left" });
+    const reverseUncurl = this.#curlStyle === "notepad" && this.#spineLocation === "min" && direction === "backward";
+    if (reverseUncurl) {
+      leaf.turnTo(0, { progress: 1, durationMs: 600, direction: "backward", edge: "right" });
+    } else {
+      leaf.turnTo(1, { durationMs: this.#curlStyle === "notepad" ? 600 : 560, direction, edge: direction === "forward" ? "right" : "left" });
+    }
   }
 
   #resetCurl(): void {
@@ -279,19 +292,21 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
         }
         return;
       }
-      if (progress <= 0 && !this.#turnDirection && phase !== "dragging" && event.snapshot.targetProgress <= 0.1) return;
+      const reverseUncurl = this.#curlStyle === "notepad" && this.#spineLocation === "min" && direction === "backward";
+      if (!reverseUncurl && progress <= 0 && !this.#turnDirection && phase !== "dragging" && event.snapshot.targetProgress <= 0.1) return;
       if (this.#turnDirection && direction !== this.#turnDirection) return;
       const next = this.#targetIndex(direction === "forward" ? 1 : -1);
       if (next < 0 || next >= this.#objects.length) return;
       this.#pendingIndex ??= next;
       this.#turnDirection = direction;
-      this.#turnProgress = Math.min(1, Math.max(0, progress));
+      this.#turnProgress = Math.min(1, Math.max(0, reverseUncurl ? 1 - progress : progress));
       this.notifyObservers();
     },
     end: (event: PageEvent): void => {
       if (event.reason === "superseded" || event.reason === "reset") return;
       const next = this.#pendingIndex;
-      const completed = event.snapshot.progress >= 0.999 && next != null;
+      const reverseUncurl = this.#curlStyle === "notepad" && this.#spineLocation === "min" && event.snapshot.direction === "backward";
+      const completed = (reverseUncurl ? event.snapshot.progress <= 0.001 : event.snapshot.progress >= 0.999) && next != null;
       this.#pendingIndex = null;
       this.#turnDirection = null;
       this.#turnProgress = 0;

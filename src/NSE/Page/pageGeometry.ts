@@ -581,7 +581,43 @@ function resolveCurlFold(
   }
 
   const book = motion.curlPath === "book";
-  if (book) {
+  const notepad = motion.curlPath === "notepad";
+  if (notepad) {
+    // Top-bound notepad sheet: peels diagonally from bottom-right up and off
+    // the top-left corner (and un-curls in exact reverse when navigating back),
+    // keeping the torn binding strip at the top stationary.
+    const sx = corner.endsWith("left") ? 1 : -1;
+    const sy = corner.startsWith("top") ? 1 : -1;
+    const notepadSpan = 2.18 * diagonal;
+    if (pointer) {
+      const dx = pointer.x - cornerPoint.x;
+      const dy = pointer.y - cornerPoint.y;
+      const clampedDx = dx * sx > 0 ? dx : 0;
+      const clampedDy = dy * sy > 0 ? dy : 0;
+      travel = Math.min(Math.hypot(clampedDx, clampedDy) * 1.15, notepadSpan);
+      drive = clampPageProgress(travel / notepadSpan);
+      const canonical = vecNormalize({ x: sx * size.width * (0.95 + 0.1 * drive), y: sy * size.height * (0.58 + 0.24 * drive) });
+      if (travel > 1) {
+        const dist = Math.hypot(clampedDx, clampedDy) || 1;
+        let ux = (clampedDx / dist) * 0.45 + canonical.x * 0.55;
+        let uy = (clampedDy / dist) * 0.45 + canonical.y * 0.55;
+        if (ux * sx < 0.35) ux = 0.35 * sx;
+        if (uy * sy < 0.35) uy = 0.35 * sy;
+        peel = vecNormalize({ x: ux, y: uy });
+      } else {
+        peel = canonical;
+      }
+    } else {
+      const p = progress;
+      travel = notepadSpan * p;
+      drive = p;
+      // Gently curves from a bottom-right corner lift toward a clean diagonal sweep off top-left.
+      peel = vecNormalize({
+        x: sx * size.width * (0.92 + 0.14 * p),
+        y: sy * size.height * (0.56 + 0.28 * p),
+      });
+    }
+  } else if (book) {
     const sx = corner.endsWith("left") ? 1 : -1;
     const sy = corner.startsWith("top") ? 1 : -1;
     // Two-page spreads sweep across 2*width onto the opposite page; single-page
@@ -615,8 +651,8 @@ function resolveCurlFold(
     drive = pointer ? clampPageProgress(travel / bookSpan) : progress;
     peel = travel > .001 ? { x: dx / travel, y: dy / travel } : { x: sx, y: 0 };
   }
-  const foldDistance = book ? travel / 2 : Math.min(travel / 2, CURL_MAX_FOLD_RATIO * diagonal);
-  return getCurlFoldFields(corner, peel, foldDistance, drive, motion, size, book);
+  const foldDistance = (book || notepad) ? travel / 2 : Math.min(travel / 2, CURL_MAX_FOLD_RATIO * diagonal);
+  return getCurlFoldFields(corner, peel, foldDistance, drive, motion, size, book || notepad);
 }
 
 /**

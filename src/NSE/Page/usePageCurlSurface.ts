@@ -57,6 +57,8 @@ export interface PageCurlSurfaceOptions {
   readonly surfaceCache?: Map<string, DrawnPage>;
   /** Changes synchronously when the page controller swaps the leaf's content. */
   readonly pageKey?: string;
+  /** Whether a pageKey swap holds the cached flat WebGL surface over the DOM (default true). */
+  readonly holdOnPageSwap?: boolean;
 }
 
 /** Which renderer owns a curl: the 3D roll, or the 2D fold as a fallback. */
@@ -139,10 +141,28 @@ function paperAt(root: HTMLElement, x: number, y: number): Rgb | undefined {
   return found;
 }
 
-/** The blank paper of a page: what lies at its corner, where a curl first shows it. */
+/** The blank paper of a page: prefers the innermost opaque background inside the
+ *  page (e.g. dark or textured paper) over the outer face preset fallback. */
 function paperOf(container: HTMLElement): Rgb | undefined {
   const box = container.getBoundingClientRect();
-  return paperAt(container, box.left + box.width * 0.97, box.top + box.height * 0.97);
+  const findInside = (x: number, y: number): Rgb | undefined => {
+    let found: Rgb | undefined;
+    let node: Element = container;
+    for (let depth = 0; depth < 32; depth += 1) {
+      let next: Element | null = null;
+      for (const child of Array.from(node.children)) {
+        const childBox = child.getBoundingClientRect();
+        if (x >= childBox.left && x <= childBox.right && y >= childBox.top && y <= childBox.bottom) next = child;
+      }
+      if (!next) break;
+      found = backgroundColourOf(next) ?? found;
+      node = next;
+    }
+    return found;
+  };
+  return findInside(box.left + box.width * 0.97, box.top + box.height * 0.97)
+    ?? findInside(box.left + box.width * 0.5, box.top + box.height * 0.5)
+    ?? backgroundColourOf(container);
 }
 
 const rgbString = (rgb: Rgb) => `rgb(${rgb.map((channel) => Math.round(channel * 255)).join(", ")})`;
@@ -201,7 +221,7 @@ async function drawPage(
   const content = soleContent(container);
   if (!content) {
     const whole = await renderNSEViewSnapshot(container, options);
-    return { canvas: whole.canvas, paper: parseColour(getComputedStyle(container).backgroundColor) ?? parseColour(paper) ?? paperOf(container) };
+    return { canvas: whole.canvas, paper: paperOf(container) ?? parseColour(getComputedStyle(container).backgroundColor) ?? parseColour(paper) };
   }
   if (!content.offsetWidth || !content.offsetHeight) {
     throw new Error("NSEPage cannot snapshot an unlaid-out page content node.");
@@ -212,7 +232,7 @@ async function drawPage(
   page.width = Math.max(1, Math.round(container.offsetWidth * scale));
   page.height = Math.max(1, Math.round(container.offsetHeight * scale));
   const context = page.getContext("2d");
-  const blank = parseColour(paper) ?? paperOf(container);
+  const blank = paperOf(container) ?? parseColour(paper);
   if (!context) return { canvas: drawn.canvas, paper: blank };
   context.fillStyle = paper;
   context.fillRect(0, 0, page.width, page.height);
@@ -247,7 +267,7 @@ function frameFor(
  * before the page is drawn waits briefly for it; only where WebGL is
  * unavailable or the page can't be drawn does the CSS fold stand in.
  */
-export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRef, insideRef, underside, subscribeFrame, surfaceCache, pageKey }: PageCurlSurfaceOptions): PageCurlSurface {
+export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRef, insideRef, underside, subscribeFrame, surfaceCache, pageKey, holdOnPageSwap = true }: PageCurlSurfaceOptions): PageCurlSurface {
   const rendererRef = useRef<PageCurlRenderer | null>(null);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const [ready, setReady] = useState(false);
@@ -285,18 +305,20 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     () => tearing ? getPageTearMargin(geometry.edge, geometry.corner, { width: pageWidth, height: pageHeight }, motion.perspective) : NO_MARGIN,
     [geometry.corner, geometry.edge, motion.perspective, pageHeight, pageWidth, tearing]
   );
-  const nextMargin = geometry.projection === "spread"
-    ? underside === "print-through"
-      ? {
-          left: geometry.edge === "right" ? pageWidth : 24,
-          right: geometry.edge === "left" ? pageWidth : 24,
-          top: Math.round(pageHeight * 0.08),
-          bottom: Math.round(pageHeight * 0.08),
-        }
-      : { left: pageWidth, right: pageWidth, top: Math.round(pageHeight * 0.12), bottom: Math.round(pageHeight * 0.12) }
-    : tearing
-      ? tearMargin
-      : { left: 24, right: 24, top: Math.round(pageHeight * 0.06), bottom: Math.round(pageHeight * 0.06) };
+  const nextMargin = motion.curlPath === "notepad"
+    ? { left: pageWidth, top: pageHeight, right: 24, bottom: 24 }
+    : geometry.projection === "spread"
+      ? underside === "print-through"
+        ? {
+            left: geometry.edge === "right" ? pageWidth : 24,
+            right: geometry.edge === "left" ? pageWidth : 24,
+            top: Math.round(pageHeight * 0.08),
+            bottom: Math.round(pageHeight * 0.08),
+          }
+        : { left: pageWidth, right: pageWidth, top: Math.round(pageHeight * 0.12), bottom: Math.round(pageHeight * 0.12) }
+      : tearing
+        ? tearMargin
+        : { left: 24, right: 24, top: Math.round(pageHeight * 0.06), bottom: Math.round(pageHeight * 0.06) };
   if ((["left", "top", "right", "bottom"] as const).some((side) => nextMargin[side] !== margin.current[side])) margin.current = nextMargin;
   const moving = geometry.phase !== "idle";
   // A torn sheet has flown; its stub is left to the page's remnant.
@@ -545,8 +567,8 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     previousPageKeyRef.current = pageKey;
     if (!enabled || pageKey === undefined || previous === undefined || previous === pageKey) return;
     if (typeof WebGL2RenderingContext === "undefined") return;
-    invalidate(true, false);
-  }, [enabled, invalidate, pageKey]);
+    invalidate(holdOnPageSwap, false);
+  }, [enabled, holdOnPageSwap, invalidate, pageKey]);
 
   // Any change to what the page shows makes the textures stale.
   // Background mutations on an already-resting page (e.g. PrintReplica sync or

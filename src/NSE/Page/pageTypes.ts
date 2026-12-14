@@ -77,8 +77,8 @@ export interface PageMotionPreset {
   curlStrength: number;
   shadowStrength: number;
   revealThreshold: number;
-  /** How a curl travels: peeling from a corner, or turning a book leaf. */
-  curlPath?: "peel" | "book";
+  /** How a curl travels: peeling from a corner, turning a book leaf, or peeling a top-bound notepad sheet. */
+  curlPath?: "peel" | "book" | "notepad";
   /** Roll radius of the curl cylinder at rest / fully curled, in px. */
   curlRadiusMinPx?: number;
   curlRadiusMaxPx?: number;
@@ -480,6 +480,8 @@ export interface PageProps extends Omit<HTMLAttributes<HTMLElement>, "children" 
   surfaceCache?: Map<string, unknown>;
   /** @internal Changes synchronously when the page controller swaps the leaf's content. */
   pageKey?: string;
+  /** @internal Whether a pageKey swap holds the cached flat WebGL surface over the DOM (default true). */
+  holdOnPageSwap?: boolean;
   as?: PageElement;
   preset?: PagePresetName | PagePreset;
   presetOverrides?: PagePresetOverrides;
