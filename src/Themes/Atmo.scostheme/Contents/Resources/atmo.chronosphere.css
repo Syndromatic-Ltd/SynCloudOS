@@ -442,6 +442,25 @@
 }
 
 @media (max-width: 759px) {
+  /* Bound stacked shadow aprons on mobile GPUs so receding planes do not bloat tile VRAM. */
+  [data-nse-part="cell"]:where([data-nse-role="stack"]),
+  :where(:scope):is([data-nse-part="cell"]:where([data-nse-role="stack"])) {
+    box-shadow:
+      0 12px 24px -10px rgba(0, 0, 0, 0.72),
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+  }
+  [data-nse-part="cell"]:where([data-nse-role="stack"])[data-nse-selected],
+  :where(:scope):is([data-nse-part="cell"]:where([data-nse-role="stack"])[data-nse-selected]) {
+    box-shadow:
+      0 16px 32px -10px rgba(0, 0, 0, 0.8),
+      0 0 0 1px rgba(255, 255, 255, 0.16),
+      inset 0 2px 0 rgba(255, 255, 255, 0.58);
+  }
+  [data-nse-part="decoration"]:where([data-nse-role="stack"]),
+  :where(:scope):is([data-nse-part="decoration"]:where([data-nse-role="stack"])) {
+    box-shadow: inset 0 1.5px 0 rgba(225,255,251,.55), 0 0 0 1px #050a0b;
+  }
   [data-nse-part="tick"]:where([data-nse-role="timeline"])[data-nse-revealed="true"]:not([data-nse-selected]) [data-nse-part="label"]:where([data-nse-role="timeline"]),
 :where(:scope):is([data-nse-part="tick"]:where([data-nse-role="timeline"])[data-nse-revealed="true"]:not([data-nse-selected])) [data-nse-part="label"]:where([data-nse-role="timeline"]) { opacity: 0; }
   [data-nse-part="tick"]:where([data-nse-role="timeline"]) [data-nse-part="button"]:where([data-nse-role="timeline"]):hover [data-nse-part="label"]:where([data-nse-role="timeline"]),

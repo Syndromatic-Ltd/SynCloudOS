@@ -968,7 +968,10 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
       transform.projectedFrom = from;
       transform.projectedTo = to;
     }
-    style.transformStyle = "preserve-3d";
+    // Only true AFX layer hierarchies need preserve-3d; flat CSS-layout DOM
+    // elements stamped with preserve-3d trigger broken 3D BSP sorting and GPU
+    // tile corruption on mobile Chromium/Adreno compositors.
+    style.transformStyle = this.#layout === "layer" ? "preserve-3d" : "flat";
     style.visibility = snapshot.style.hidden ? "hidden" : "visible";
     style.backfaceVisibility = snapshot.style.doubleSided
       ? "visible"

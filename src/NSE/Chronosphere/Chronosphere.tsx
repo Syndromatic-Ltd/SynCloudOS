@@ -24,6 +24,7 @@ import { LoadingSpinner } from "../Components/LoadingSpinner";
 import { NSEButton } from "../Controls/Buttons/NSEButton";
 import { FocusScope } from "../Focus/NSEFocusPort";
 import { useNSEOverlayProvider } from "../Overlays/OverlayProvider";
+import { useNSEModalOcclusion } from "../Overlays/modalOcclusion";
 import { useChronosphereEnvironment } from "./chronosphereEnvironment";
 import { ChronosphereVortexView } from "./ChronosphereVortexView";
 import { sortChronosphereEntriesNewestFirst } from "./chronosphereStackLayout";
@@ -116,6 +117,7 @@ export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, 
   const [preparation, setPreparation] = useState<{ request: typeof request; ready?: Ready<TPrepared>; error?: Error }>();
   const returned = useRef(false);
   const [dismissed, setDismissed] = useState(false);
+  useNSEModalOcclusion(!dismissed);
   const returnAction = useRef(onReturn); returnAction.current = onReturn;
   const restoreAction = useRef(onRestore); restoreAction.current = onRestore;
   const retry = useCallback(() => setAttempt(value => value + 1), []);

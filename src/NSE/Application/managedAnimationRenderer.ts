@@ -18,6 +18,8 @@ export interface ManagedAnimationHost {
  */
 export interface NSEManagedAFXDisplayLinkOptions {
   readonly onRenderError?:(error:unknown)=>void;
+  /** Upper bound on canvas backing density (defaults to 2). Lowering on mobile saves fillrate & VRAM. */
+  readonly maxPixelRatio?:number;
   /**
    * Called synchronously in the frame-batched resize pass, before frame
    * observers run, whenever the canvas CSS size or device pixel ratio changes
@@ -147,8 +149,9 @@ class ManagedRenderer extends NSEObject<NSEManagedAFXRendererSnapshot> implement
     const width=this.#canvas.clientWidth,height=this.#canvas.clientHeight;
     const rawPixelRatio=this.#canvas.ownerDocument.defaultView?.devicePixelRatio??1;
     if(!Number.isFinite(rawPixelRatio)||rawPixelRatio<=0)throw new RangeError('Canvas pixel ratio must be positive and finite.');
-    // Cap backing density at 2x to prevent 3x mobile viewports allocating 9x GPU renderbuffers.
-    const pixelRatio=Math.min(2,rawPixelRatio);
+    // Cap backing density at maxPixelRatio (default 2x) to prevent 3x mobile viewports allocating 9x GPU renderbuffers.
+    const maxRatio=typeof this.options.maxPixelRatio==='number'&&Number.isFinite(this.options.maxPixelRatio)&&this.options.maxPixelRatio>0?this.options.maxPixelRatio:2;
+    const pixelRatio=Math.min(maxRatio,rawPixelRatio);
     const previous=this.#snapshot;
     const changed=width!==previous.width||height!==previous.height||pixelRatio!==previous.pixelRatio;
     if(width>0&&height>0&&this.kind==='renderer') {

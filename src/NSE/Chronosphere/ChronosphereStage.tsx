@@ -169,6 +169,14 @@ const CHRONOSPHERE_VORTEX_OVERRIDES = {
   core: { anchorY: 0.15, glowRadius: 0.16 },
   swirl: { screenScale: 0.82 }
 } as const;
+/** Mobile-tuned vortex preset: 4x smaller FBO & lower star/cloud batch for smooth 60fps on Adreno/Mali GPUs. */
+const CHRONOSPHERE_VORTEX_COMPACT_OVERRIDES = {
+  fboSize: 256,
+  core: { anchorY: 0.15, glowRadius: 0.16 },
+  swirl: { screenScale: 0.82 },
+  stars: { count: 520 },
+  cloud: { count: 120 },
+} as const;
 
 /** One-frame reveal ceiling; scheduling remains owned by the injected platform port. */
 const CHRONOSPHERE_ENTRY_FALLBACK_MS = 32;
@@ -390,20 +398,23 @@ export function ChronosphereStage<TDetail = unknown>({
     step(event.deltaY > 0 ? 1 : -1);
   }, [stage, step]);
 
+  const compact = (viewport?.width ?? 1000) < VERSIONS_MINIMUM_WIDTH;
   const shownIndex = Math.max(0, Math.min(browsed.length - 1, Math.round(travel.position)));
   const front = { x: geometry?.stackX ?? (viewport?.width ?? 1000) / 2, y: geometry?.stackY ?? (viewport?.height ?? 800) * 0.58 };
   const core = { x: (viewport?.width ?? 1000) * 0.5, y: (viewport?.height ?? 800) * CHRONOSPHERE_VORTEX_OVERRIDES.core.anchorY };
-  // Keep real pages throughout the visible archive. Beyond 24 planes they are
-  // subpixel; the decorative tail begins only after the actual oldest version.
+  // Keep real pages throughout the visible archive while bounding mobile GPU
+  // layer counts so Adreno/Mali tile compositors never exhaust VRAM.
+  const maxVisibleCards = compact ? 10 : 24;
+  const maxStackDepth = compact ? 12 : 28;
   const slots: ChronosphereDepthSlot<TDetail>[] = [];
-  for (let index = Math.max(0, Math.floor(travel.position) - 1); index < Math.min(browsed.length, Math.floor(travel.position) + 24); index++) {
+  for (let index = Math.max(0, Math.floor(travel.position) - 1); index < Math.min(browsed.length, Math.floor(travel.position) + maxVisibleCards); index++) {
     const depth = index - travel.position;
     slots.push({ entry: browsed[index], index, relativeIndex: depth, translateY: 0, translateZ: 0, scale: 1,
       opacity: depth < 0 ? Math.max(0, 1 + depth) : Math.exp(-Math.max(0, depth - 3) * 0.19), blur: 0, zIndex: 1000 - Math.floor(depth),
       isActive: index === shownIndex, isPlaceholder: depth > 6 });
   }
   const tailStart = Math.max(1, browsed.length - travel.position);
-  const backFrames = Array.from({ length: Math.max(0, 28 - Math.ceil(tailStart)) }, (_, k) => ({ key: `tail-${k}`, depth: tailStart + k }));
+  const backFrames = Array.from({ length: Math.max(0, maxStackDepth - Math.ceil(tailStart)) }, (_, k) => ({ key: `tail-${k}`, depth: tailStart + k }));
   const depthTransform = (depth: number, introY = 0) => {
     const projected = projectChronosphereDepth(depth, front, core);
     return `translate(-50%, -50%) translate3d(${projected.x - front.x}px, ${projected.y - front.y + introY}px, 0) scale(${projected.scale})`;
@@ -526,8 +537,9 @@ export function ChronosphereStage<TDetail = unknown>({
         preparedImages={preparedImages}
         active={!detailOpen}
         eager
+        maxDpr={compact ? 1 : 2}
         preset="chronosphere"
-        presetOverrides={CHRONOSPHERE_VORTEX_OVERRIDES}
+        presetOverrides={compact ? CHRONOSPHERE_VORTEX_COMPACT_OVERRIDES : CHRONOSPHERE_VORTEX_OVERRIDES}
         reducedMotion={reducedMotion ? "static" : "system"}
         className="chronosphere-vortex"
         travelImpulse={travel.journey}
@@ -611,9 +623,11 @@ export function ChronosphereStage<TDetail = unknown>({
       </div>
       <div className="chronosphere-controls chronosphere-floor" data-nse-part="actions" data-nse-role="archive" inert={stage !== "open"} style={{ opacity: stage === "open" ? 1 : 0 }} role="group" aria-label={labels.controls}>
         <div className="chronosphere-floor-glass" data-nse-part="background" data-nse-role="archive" aria-hidden="true">
-          <ChronosphereReflection currentElement={currentElement} selectedElement={selectedElement}
-            active={stage === "open"} settledKey={reflectionReady && !travel.travelling ? `${activeEntry?.id}:${viewport?.width}:${viewport?.height}` : null}
-            style={{ position: "absolute", inset: 0, height: "100%" }} />
+          {!compact ? (
+            <ChronosphereReflection currentElement={currentElement} selectedElement={selectedElement}
+              active={stage === "open"} settledKey={reflectionReady && !travel.travelling ? `${activeEntry?.id}:${viewport?.width}:${viewport?.height}` : null}
+              style={{ position: "absolute", inset: 0, height: "100%" }} />
+          ) : null}
         </div>
         <PushButtonComponent appearance="dark" title={twoPane ? labels.done : labels.exit} className="chronosphere-floor-action chronosphere-floor-exit" data-nse-position="leading" data-nse-role="archive-action" onClick={requestExit} />
         <button className="chronosphere-floor-date" data-nse-part="button" data-nse-role="archive" type="button" onClick={() => goTo(0)} aria-label={labels.jumpToPresent}>

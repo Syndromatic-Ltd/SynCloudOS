@@ -47,6 +47,8 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
+  isolation: isolate;
+  contain: layout style;
   box-sizing: border-box;
   display: grid;
   place-items: center;
@@ -61,6 +63,7 @@
 :where(:scope):is(.nse-prefs-veil),
 :where(:scope).nse-prefs-veil {
   position: absolute;
+  z-index: 0;
   inset: 0;
   pointer-events: none;
 }
@@ -68,8 +71,15 @@
 .nse-prefs-toast,
 :where(:scope):is(.nse-prefs-toast),
 :where(:scope).nse-prefs-toast {
-  /* Above the veil, which is absolutely positioned over the same box. */
+  /* Strictly isolated above the blurred veil on its own compositor surface so
+     mobile tile GPUs never drop panel tiles or bleed the veil through scrolled
+     panes. */
   position: relative;
+  z-index: 1;
+  isolation: isolate;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

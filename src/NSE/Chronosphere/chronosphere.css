@@ -94,7 +94,10 @@
   position: absolute;
   inset: 0;
   z-index: 2;
-  transform-style: preserve-3d;
+  /* Cards are 2D-projected with explicit z-index; flat compositing avoids
+     mobile Chromium 3D BSP plane-fighting and z-order corruption. */
+  transform-style: flat;
+  isolation: isolate;
   pointer-events: none;
 }
 
@@ -114,10 +117,10 @@
   margin: 0;
   padding: 0;
   transform: translate(-50%, -50%);
-  transform-style: preserve-3d;
+  transform-style: flat;
   transform-origin: 50% 50%;
   /* Stack motion is owned by app.animations. */
-  will-change: transform, opacity;
+  will-change: auto;
   cursor: pointer;
   pointer-events: auto;
   text-align: left;

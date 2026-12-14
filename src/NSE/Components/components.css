@@ -155,6 +155,8 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
+  isolation: isolate;
+  contain: layout style;
   place-items: center;
   padding: max(clamp(10px, 4vw, 22px), var(--nse-screen-safe-area-inset-top, 0px)) max(clamp(10px, 4vw, 22px), var(--nse-screen-safe-area-inset-right, 0px)) max(clamp(10px, 4vw, 22px), var(--nse-screen-safe-area-inset-bottom, 0px)) max(clamp(10px, 4vw, 22px), var(--nse-screen-safe-area-inset-left, 0px));
 }
@@ -162,6 +164,12 @@
 .nse-control-alert,
 :where(:scope):is(.nse-control-alert),
 :where(:scope).nse-control-alert {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   min-height: 250px;
   overflow: hidden;
   text-align: center;

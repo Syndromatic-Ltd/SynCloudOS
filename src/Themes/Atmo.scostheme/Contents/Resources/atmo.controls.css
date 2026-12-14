@@ -189,6 +189,11 @@
   box-shadow: var(--nse-prefs-panel-shadow, 0 0 0 1px rgba(0, 0, 0, 0.42), 0 22px 44px rgba(0, 0, 0, 0.46));
 }
 
+[data-nse-role="preference-pane"]:where([data-nse-part="content"]),
+:where(:scope):is([data-nse-role="preference-pane"]:where([data-nse-part="content"])) {
+  background: var(--nse-prefs-panel-background, #ecece9);
+}
+
 [data-nse-part="header"]:where([data-nse-control="window"][data-nse-toolbar-style="preference"]):where([data-nse-control="panel"][data-nse-style="preferences"] > *) [data-nse-role="back"]:where([data-nse-control="button"]) [data-nse-part="image"],
 :where(:scope):is([data-nse-part="header"]:where([data-nse-control="window"][data-nse-toolbar-style="preference"]):where([data-nse-control="panel"][data-nse-style="preferences"] > *)) [data-nse-role="back"]:where([data-nse-control="button"]) [data-nse-part="image"] {
   color: var(--nse-prefs-header-glyph-colour, #f4f6f8);
@@ -259,6 +264,20 @@
 :where(:scope):is([data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"]) [data-nse-part="background"]:where([data-nse-control="panel"][data-nse-style="preferences"]) {
   background: var(--nse-prefs-panel-background, #262c34);
   box-shadow: var(--nse-prefs-panel-shadow, 0 0 0 1px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 22px 44px rgba(0, 0, 0, 0.62));
+}
+
+[data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"] [data-nse-role="preference-pane"]:where([data-nse-part="content"]),
+:where(:scope):is([data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"]) [data-nse-role="preference-pane"]:where([data-nse-part="content"]) {
+  background: var(--nse-prefs-panel-background, #262c34);
+}
+
+@media (hover: none) and (pointer: coarse) {
+  [data-nse-part="backdrop"]:where([data-nse-control="panel"][data-nse-style="preferences"]),
+  :where(:scope):is([data-nse-part="backdrop"]:where([data-nse-control="panel"][data-nse-style="preferences"])),
+  :where(:scope)[data-nse-part="backdrop"]:where([data-nse-control="panel"][data-nse-style="preferences"]) {
+    -webkit-backdrop-filter: var(--nse-prefs-veil-filter, blur(4px) saturate(0.9));
+    backdrop-filter: var(--nse-prefs-veil-filter, blur(4px) saturate(0.9));
+  }
 }
 
 [data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"] [data-nse-part="backdrop"]:where([data-nse-control="panel"][data-nse-style="preferences"]),
