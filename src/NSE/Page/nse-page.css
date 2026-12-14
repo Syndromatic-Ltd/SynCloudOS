@@ -45,6 +45,8 @@
    and a torn sheet flies clear of its page. */
 .nse-page[data-projection="spread"],
 :where(:scope):is(.nse-page[data-projection="spread"]),
+.nse-page[data-curl-surface="webgl"],
+:where(:scope):is(.nse-page[data-curl-surface="webgl"]),
 .nse-page[data-mode="tear"],
 :where(:scope):is(.nse-page[data-mode="tear"]) {
   contain: layout style;

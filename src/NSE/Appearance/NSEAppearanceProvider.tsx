@@ -85,7 +85,7 @@ function extractCssUrl(raw: string): string | null {
 
 function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
   const view = element.ownerDocument.defaultView;
-  if (!view || typeof view.Image !== "function") return () => undefined;
+  if (!view || typeof view.fetch !== "function") return () => undefined;
   let cancelled = false;
   let handle: number | ReturnType<typeof setTimeout> | null = null;
   let cursor = 0;
@@ -108,9 +108,8 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
       const url = extractCssUrl(style.getPropertyValue(token));
       if (!url || url.startsWith("data:") || warmedVectorUrls.has(url)) continue;
       warmedVectorUrls.add(url);
-      const image = new view.Image();
-      image.decoding = "async";
-      image.src = url;
+      // Warm HTTP cache without instantiating Blink SVGImage Documents (~400 DOM nodes each).
+      void view.fetch(url, { credentials: "same-origin" }).catch(() => undefined);
       warmed += 1;
     }
     if (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && !cancelled) schedule(step);

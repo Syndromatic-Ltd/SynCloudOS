@@ -880,7 +880,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       reducedMotion,
       tearSeed: tearSeedRef.current
     });
-    const webglOwnsFrame = root.dataset.curlRenderer === "webgl" && root.dataset.curlActive === "true";
+    const webglOwnsFrame = root.dataset.curlRenderer === "webgl" && root.dataset.curlSurface === "webgl";
     const peekDelta = preset.motion.peekDelta ?? 0.045;
     const isCurling = frameGeometry.mode === "tear"
       ? !frameGeometry.reduced && frameGeometry.progress > 0.001
