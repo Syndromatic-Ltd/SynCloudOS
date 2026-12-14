@@ -428,7 +428,10 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
             resolveTarget: swapchainView,
             clearValue: { r: 0, g: 0, b: 0, a: 0 },
             loadOp: clear ? "clear" : "load",
-            storeOp: "discard",
+            // Each depth context is its own pass, and later passes load this
+            // buffer. Discarding it erased everything drawn before (the
+            // AnimationFX wall vanished under its dismissal sprites).
+            storeOp: "store",
           }
         : {
             view: swapchainView,
