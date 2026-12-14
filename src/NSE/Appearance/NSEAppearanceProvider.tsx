@@ -22,8 +22,10 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type PropsWithChildren,
 } from "react";
@@ -59,6 +61,69 @@ const defaultResolvedAppearance: NSEResolvedAppearance = Object.freeze({
 
 const NSEAppearanceContext = createContext<EffectiveAppearance>(defaultResolvedAppearance);
 const emptySubscribe = () => () => undefined;
+
+/** Interactive Atmo state vectors warmed lazily via Image() off-DOM on idle
+ *  so first-press never flashes without mounting SVG Documents into the DOM. */
+export const ATMO_INTERACTIVE_VECTOR_TOKENS: readonly string[] = Object.freeze([
+  "--nse-atmo-svg-mb-only-down", "--nse-atmo-svg-mb-only-sel", "--nse-atmo-svg-mb-only-seldown",
+  "--nse-atmo-svg-gt-first-down", "--nse-atmo-svg-gt-first-sel", "--nse-atmo-svg-gt-first-seldown",
+  "--nse-atmo-svg-gt-middle-down", "--nse-atmo-svg-gt-middle-sel", "--nse-atmo-svg-gt-middle-seldown",
+  "--nse-atmo-svg-gt-last-down", "--nse-atmo-svg-gt-last-sel", "--nse-atmo-svg-gt-last-seldown",
+  "--nse-atmo-svg-gt-only-down", "--nse-atmo-svg-gt-only-sel", "--nse-atmo-svg-gt-only-seldown",
+  "--nse-atmo-svg-si-only-focus",
+  ...(["first", "middle", "last", "only"] as const).flatMap((segment) =>
+    (["down", "sel", "seldown"] as const).flatMap((state) =>
+      (["start", "body", "end"] as const).map((piece) => `--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}`))),
+]);
+
+const warmedVectorUrls = new Set<string>();
+
+function extractCssUrl(raw: string): string | null {
+  const match = raw.match(/url\(\s*["']?([^"')]+)["']?\s*\)/u);
+  return match?.[1] ?? null;
+}
+
+function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
+  const view = element.ownerDocument.defaultView;
+  if (!view || typeof view.Image !== "function") return () => undefined;
+  let cancelled = false;
+  let handle: number | ReturnType<typeof setTimeout> | null = null;
+  let cursor = 0;
+
+  const schedule = (fn: () => void) => {
+    if (typeof view.requestIdleCallback === "function") {
+      handle = view.requestIdleCallback(fn, { timeout: 3000 });
+    } else {
+      handle = setTimeout(fn, 250);
+    }
+  };
+
+  const step = () => {
+    handle = null;
+    if (cancelled || !element.isConnected) return;
+    const style = view.getComputedStyle(element);
+    let warmed = 0;
+    while (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && warmed < 6) {
+      const token = ATMO_INTERACTIVE_VECTOR_TOKENS[cursor++]!;
+      const url = extractCssUrl(style.getPropertyValue(token));
+      if (!url || url.startsWith("data:") || warmedVectorUrls.has(url)) continue;
+      warmedVectorUrls.add(url);
+      const image = new view.Image();
+      image.decoding = "async";
+      image.src = url;
+      warmed += 1;
+    }
+    if (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && !cancelled) schedule(step);
+  };
+
+  schedule(step);
+  return () => {
+    cancelled = true;
+    if (handle === null) return;
+    if (typeof view.cancelIdleCallback === "function" && typeof handle === "number") view.cancelIdleCallback(handle);
+    else clearTimeout(handle);
+  };
+}
 
 export interface NSEAppearanceProviderProps extends PropsWithChildren {
   readonly theme: NSETheme;
@@ -202,14 +267,21 @@ function AppearanceBoundary({ value, projectBoundary, children }: PropsWithChild
   readonly value: EffectiveAppearance;
   readonly projectBoundary: boolean;
 }>) {
+  const inherited = useContext(NSEAppearanceContext);
+  const boundaryRef = useRef<HTMLDivElement>(null);
   const projection = useMemo(() => projectNSEAppearance(value), [value]);
+  const isRootBoundary = projectBoundary && inherited === defaultResolvedAppearance;
   // Hooks the JSX runtime did not write (imperative DOM, unbundled apps) still get their mirror classes.
   useLayoutEffect(() => typeof document === "undefined" ? undefined : installNSEHookMirror(document), []);
+  useEffect(() => {
+    if (!isRootBoundary || !boundaryRef.current) return undefined;
+    return scheduleAtmoVectorWarm(boundaryRef.current);
+  }, [isRootBoundary, value.theme, value.resolvedColourScheme]);
 
   return (
     <NSEAppearanceContext.Provider value={value}>
       {projectBoundary
-        ? <div className="nse-appearance-provider" {...projection} data-nse-role="appearance-provider">{children}</div>
+        ? <div ref={boundaryRef} className="nse-appearance-provider" {...projection} data-nse-role="appearance-provider">{children}</div>
         : children}
     </NSEAppearanceContext.Provider>
   );

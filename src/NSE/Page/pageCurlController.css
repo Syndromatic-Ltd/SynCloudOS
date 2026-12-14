@@ -30,11 +30,11 @@
 .nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward .nse-page__sheet,
 :where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward .nse-page__sheet,
 .nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward .nse-page__inside,
-:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward .nse-page__inside { visibility: hidden; }
-.nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward:not([data-progress="0.000"]) .nse-page__sheet,
-:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward:not([data-progress="0.000"]) .nse-page__sheet,
+:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward .nse-page__inside { opacity: 0; pointer-events: none; }
+.nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward:not([data-progress="0.000"]):not([data-curl-active="true"]) .nse-page__sheet,
+:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward:not([data-progress="0.000"]):not([data-curl-active="true"]) .nse-page__sheet,
 .nse-page-controller--curl[data-spine-location="min"]>.nse-page-controller__leaf--backward:not([data-progress="0.000"]) .nse-page__inside,
-:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward:not([data-progress="0.000"]) .nse-page__inside { visibility: visible; }
+:where(:scope):is(.nse-page-controller--curl[data-spine-location="min"])>.nse-page-controller__leaf--backward:not([data-progress="0.000"]) .nse-page__inside { opacity: 1; }
 
 }
 

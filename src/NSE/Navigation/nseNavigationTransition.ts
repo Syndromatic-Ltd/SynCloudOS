@@ -28,7 +28,6 @@ export interface NSENavigationTransitionSpecs {
 
 /** How far the page underneath travels, as a percentage of its width. */
 const parallax = 30;
-const dimmed = 0.9;
 const reducedDuration = 0.12;
 const fallbackTiming: AFXAnimationTiming = Object.freeze({ kind: "cubic-bezier", x1: 0.22, y1: 1, x2: 0.36, y2: 1 });
 const fallbackDuration: Readonly<Record<NSENavigationTransitionDirection, number>> = Object.freeze({ push: 0.34, pop: 0.32 });
@@ -60,10 +59,11 @@ export function nseNavigationTransitionSpecs(direction: NSENavigationTransitionD
   }
   const sign = options.rtl ? -1 : 1;
   const travel = (from: number, to: number): PresentationTrack => ({ keyPath: "transform", unit: "%", values: [{ x: sign * from || 0 }, { x: sign * to || 0 }] });
-  const dim = (from: number, to: number): PresentationTrack => ({ keyPath: "filter", values: [{ brightness: from }, { brightness: to }] });
+  // Dimming is painted by a GPU-composited scrim overlay in CSS instead of
+  // animating CSS filter: brightness(), which flickers and breaks backdrop-filter on mobile.
   return direction === "push"
-    ? { duration, timing, incoming: { tracks: [travel(100, 0)] }, outgoing: { tracks: [travel(0, -parallax), dim(1, dimmed)] } }
-    : { duration, timing, incoming: { tracks: [travel(-parallax, 0), dim(dimmed, 1)] }, outgoing: { tracks: [travel(0, 100)] } };
+    ? { duration, timing, incoming: { tracks: [travel(100, 0)] }, outgoing: { tracks: [travel(0, -parallax)] } }
+    : { duration, timing, incoming: { tracks: [travel(-parallax, 0)] }, outgoing: { tracks: [travel(0, 100)] } };
 }
 
 /** One push or pop between two page keys. */
@@ -135,7 +135,9 @@ export function useNSENavigationTransitionAnimation(
     try { lease = animator.animations.acquireOwner({ appId: animator.ownerAppId, viewId }); }
     catch { done(transition.id); return undefined; }
     const rtl = incoming.ownerDocument.defaultView?.getComputedStyle(incoming).direction === "rtl";
-    const motion = provided?.theme.motion?.[transition.direction === "push" ? "presentation" : "dismissal"];
+    // Both push and pop use decelerating presentation motion rather than a fast
+    // ease-in dismissal slam, keeping pop reversals smooth on touch devices.
+    const motion = provided?.theme.motion?.presentation;
     const specs = nseNavigationTransitionSpecs(transition.direction, { reducedMotion: reduced, rtl, motion });
     // A target the platform sees as hidden (or a backgrounded page) gets its end state written inline
     // rather than animated; both panes outlive the transition, so put their own inline values back.

@@ -880,19 +880,31 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       reducedMotion,
       tearSeed: tearSeedRef.current
     });
-    const style = getPageGeometryStyle(frameGeometry, { motion: preset.motion, material: preset.material });
-    for (const [property, value] of Object.entries(style)) {
-      if (property.startsWith("--")) root.style.setProperty(property, String(value));
-    }
-    root.dataset.progress = frameGeometry.progress.toFixed(3);
-    root.dataset.revealed = frameGeometry.insideInteractive ? "true" : "false";
+    const webglOwnsFrame = root.dataset.curlRenderer === "webgl" && root.dataset.curlActive === "true";
     const peekDelta = preset.motion.peekDelta ?? 0.045;
     const isCurling = frameGeometry.mode === "tear"
       ? !frameGeometry.reduced && frameGeometry.progress > 0.001
       : frameGeometry.mode === "curl" && !frameGeometry.reduced && (restProgress === 0
         ? frameGeometry.progress > 0.001
         : frameGeometry.progress > restProgress + peekDelta + 0.03);
-    root.dataset.curling = isCurling ? "true" : "false";
+    if (!webglOwnsFrame) {
+      const style = getPageGeometryStyle(frameGeometry, { motion: preset.motion, material: preset.material });
+      for (const [property, value] of Object.entries(style)) {
+        if (property.startsWith("--")) root.style.setProperty(property, String(value));
+      }
+      root.dataset.progress = frameGeometry.progress.toFixed(3);
+      root.dataset.revealed = frameGeometry.insideInteractive ? "true" : "false";
+      root.dataset.curling = isCurling ? "true" : "false";
+    } else {
+      // When WebGL owns the curl, skip writing 40 CSS fold variables and avoid
+      // per-frame data-progress churn; only flip threshold state when crossing rest.
+      const nextProgressBucket = frameGeometry.progress > 0.001 ? "0.001" : "0.000";
+      if (root.dataset.progress !== nextProgressBucket) root.dataset.progress = nextProgressBucket;
+      const nextRevealed = frameGeometry.insideInteractive ? "true" : "false";
+      if (root.dataset.revealed !== nextRevealed) root.dataset.revealed = nextRevealed;
+      const nextCurling = isCurling ? "true" : "false";
+      if (root.dataset.curling !== nextCurling) root.dataset.curling = nextCurling;
+    }
     for (const listener of frameListenersRef.current) listener(frameGeometry);
   }, [preset.corner, preset.material, preset.motion, reducedMotion, restProgress]);
 

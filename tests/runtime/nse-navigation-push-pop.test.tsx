@@ -52,12 +52,11 @@ const keyPaths = (entry: Played) => entry.definition.animations.map(animation =>
 const traits = (width: number, height: number, reducedMotion = false) => ({ ...createStaticPresentationTraits({ width, height }), reducedMotion });
 
 describe("navigation transition specs", () => {
-  it("pushes the incoming pane in from the trailing edge while the root recedes with parallax and dimming", () => {
+  it("pushes the incoming pane in from the trailing edge while the root recedes with parallax", () => {
     const push = nseNavigationTransitionSpecs("push", { reducedMotion: false });
     expect(push.incoming.tracks).toEqual([{ keyPath: "transform", unit: "%", values: [{ x: 100 }, { x: 0 }] }]);
     expect(push.outgoing.tracks).toEqual([
       { keyPath: "transform", unit: "%", values: [{ x: 0 }, { x: -30 }] },
-      { keyPath: "filter", values: [{ brightness: 1 }, { brightness: 0.9 }] },
     ]);
     expect(push.duration).toBeCloseTo(0.34, 5);
   });
@@ -67,7 +66,6 @@ describe("navigation transition specs", () => {
     expect(pop.outgoing.tracks).toEqual([{ keyPath: "transform", unit: "%", values: [{ x: 0 }, { x: 100 }] }]);
     expect(pop.incoming.tracks).toEqual([
       { keyPath: "transform", unit: "%", values: [{ x: -30 }, { x: 0 }] },
-      { keyPath: "filter", values: [{ brightness: 0.9 }, { brightness: 1 }] },
     ]);
     expect(pop.duration).toBeCloseTo(0.32, 5);
     const rtl = nseNavigationTransitionSpecs("push", { reducedMotion: false, rtl: true });
@@ -117,7 +115,7 @@ describe("AdaptiveTabView More push and pop", () => {
     const incoming = played.find(entry => entry.target === historyPanel());
     expect(incoming && keyPaths(incoming)).toContain("transform");
     const outgoing = played.find(entry => entry.target !== historyPanel());
-    expect(outgoing && keyPaths(outgoing)).toEqual(expect.arrayContaining(["transform", "filter"]));
+    expect(outgoing && keyPaths(outgoing)).toEqual(expect.arrayContaining(["transform"]));
     await settleAll(played);
     expect(content(view.container).hasAttribute("data-nse-navigation-transition")).toBe(false);
     expect(screen.queryByRole("region", { name: "More destinations", hidden: true })).toBeNull();
@@ -302,7 +300,7 @@ describe("NSEViewController push and pop child transitions", () => {
     const incoming = played.find(entry => entry.target === incomingPane)!;
     const outgoing = played.find(entry => entry.target === outgoingPane)!;
     expect(keyPaths(incoming)).toEqual(["transform"]);
-    expect(keyPaths(outgoing)).toEqual(expect.arrayContaining(["transform", "filter"]));
+    expect(keyPaths(outgoing)).toEqual(["transform"]);
     await settleAll(played);
     expect(completion.pushed).toBe(1);
     expect(screen.queryByText("Root page")).toBeNull();
@@ -313,7 +311,7 @@ describe("NSEViewController push and pop child transitions", () => {
     expect(popping.style.zIndex).toBe("1");
     expect(popping.getAttribute("data-nse-navigation-layer")).toBe("top");
     const returning = played.find(entry => entry.target !== popping)!;
-    expect(keyPaths(returning)).toEqual(expect.arrayContaining(["transform", "filter"]));
+    expect(keyPaths(returning)).toEqual(["transform"]);
     await settleAll(played);
     expect(screen.getByText("Root page")).toBeTruthy();
     expect(screen.queryByText("Detail page")).toBeNull();

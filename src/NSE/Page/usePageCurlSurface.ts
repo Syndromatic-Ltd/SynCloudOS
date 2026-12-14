@@ -166,7 +166,7 @@ function soleContent(container: HTMLElement): HTMLElement | null {
 }
 
 /** The longest a page's own transitions are waited out before it is drawn. */
-const SETTLE_LIMIT_MS = 1000;
+const SETTLE_LIMIT_MS = 120;
 
 /**
  * Resolves once the page's own transitions and animations have run their
@@ -193,12 +193,18 @@ async function drawPage(
   paper: string,
   { exclude, signal, idle = false }: { exclude?: readonly string[]; signal?: AbortSignal; idle?: boolean } = {}
 ): Promise<DrawnPage> {
+  if (!container.offsetWidth || !container.offsetHeight) {
+    throw new Error("NSEPage cannot snapshot an unlaid-out page container.");
+  }
   const options = { unclipped: true, idle, exclude: exclude ? [...exclude] : undefined, signal };
   await settled(container);
   const content = soleContent(container);
   if (!content) {
     const whole = await renderNSEViewSnapshot(container, options);
     return { canvas: whole.canvas, paper: parseColour(getComputedStyle(container).backgroundColor) ?? parseColour(paper) ?? paperOf(container) };
+  }
+  if (!content.offsetWidth || !content.offsetHeight) {
+    throw new Error("NSEPage cannot snapshot an unlaid-out page content node.");
   }
   const drawn = await renderNSEViewSnapshot(content, options);
   const scale = drawn.canvas.width / Math.max(1, content.offsetWidth);
@@ -279,7 +285,9 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
   );
   const nextMargin = geometry.projection === "spread"
     ? { left: pageWidth, right: pageWidth, top: Math.round(pageHeight * 0.12), bottom: Math.round(pageHeight * 0.12) }
-    : tearMargin;
+    : tearing
+      ? tearMargin
+      : { left: 24, right: 24, top: Math.round(pageHeight * 0.06), bottom: Math.round(pageHeight * 0.06) };
   if ((["left", "top", "right", "bottom"] as const).some((side) => nextMargin[side] !== margin.current[side])) margin.current = nextMargin;
   const moving = geometry.phase !== "idle";
   // A torn sheet has flown; its stub is left to the page's remnant.
@@ -476,8 +484,10 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     // holds the flat front over freshly-mounted DOM images while the new back
     // draws); the next page beneath is drawn shortly after either way.
     const adopted = adoptDrawn();
-    if (adopted === "none") markReady(false);
-    else if (fromMutation) holdUntilPainted(syncHold);
+    if (adopted === "none") {
+      setHasSurface(false);
+      markReady(false);
+    } else if (fromMutation) holdUntilPainted(syncHold);
     timerRef.current = setTimeout(draw, SNAPSHOT_SETTLE_MS);
   }, [adoptDrawn, draw, holdUntilPainted, markReady]);
 

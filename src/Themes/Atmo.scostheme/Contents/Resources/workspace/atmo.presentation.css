@@ -53,8 +53,8 @@
 
 [data-nse-control="window"][data-nse-part="background"][data-nse-presentation="stage"] > [data-nse-part="content"]:is([data-nse-transition="outgoing"], [data-nse-transition="incoming"]),
 :where(:scope):is([data-nse-control="window"][data-nse-part="background"][data-nse-presentation="stage"]) > [data-nse-part="content"]:is([data-nse-transition="outgoing"], [data-nse-transition="incoming"]) {
-  box-shadow: 0 44px 96px rgba(0, 0, 0, 0.55),
-    0 10px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48),
+    0 4px 14px rgba(0, 0, 0, 0.32);
 }
 
 [data-nse-control="window"][data-nse-part="background"][data-nse-presentation="stage"] > [data-nse-part="content"]:not([data-nse-titlebar="hidden"]),

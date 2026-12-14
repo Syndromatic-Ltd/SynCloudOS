@@ -526,9 +526,11 @@ export function TabBarOverflowList({
     if (next) optionRefs.current.get(next)?.focus({ preventScroll: true });
   }, [focusedDestinationId, overflowKey, overflowOpen]);
 
+  const touchActivatedAtRef = useRef(0);
+
   const restoreMoreFocus = useCallback(() => {
     controller.closeOverflow();
-    queueMicrotask(() => document.getElementById(getNSETabBarTabId(resolvedIdScope, TabBarMoreDestinationId))?.focus());
+    queueMicrotask(() => document.getElementById(getNSETabBarTabId(resolvedIdScope, TabBarMoreDestinationId))?.focus({ preventScroll: true }));
   }, [controller, resolvedIdScope]);
 
   const selectOverflowDestination = useCallback((destinationId: string, source: string) => {
@@ -537,7 +539,7 @@ export function TabBarOverflowList({
     void controller.select(destinationId, { source })
       .then(() => queueMicrotask(() => document.getElementById(
         getNSETabBarTabId(resolvedIdScope, TabBarMoreDestinationId),
-      )?.focus()))
+      )?.focus({ preventScroll: true })))
       .catch(() => undefined);
   }, [controller, resolvedIdScope]);
 
@@ -652,12 +654,16 @@ export function TabBarOverflowList({
                     setPressedDestinationId((current) => current === destination.id ? null : current);
                     if (event.pointerType === "touch") {
                       event.preventDefault();
+                      touchActivatedAtRef.current = Date.now();
                       selectOverflowDestination(destination.id, "touch");
                     }
                   }}
                   onPointerCancel={() => setPressedDestinationId((current) => current === destination.id ? null : current)}
                   onKeyDown={(event) => handleOptionKeyDown(event, destination.id)}
                   onClick={(event) => {
+                    // Skip synthetic click immediately following touch onPointerUp so we
+                    // never abort our own push animation mid-flight on mobile browsers.
+                    if (Date.now() - touchActivatedAtRef.current < 450) return;
                     // Pointer/touch activation can synchronously hide the
                     // source row. Make it the hierarchy's explicit focus
                     // return target before the semantic destination push.

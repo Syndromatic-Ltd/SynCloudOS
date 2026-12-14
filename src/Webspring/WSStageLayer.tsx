@@ -137,6 +137,7 @@ export function WSStageLayer({
         const main = runtime.windows.list({ applicationId: app.bundleIdentifier }).find(({ record }) =>
           record.role === "standard" && record.documentId === null && record.state === "open");
         if (main && main.record.fullScreen !== "on" && main.record.fullScreen !== "exiting") return null;
+        const role = hasMultiSwitch ? getMultiSwitchRole(multiSwitch, app.bundleIdentifier) : null;
         return {
           // One key per app: the main window record can appear mid-switch, and a new key would remount the app.
           id: `application-stage:${app.bundleIdentifier}`,
@@ -144,7 +145,9 @@ export function WSStageLayer({
           appId: app.bundleIdentifier,
           title: app.window.title,
           isFocused: normalizeBundleIdentifier(appId) === normalizeBundleIdentifier(activeAppId),
-          zIndex: index + 1,
+          // Keep the settled active app strictly above any outgoing MultiSwitch plane
+          // (outgoing = 1 -> z 71, incoming / settled = 2 -> z 72) so settling never drops z-order.
+          zIndex: role === "outgoing" ? 1 : 2,
         } satisfies ApplicationStagePresentation;
       })
       .filter((entry): entry is ApplicationStagePresentation => entry !== null);

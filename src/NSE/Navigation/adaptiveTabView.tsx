@@ -253,7 +253,7 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
       resizable={renderer === "source-list-content"} bookRegions={adaptive ? bookRegions : null}>
       <div className="nse-adaptive-tab-content" {...nseNavigationTransitionAttributes(moreTransition)}>
         {controller.tabViewItems.filter(item => visited.current.has(item.identifier)).map(item => <div key={item.identifier}
-          className="nse-adaptive-tab-panel" hidden={(item !== selected || moreListOpen) && !movingPage(item.identifier)}
+          className="nse-adaptive-tab-panel" hidden={moreTransition !== null ? !movingPage(item.identifier) : (item !== selected || moreListOpen)}
           inert={item !== selected || moreListOpen || (moreTransition !== null && moreTransition.to !== detailPage(item.identifier))}
           {...nseNavigationPaneAttributes(moreTransition, detailPage(item.identifier))}
           role={compact ? "tabpanel" : undefined} data-nse-role={compact ? "tabpanel" : undefined} id={getNSETabBarPanelId(scope, item.identifier)}

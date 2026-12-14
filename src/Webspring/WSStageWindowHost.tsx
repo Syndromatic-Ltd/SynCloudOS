@@ -213,7 +213,7 @@ export function WSStageWindowSurface({
 function appFrameSmoothSurfaceToNSE(
   smoothSurface: WindowSmoothSurfaceConfiguration
 ): SmoothSurfaceRequest {
-  if (smoothSurface === "off" || smoothSurface === false) return false;
+  if (smoothSurface === "off" || smoothSurface === false || smoothSurface === 0) return false;
 
   const base = {
     radius: nseAppCornerRadius,
@@ -228,6 +228,8 @@ function appFrameSmoothSurfaceToNSE(
   if (typeof smoothSurface === "number") {
     return { ...base, radius: smoothSurface };
   }
+
+  if (smoothSurface.radius === 0) return false;
 
   return {
     ...base,
@@ -602,7 +604,7 @@ function StageWindow({
         <FocusPortProvider port={nseFocusPort}>
           <QuickSwitchTriggerProvider port={quickSwitchTrigger}>
           <WSStageContentView
-            smoothSurface={titlebarDocument?.cornerRadius ?? nseAppCornerRadius}
+            smoothSurface={multiSwitchRole ? false : (titlebarDocument?.cornerRadius ?? nseAppCornerRadius)}
             background={titlebarDocument?.isOpaque === false ? "none" : "system"}
             backgroundColour={titlebarDocument?.backgroundColour}
             fullSizeContentView={titlebarDocument?.fullSizeContentView}
@@ -642,10 +644,9 @@ function StageWindow({
     <WindowSurfaceBridgeProvider bridge={stageWindowSurfaceBridge}>
     <ControlRuntimeProvider port={nseControlPort}>
     <ApplicationNavigationChromeProvider controller={navigationChromeController} standardChromeAvailable={usesStandardTopBar}>
-    {stage.windowId ? stageRoot : (
-    <ResponderScope asChild responderId={applicationResponderId} kind="application" parentResponderId="workspace" scopeId={applicationResponderId} undoOwner={applicationUndoOwner} diagnosticsLabel={appName}>
+    <ResponderScope asChild disabled={Boolean(stage.windowId)} responderId={applicationResponderId} kind="application" parentResponderId="workspace" scopeId={applicationResponderId} undoOwner={applicationUndoOwner} diagnosticsLabel={appName}>
       {stageRoot}
-    </ResponderScope>)}
+    </ResponderScope>
     </ApplicationNavigationChromeProvider>
     </ControlRuntimeProvider>
     </WindowSurfaceBridgeProvider>

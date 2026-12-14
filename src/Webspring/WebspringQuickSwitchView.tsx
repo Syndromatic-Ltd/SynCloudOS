@@ -250,6 +250,19 @@ export function WebspringQuickSwitchView({
   }
 
   return <SystemSurfaceAppearance>
+    {open ? (
+      <div
+        data-nse-control="quick-switch"
+        data-nse-part="backdrop"
+        className="webspring-quickswitch-backdrop"
+        aria-hidden="true"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }}
+      />
+    ) : null}
     <Presence>
       {open ? (
         <FocusScope scopeId={`quickswitch:${quickSwitchId}`} kind="popover" parentResponderId="webspring">
@@ -278,6 +291,7 @@ export function WebspringQuickSwitchView({
             tabIndex={0}
             ref={listRef}
             data-nse-type={overflowing ? "overflowing" : undefined}
+            data-overflowing={overflowing ? "true" : undefined}
           >
             {apps.map((app, index) => {
               const state = lifecycle[normalizeBundleIdentifier(app.bundleIdentifier)];
@@ -320,7 +334,7 @@ export function WebspringQuickSwitchView({
                   onClick={() => openApp(index)}
                 >
                   <IconWell active={selected}>
-                    <WSIconEffect active={selected || opened} subtle={!selected} className="webspring-quickswitch-icon-effect" />
+                    <WSIconEffect active={selected} subtle={false} className="webspring-quickswitch-icon-effect" />
                     <WSIconArtwork src={app.icon.src} />
                     {loading ? (
                       <LoadingSpinner

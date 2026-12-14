@@ -310,8 +310,8 @@ void main() {
   gl_Position = vec4(corner, uDepth, 1.0);
 }`;
 
-// A separable Gaussian per band: 25 taps each, spaced so they span three of
-// that band's deviations.
+// A separable Gaussian per band: 13 taps each, spaced so they span three of
+// that band's deviations (2x fewer texture lookups on mobile tile GPUs).
 const blurFragmentSource = `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
@@ -322,8 +322,8 @@ out vec4 outColour;
 void main() {
   vec3 total = vec3(0.0);
   float weights = 0.0;
-  for (int i = -12; i <= 12; i++) {
-    float weight = exp(-float(i * i) / 32.0);
+  for (int i = -6; i <= 6; i++) {
+    float weight = exp(-float(i * i) / 8.0);
     vec3 offset = uSpacing * float(i);
     total.r += texture(uSource, vUv + uDirection * offset.r).r * weight;
     total.g += texture(uSource, vUv + uDirection * offset.g).g * weight;
@@ -437,7 +437,16 @@ export class PageCurlRenderer {
   /** Returns null where WebGL 2 is unavailable; the CSS curl then stands in. */
   static create(canvas: HTMLCanvasElement, onContextLost?: () => void): PageCurlRenderer | null {
     if (typeof WebGL2RenderingContext === "undefined") return null;
-    const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true, depth: true });
+    // preserveDrawingBuffer prevents compositor invalidations (e.g. while holding
+    // a landed flat page during image decode) from clearing the canvas to blank.
+    const gl = canvas.getContext("webgl2", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: true,
+      depth: true,
+      preserveDrawingBuffer: true,
+      powerPreference: "high-performance",
+    });
     if (!gl || gl.isContextLost()) return null;
     try {
       return new PageCurlRenderer(canvas, gl, onContextLost);
@@ -518,9 +527,9 @@ export class PageCurlRenderer {
   #ensureMesh(size: PageSize) {
     if (this.#meshSize && this.#meshSize.width === size.width && this.#meshSize.height === size.height) return;
     const gl = this.#gl;
-    // Dense enough that the roll stays round on a large page.
-    const columns = Math.max(24, Math.min(160, Math.round(size.width / 7)));
-    const rows = Math.max(24, Math.min(200, Math.round(size.height / 7)));
+    // Dense enough that the roll stays round while keeping vertex count fast on mobile GPUs.
+    const columns = Math.max(24, Math.min(84, Math.round(size.width / 9)));
+    const rows = Math.max(24, Math.min(100, Math.round(size.height / 9)));
     const vertices = new Float32Array((columns + 1) * (rows + 1) * 2);
     let offset = 0;
     for (let row = 0; row <= rows; row += 1) {
@@ -577,8 +586,8 @@ export class PageCurlRenderer {
     const gl = this.#gl;
     const [, scratch] = this.#shadowTextures;
     const u = this.#blur.uniforms;
-    // The shader's 25 taps, spaced at σ/4, reach three deviations either side.
-    const [r, g, b] = sigmas.map((sigma) => Math.max(sigma / 4, 0.25));
+    // The shader's 13 taps, spaced at σ/2, reach three deviations either side.
+    const [r, g, b] = sigmas.map((sigma) => Math.max(sigma / 2, 0.25));
     gl.useProgram(this.#blur.program);
     gl.uniform1f(u.uDepth!, 0);
     gl.uniform1i(u.uSource!, 0);
@@ -602,7 +611,14 @@ export class PageCurlRenderer {
     const tear = frame.tear ?? null;
     const cssWidth = size.width + margin.left + margin.right;
     const cssHeight = size.height + margin.top + margin.bottom;
-    const ratio = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2);
+    const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    const maxDim = Math.max(2048, Math.min(
+      Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 4096,
+      Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096,
+    ));
+    const baseRatio = Math.min(dpr, cssWidth * cssHeight > 450_000 ? 1.5 : 2);
+    const limitRatio = Math.min(baseRatio, maxDim / Math.max(1, cssWidth), maxDim / Math.max(1, cssHeight));
+    const ratio = Math.max(0.5, limitRatio);
     const width = Math.max(1, Math.round(cssWidth * ratio));
     const height = Math.max(1, Math.round(cssHeight * ratio));
     if (this.#canvas.width !== width || this.#canvas.height !== height) {

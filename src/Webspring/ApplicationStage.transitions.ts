@@ -21,10 +21,8 @@
 import { useMemo, type CSSProperties } from "react";
 import {
   AnimationDefaults,
-  nseFilterStyle,
   nseTransformStyle,
   useNSEAnimationEnvironment,
-  type FilterComponents,
   type PresentationEnter,
   type PresentationSpec,
   type PresentationTrack,
@@ -83,8 +81,6 @@ const opacityTrack = (values: readonly number[], keyTimes?: readonly number[]): 
   Object.freeze({ keyPath: "opacity", values: Object.freeze(values), ...(keyTimes ? { keyTimes: Object.freeze(keyTimes) } : {}) });
 const transformTrack = (values: readonly TransformComponents[], options: Partial<Pick<Extract<PresentationTrack, { keyPath: "transform" }>, "keyTimes" | "unit" | "timingFunctions">> = {}): PresentationTrack =>
   Object.freeze({ keyPath: "transform", values: Object.freeze(values), ...options });
-const filterTrack = (values: readonly FilterComponents[], keyTimes: readonly number[]): PresentationTrack =>
-  Object.freeze({ keyPath: "filter", values: Object.freeze(values), keyTimes: Object.freeze(keyTimes) });
 const spec = (duration: number, timing: AFXAnimationTiming, tracks: readonly PresentationTrack[], delay = 0): PresentationSpec =>
   Object.freeze({ duration, timing, tracks: Object.freeze(tracks), ...(delay > 0 ? { delay } : {}) });
 const fade = (from: number, to: number, duration: number, timing: AFXAnimationTiming, delay = 0) =>
@@ -95,24 +91,23 @@ const onPresentation = (presentation: PresentationSpec) =>
 const onMount = (presentation: PresentationSpec) =>
   (previous: string | null) => previous === null ? presentation : null;
 
-// The outgoing MultiSwitch plane recedes, darkens and leans well inward; the
-// incoming plane settles forward from a mirrored lean. Sinking early keeps the incoming plane in front.
+// The outgoing MultiSwitch plane recedes and leans well inward while its CSS
+// scrim overlay dims it on the compositor (avoiding filter: brightness(), which
+// corrupts 3D tiles on mobile Skia GPUs); the incoming plane settles forward
+// from a mirrored lean. Sinking early keeps the incoming plane in front.
 const outgoingKeyTimes = [0, 0.4, 1];
 const outgoingPoses: readonly TransformComponents[] = [
   { scale: 0.96, z: -40, rotateY: 4 },
   { scale: 0.8, z: -380, rotateY: 30 },
   { scale: 0.78, z: -480, rotateY: 40 },
 ];
-const outgoingFilters: readonly FilterComponents[] = [{ brightness: 1 }, { brightness: 0.6 }, { brightness: 0.4 }];
 const outgoingOpacity = [1, 1, 0.94];
 const outgoingSurface = spec(multiSwitchDuration, framerTween, [
   opacityTrack(outgoingOpacity, outgoingKeyTimes),
-  filterTrack(outgoingFilters, outgoingKeyTimes),
   transformTrack(outgoingPoses, { keyTimes: outgoingKeyTimes }),
 ]);
 const outgoingSurfaceStyle: CSSProperties = Object.freeze({
   opacity: outgoingOpacity.at(-1),
-  filter: nseFilterStyle(outgoingFilters.at(-1)!),
   transform: nseTransformStyle(outgoingPoses.at(-1)!),
 });
 const incomingSurface = spec(multiSwitchDuration, framerTween, [transformTrack([

@@ -138,7 +138,7 @@ export async function renderNSEViewSnapshot(element: Element, options: NSEViewSn
         zoom: "1", transform: "none", translate: "none", rotate: "none", scale: "none",
         animation: "none", transition: "none", position: "relative", inset: "auto", margin: "0",
         "box-sizing": "border-box", width: `${layoutWidth}px`, height: `${layoutHeight}px`,
-        ...(options.unclipped ? { "clip-path": "none", mask: "none", "-webkit-mask": "none", filter: "none", opacity: "1" } : {}),
+        ...(options.unclipped ? { "clip-path": "none", mask: "none", "-webkit-mask": "none", filter: "none", opacity: "1", visibility: "visible" } : {}),
       };
       for (const [property, value] of Object.entries(properties)) clone.style.setProperty(property, value, "important");
     },

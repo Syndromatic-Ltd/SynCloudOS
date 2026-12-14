@@ -72,6 +72,9 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
   const surfaceCacheRef = useRef(new Map<string, unknown>());
   const swipe = useRef<{ pointerId: number; x: number; y: number; triggered: boolean } | null>(null);
   const singlePagePresetOverrides = useMemo(() => ({
+    motion: {
+      projection: "contained" as const,
+    },
     interaction: {
       snapThreshold: 0.18,
       edgeActivationSize: 120,
@@ -195,7 +198,7 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
       if (dx < 0) controller.navigateForward(); else controller.navigateBack();
     }}
     onPointerCancel={() => { swipe.current = null; }}>
-    {spread || controller.canNavigateBack ? leaf("backward") : null}
     {objects.length ? leaf("forward") : null}
+    {spread || controller.canNavigateBack ? leaf("backward") : null}
   </div>;
 }

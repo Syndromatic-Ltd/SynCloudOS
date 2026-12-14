@@ -1,5 +1,5 @@
 
-@layer nse.atmo {
+@layer nse.structure {
 @scope ([data-nse-theme]) to ([data-nse-theme]) {
 /* NSETabViewController.sidebarAdaptable: the same content tree in every allocation. */
 .nse-adaptive-tab-controller,
@@ -53,10 +53,6 @@
   min-block-size: 0;
   overflow: hidden;
 }
-
-}
-
-@layer nse.structure {
 .nse-adaptive-tab-controller[data-nse-navigation-placement="block-start"]>.nse-adaptive-tab-split,
 :where(:scope):is(.nse-adaptive-tab-controller[data-nse-navigation-placement="block-start"])>.nse-adaptive-tab-split { order: 1; }
 .nse-adaptive-tab-controller[data-nse-navigation-placement="block-start"]>.nse-adaptive-tab-chrome,
@@ -75,23 +71,65 @@
 :where(:scope):is(.nse-adaptive-tab-controller[data-navigation-renderer="source-list-content"][data-nse-navigation-flow="overlay"])>.nse-adaptive-tab-split>.nse-split-view-main { grid-column: 1; grid-row: 1; }
 .nse-adaptive-tab-controller[data-navigation-renderer="source-list-content"][data-nse-navigation-flow="overlay"]>.nse-adaptive-tab-split>.nse-split-view-resizer,
 :where(:scope):is(.nse-adaptive-tab-controller[data-navigation-renderer="source-list-content"][data-nse-navigation-flow="overlay"])>.nse-adaptive-tab-split>.nse-split-view-resizer { position: absolute; inset-block: 0; inset-inline-start: calc(var(--nse-split-sidebar) - 4px); inline-size: 8px; z-index: 3; }
+
 /* Push/pop between the More list and an overflow destination: both panes share one cell while moving. */
-@scope ([data-nse-theme]) to ([data-nse-theme]) {
 .nse-adaptive-tab-content[data-nse-navigation-transition],
 :where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition]) {
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
+  isolation: isolate;
 }
 .nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-pane],
 :where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-pane] {
   grid-area: 1 / 1;
+  position: relative;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 .nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-layer="top"],
 :where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-layer="top"] {
+  z-index: 2;
+  background-color: var(--nse-colour-window-background);
+  box-shadow: -12px 0 26px -2px rgb(0 0 0 / 0.34), -1px 0 0 rgb(0 0 0 / 0.14);
+}
+.nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-layer="top"]:dir(rtl),
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-layer="top"]:dir(rtl) {
+  box-shadow: 12px 0 26px -2px rgb(0 0 0 / 0.34), 1px 0 0 rgb(0 0 0 / 0.14);
+}
+.nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-layer="under"],
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-layer="under"] {
   z-index: 1;
+}
+.nse-adaptive-tab-content[data-nse-navigation-transition]>[data-nse-navigation-layer="under"]::after,
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition])>[data-nse-navigation-layer="under"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: rgb(0 0 0 / 0.14);
+  opacity: 0;
+}
+.nse-adaptive-tab-content[data-nse-navigation-transition="push"]>[data-nse-navigation-layer="under"]::after,
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition="push"])>[data-nse-navigation-layer="under"]::after {
+  animation: nse-navigation-under-dim-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.nse-adaptive-tab-content[data-nse-navigation-transition="pop"]>[data-nse-navigation-layer="under"]::after,
+:where(:scope):is(.nse-adaptive-tab-content[data-nse-navigation-transition="pop"])>[data-nse-navigation-layer="under"]::after {
+  animation: nse-navigation-under-dim-out 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 }
 }
 
+@keyframes nse-navigation-under-dim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes nse-navigation-under-dim-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }

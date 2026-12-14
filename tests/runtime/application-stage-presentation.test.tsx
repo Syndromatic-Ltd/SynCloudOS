@@ -93,12 +93,10 @@ describe("stage presentation", () => {
     const outgoing = resolveApplicationStageMotion({ reducedMotion: false, role: "outgoing", staged: false, launching: false });
     expect(outgoing.surface.style).toEqual({
       opacity: 0.94,
-      filter: "brightness(0.4)",
       transform: "translate3d(0px, 0px, -480px) scale(0.78) rotateY(40deg)",
     });
     expect(endpoints(resolved(outgoing.surface.enter, "presented"))).toEqual({
       opacity: [1, 0.94],
-      filter: ["none", "brightness(0.4)"],
       transform: ["translate3d(0px, 0px, -40px) scale(0.96) rotateY(4deg)", "translate3d(0px, 0px, -480px) scale(0.78) rotateY(40deg)"],
     });
     expect(outgoing.root.style).toEqual({ transform: "translate(-72vw, 0vw) scale(1)" });
@@ -337,7 +335,7 @@ describe("stage view MultiSwitch", () => {
     rendered.rerender(view("outgoing"));
     const surface = rendered.container.querySelector<HTMLElement>(".webspring-app-view-surface")!;
     expect(surface.style.transform).toBe("translate3d(0px, 0px, -480px) scale(0.78) rotateY(40deg)");
-    expect(surface.style.filter).toBe("brightness(0.4)");
+    expect(surface.style.filter).toBe("");
     const out = presentations.of(".webspring-app-view-frame").at(-1)!;
     expect(out.request.animations[0]).toMatchObject({ from: "none", to: "translate(-72vw, 0vw) scale(1)" });
     await out.finish();

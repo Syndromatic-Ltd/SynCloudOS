@@ -584,6 +584,10 @@ function resolveCurlFold(
   if (book) {
     const sx = corner.endsWith("left") ? 1 : -1;
     const sy = corner.startsWith("top") ? 1 : -1;
+    // Two-page spreads sweep across 2*width onto the opposite page; single-page
+    // layouts ("contained") sweep across just past 1*width so the curling sheet
+    // stays visibly on-screen for the full 0 -> 1 turn instead of vanishing at 0.5.
+    const bookSpan = motion.projection === "spread" ? 2 * size.width : 1.12 * size.width;
     let dx: number, dy: number;
     if (pointer) {
       // The corner follows the finger anywhere the paper can reach while it
@@ -599,16 +603,16 @@ function resolveCurlFold(
       if (dx * sx < 0) dx = 0;
       // A leaf brought over the spine squares up to its binding, as a turned
       // page does, rather than lying across the facing page folded askew.
-      const across = Math.abs(dx) / (2 * size.width);
+      const across = Math.abs(dx) / bookSpan;
       dy *= 1 - CURL_BOOK_SQUARE * smoothPageProgress(clampPageProgress((across - 0.3) / 0.5));
     } else {
       const p = progress;
       const liftLimit = Math.min(size.height * .1, size.width * .2) * Math.sin(Math.PI * p);
-      dx = sx * 2 * size.width * p;
+      dx = sx * bookSpan * p;
       dy = sy * liftLimit;
     }
     travel = Math.hypot(dx, dy);
-    drive = pointer ? clampPageProgress(travel / (2 * size.width)) : progress;
+    drive = pointer ? clampPageProgress(travel / bookSpan) : progress;
     peel = travel > .001 ? { x: dx / travel, y: dy / travel } : { x: sx, y: 0 };
   }
   const foldDistance = book ? travel / 2 : Math.min(travel / 2, CURL_MAX_FOLD_RATIO * diagonal);

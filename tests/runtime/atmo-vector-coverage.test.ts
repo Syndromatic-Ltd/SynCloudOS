@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { ATMO_INTERACTIVE_VECTOR_TOKENS } from "../../src/NSE/Appearance/NSEAppearanceProvider";
 import { atmoCSS } from "../fixtures/atmoStylesheets";
 
 /** Guards the committed Atmo vector material and accessible paint fallbacks. */
@@ -171,31 +172,18 @@ describe("Atmo vector coverage", () => {
     }
   });
 
-  it("keeps every swappable Atmo state vector resident per control family before a control first needs it", () => {
+  it("warms interactive Atmo state vectors off-DOM without root :has() or ::before SVG document bombs", () => {
     const css = readVectorCss();
     const defined = [...new Set([...css.matchAll(/(--nse-atmo-svg-[\w-]+):\s*url\(/gu)].map((match) => match[1]))];
     expect(defined.length).toBeGreaterThan(0);
-    const beforeSelector = ':scope:where([data-nse-role="appearance-provider"])::before {';
-    // Structure (size, position) and paint (the lazy family warm slots) each declare half of the rule.
-    const beforeStarts = [...css.matchAll(new RegExp(beforeSelector.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "gu"))].map((match) => match.index!);
-    expect(beforeStarts.length, "missing appearance-boundary residency rule").toBeGreaterThan(0);
-    const beforeRule = beforeStarts.map((start) => css.slice(start, css.indexOf("}", start))).join("\n");
-    const warmSlots = [...beforeRule.matchAll(/var\((--nse-atmo-warm-[\w-]+)\)/gu)].map((match) => match[1]);
-    expect(warmSlots.length).toBeGreaterThan(0);
-    // Every warm slot is populated lazily via :has(...) on the appearance boundary, covering every state vector once.
-    const familyRules = [...css.matchAll(/:scope:where\(\[data-nse-role="appearance-provider"\]\):has\([^)]*\)\s*\{([^}]*)\}/gu)].map((match) => match[1]);
-    expect(familyRules.length).toBe(warmSlots.length);
-    for (const slot of warmSlots) {
-      expect(familyRules.some((body) => body.includes(`${slot}:`)), `missing lazy :has() rule for ${slot}`).toBe(true);
-    }
-    const resident = [...familyRules.join("\n").matchAll(/var\((--nse-atmo-svg-[\w-]+)\)/gu)].map((match) => match[1]);
-    expect([...resident].sort()).toEqual([...defined].sort());
-    expect(new Set(resident).size).toBe(resident.length);
-    // It must stay visually imperceptible and inert while still allocating a 1x1 surface so WebKit rasterizes warmed SVGs.
-    for (const declaration of [
-      "content: \"\";", "position: absolute;", "inline-size: 1px;", "block-size: 1px;",
-      "opacity: 0.001;", "overflow: hidden;", "pointer-events: none;", "background-repeat: no-repeat;", "background-size: 1px 1px;",
-    ]) expect(beforeRule).toContain(declaration);
+    // Root appearance providers must never attach :has(...) warmers or 87-SVG ::before documents
+    // (which inflated mobile Blink DOMs to 38k+ nodes and 5s+ RecalcStyleDuration).
+    expect(css).not.toMatch(/:scope:where\(\[data-nse-role="appearance-provider"\]\):has\(/u);
+    expect(css).not.toMatch(/:scope:where\(\[data-nse-role="appearance-provider"\]\)::before\s*\{/u);
+    // Every interactive transition state (down, sel, seldown, focus) must be covered by the idle prefetcher.
+    const interactiveDefined = defined.filter((token) => /-(?:down|sel|seldown|focus)(?:-(?:start|body|end))?$/u.test(token));
+    expect([...ATMO_INTERACTIVE_VECTOR_TOKENS].sort()).toEqual([...interactiveDefined].sort());
+    expect(new Set(ATMO_INTERACTIVE_VECTOR_TOKENS).size).toBe(ATMO_INTERACTIVE_VECTOR_TOKENS.length);
   });
   it("keeps blur and deep elevation on the inert shared layer with accessibility fallbacks", () => {
     const navigationPaint = readFileSync(path.join(process.cwd(), "src/Themes/Atmo.scostheme/Contents/Resources/atmo.controls.css"), "utf8");

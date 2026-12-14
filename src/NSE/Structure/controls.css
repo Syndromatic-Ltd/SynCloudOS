@@ -2580,12 +2580,6 @@ meter:scope[data-nse-control="level-indicator"]::-moz-meter-bar {
 :scope[data-nse-control="toolbar-item"]:where([data-nse-part="custom"])[data-nse-style="labelled"]>:is([data-nse-part="background"]:where([data-nse-part="background"] *):where([data-nse-control="toolbar"] *):where(:not([data-nse-control="button"])),[data-nse-part="border"]:where([data-nse-control="toolbar"] *),[data-nse-part="highlight"]:where(:not([data-nse-style="roundedRect"] *)),[data-nse-part="shadow"]:where([data-nse-control="toolbar"] *),[data-nse-part="separator"]:where([data-nse-part="background"] *):where(:not([data-nse-role="overlay"] *)):where(:not([data-nse-part="background"]>*)))[data-nse-style="surface"]:where([data-nse-part="background"]) {
   display: none;
 }
-:scope:where([data-nse-role="appearance-provider"])::before {
-  position: absolute;
-  overflow: hidden;
-  pointer-events: none;
-}
-
 /* chrome.css */
 :scope[data-nse-style="separator"]:where([data-nse-part="separator"]) {
   inset-block: 9px;
