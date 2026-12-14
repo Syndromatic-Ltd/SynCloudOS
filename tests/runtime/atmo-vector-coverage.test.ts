@@ -57,11 +57,12 @@ describe("Atmo vector coverage", () => {
     expect(generatedBlock).toContain("border-image-source: none;");
     expect(generatedBlock).not.toMatch(/border-image(?:-source)?:\s*(?:var\(|url\()/i);
     expect(generatedBlock).toContain("filter: none;");
-    expect(generatedBlock).toContain("background-image: var(--nse-tab-chrome-body);");
-    expect(generatedBlock).toContain("background-image: var(--nse-tab-chrome-start);");
-    expect(generatedBlock).toContain("background-image: var(--nse-tab-chrome-end);");
-    expect(generatedBlock).toContain("padding-inline-start: var(--nse-tab-chrome-start-width);");
-    expect(generatedBlock).toContain("padding-inline-end: var(--nse-tab-chrome-end-width);");
+    expect(generatedBlock).toContain(
+      "background-image: var(--nse-tab-chrome-start), var(--nse-tab-chrome-end), var(--nse-tab-chrome-body);",
+    );
+    expect(generatedBlock).toContain("background-origin: border-box;");
+    expect(generatedBlock).toContain("background-clip: border-box;");
+    expect(generatedBlock).toContain("inset-inline-end: -0.5px;");
     expect(generatedBlock).not.toMatch(/padding-(?:left|right):\s*var\(--nse-tab-chrome-(?:start|end)-width\)/);
     // The caps scale with the bar: half its height, and the 72px source join in proportion.
     expect(generatedBlock).toContain("--nse-tab-chrome-outer-cap: calc(var(--nse-tab-chrome-cap-diameter, 72px) / 2);");
