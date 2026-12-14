@@ -11,10 +11,23 @@
 
 @media (max-width: 799px), (hover: none) and (pointer: coarse) {
   [data-nse-control="quick-switch"][data-nse-part="background"] > [data-nse-part="bezel"] {
-    /* Pure box-shadow avoids Adreno/Skia offscreen drop-shadow tile clipping over 3D/canvas scenes. */
+    /* Pure box-shadow on the inset pill avoids Adreno/Skia offscreen drop-shadow tile clipping. */
     filter: none;
+  }
+
+  /* Match the exact opaque pill bounds inside the 229px-tall PNGs (top 14px, bottom 26px,
+     left 22/105px, right 17/100px) so the shadow hugs the glass rim without a ghost halo. */
+  [data-nse-control="quick-switch"][data-nse-part="background"]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(var(--webspring-quickswitch-height) * 0.061);
+    bottom: calc(var(--webspring-quickswitch-height) * 0.114);
+    left: calc(var(--webspring-quickswitch-left-cap-width) * 0.21);
+    right: calc(var(--webspring-quickswitch-right-cap-width) * 0.17);
     border-radius: 999px;
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.62), 0 3px 6px rgba(0, 0, 0, 0.68);
+    pointer-events: none;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.56), 0 3px 6px rgba(0, 0, 0, 0.68);
   }
 }
 
