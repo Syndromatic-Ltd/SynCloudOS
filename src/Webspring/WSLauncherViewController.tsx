@@ -668,7 +668,7 @@ export function WSLauncherRootView({ controller }: {
               onClose={actions.closeFolder}
             />
           </div> : null}
-          <WSLaunchDim visible={model.launchPhase === "launching"} motion={launchDim} />
+          <WSLaunchDim visible={model.launchPhase === "launching" || model.launchPhase === "covered"} motion={launchDim} />
           <WSDragProxy app={draggingApp} folder={draggingFolder} point={point} mobile proxyRef={dragProxyRef} />
           <span className="webspring-reorder-announcement" aria-live="polite">{announcement}</span>
         </Root>

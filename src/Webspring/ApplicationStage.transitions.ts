@@ -176,7 +176,11 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
       ...root,
       exit: switching
         ? fade(rootOpacity, 0, 0.08, "linear")
-        : fade(rootOpacity, 0, 0.26, "linear", 0.14),
+        // Keep the root container opaque while the surface shrinks so the two
+        // opacity tracks never multiply and fade the closing app prematurely.
+        : reducedMotion
+          ? fade(rootOpacity, 0, 0.08, framerTween)
+          : spec(0.48, "linear", [opacityTrack([rootOpacity, rootOpacity, 0], [0, 0.88, 1])]),
     },
     surface: {
       ...surface,
@@ -184,9 +188,10 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
         ? fade(surfaceOpacity, 0, 0.01, "linear")
         : reducedMotion
           ? fade(surfaceOpacity, 0, 0.08, framerTween)
-          // The plane shrinks away while its opacity follows 0.22 s later.
+          // The app visibly shrinks toward the centre at full opacity first,
+          // then fades out in the tail of the shrink (iOS 5 return choreography).
           : spec(0.48, accelerate, [
-              opacityTrack([surfaceOpacity, surfaceOpacity, 0, 0], [0, 0.22 / 0.48, 0.44 / 0.48, 1]),
+              opacityTrack([surfaceOpacity, surfaceOpacity, 0, 0], [0, 0.28 / 0.48, 0.46 / 0.48, 1]),
               transformTrack([{ scale: surfaceScale }, { scale: 0 }]),
             ]),
     },

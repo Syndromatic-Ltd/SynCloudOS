@@ -33,7 +33,7 @@
   background: var(--webspring-launch-frame-shade, #000);
 }
 
-[data-nse-control="window"][data-nse-part="background"][data-nse-presentation="stage"]:is([data-nse-transition="outgoing"], [data-nse-transition="incoming"]) {
+[data-nse-control="window"][data-nse-part="background"][data-nse-presentation="stage"]:is([data-nse-transition="outgoing"], [data-nse-transition="incoming"], [data-nse-exiting="true"]) {
   --webspring-launch-frame-shade: transparent;
   background: var(--webspring-launch-frame-shade, transparent);
 }
@@ -91,9 +91,9 @@
     drop-shadow(0 0 12px rgba(130,190,255,0.26));
 }
 
-[data-nse-control="board"] > [data-nse-part="backdrop"][data-nse-role="launch"] {
-  background: radial-gradient(circle at 50% 45%, rgba(0,0,0,0.28), rgba(0,0,0,0.78) 68%),
-    rgba(0,0,0,0.46);
+[data-nse-part="backdrop"][data-nse-role="launch"] {
+  background: radial-gradient(circle at 50% 45%, rgba(0,0,0,0.62), rgba(0,0,0,0.96) 72%),
+    rgba(0,0,0,0.72);
 }
 
 [data-nse-control="view"][data-nse-part="background"][data-nse-role="widget-shelf"] {

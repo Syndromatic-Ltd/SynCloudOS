@@ -78,15 +78,15 @@ describe("stage presentation", () => {
     const exit = compileNSEPresentation(staged.surface.exit!, "surface", "exit");
     expect(exit.animations.find(({ keyPath }) => keyPath === "opacity")!.keyframes!.every(({ value }) => value === 0)).toBe(true);
     expect(exit.animations.find(({ keyPath }) => keyPath === "transform")).toMatchObject({ from: "translate(0px, 0px) scale(0.04)" });
-    expect(staged.root.exit).toMatchObject({ delay: 0.14, duration: 0.26 });
+    expect(staged.root.exit).toMatchObject({ duration: 0.48 });
     expect(endpoints(staged.root.exit)).toEqual({ opacity: [0, 0] });
     const presented = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: false });
-    // The plane shrinks for 0.48 s while its opacity follows from 0.22 s to 0.44 s.
+    // The plane shrinks for 0.48 s while its opacity holds until 0.28 s and fades by 0.46 s.
     const surfaceExit = compileNSEPresentation(presented.surface.exit!, "surface", "exit");
     const opacity = surfaceExit.animations.find(({ keyPath }) => keyPath === "opacity")!.keyframes!;
     expect(surfaceExit.duration).toBe(0.48);
-    expect(opacity.find(({ offset }) => offset > 0.22 / 0.48 - 0.01 && offset < 0.22 / 0.48)!.value).toBe(1);
-    expect(opacity.find(({ offset }) => offset > 0.44 / 0.48)!.value).toBe(0);
+    expect(opacity.find(({ offset }) => offset > 0.28 / 0.48 - 0.02 && offset < 0.28 / 0.48)!.value).toBe(1);
+    expect(opacity.find(({ offset }) => offset > 0.46 / 0.48)!.value).toBe(0);
   });
 
   it("holds each MultiSwitch plane at the pose its presentation ends on", () => {

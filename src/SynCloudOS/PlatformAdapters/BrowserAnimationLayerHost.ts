@@ -144,11 +144,16 @@ function readAuthoredLayerStyle(element: HTMLElement): { anchorPoint?: { x: numb
   if (!computed) return { clipsToBounds: false };
   const width = element.offsetWidth;
   const height = element.offsetHeight;
-  // Browsers resolve the origin to pixels; percentages are accepted as well.
-  const [x, y] = computed.transformOrigin.split(" ").map((part, axis) =>
-    part.endsWith("%") ? Number.parseFloat(part) / 100 : Number.parseFloat(part) / (axis === 0 ? width : height));
+  const parts = computed.transformOrigin.split(" ");
+  // Browsers resolve the origin to pixels when laid out, or keep percentages
+  // while display:none; resolve percentages independently of box dimensions.
+  const [x, y] = parts.slice(0, 2).map((part, axis) => {
+    if (part.endsWith("%")) return Number.parseFloat(part) / 100;
+    const extent = axis === 0 ? width : height;
+    return extent > 0 ? Number.parseFloat(part) / extent : Number.NaN;
+  });
   const clips = [computed.overflowX, computed.overflowY, computed.overflow].some(value => value === "hidden" || value === "clip");
   // Origins outside the box have no anchor-point equivalent; those keep the centre.
-  const inside = width > 0 && height > 0 && Number.isFinite(x) && Number.isFinite(y) && x! >= 0 && x! <= 1 && y! >= 0 && y! <= 1;
+  const inside = Number.isFinite(x) && Number.isFinite(y) && x! >= 0 && x! <= 1 && y! >= 0 && y! <= 1;
   return { ...(inside ? { anchorPoint: { x: x!, y: y! } } : {}), clipsToBounds: clips };
 }

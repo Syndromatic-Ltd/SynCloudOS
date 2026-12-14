@@ -148,6 +148,8 @@ export const webspringIconSprings = Object.freeze({
 const ICON_REVEAL_DELAY = 0.1;
 const ICON_REVEAL_STAGGER = 0.075;
 const ICON_REVEAL_MAX_DELAY = 0.2;
+const ICON_RETURN_STAGGER = 0.012;
+const ICON_RETURN_MAX_DELAY = 0.048;
 const LAUNCH_EXIT_STAGGER = 0.045;
 const reducedFade = AnimationDefaults.durationSeconds.reducedFade;
 
@@ -196,6 +198,7 @@ export function resolveWebspringIconPresentation({
     : of === "holding" ? holdingPose
       : of === "launching" || of === "covered" ? exitPose : readyPose;
   const revealDelay = Math.min(ICON_REVEAL_DELAY + index * ICON_REVEAL_STAGGER, ICON_REVEAL_MAX_DELAY);
+  const returnDelay = Math.min(index * ICON_RETURN_STAGGER, ICON_RETURN_MAX_DELAY);
   const launchDelay = Math.max(total - index - 1, 0) * exitStagger;
   const move = (from: IconPose, to: IconPose, duration: number, timing: AFXAnimationTiming, delay: number): PresentationSpec => Object.freeze({
     duration, timing, ...(delay > 0 ? { delay } : {}),
@@ -203,6 +206,21 @@ export function resolveWebspringIconPresentation({
       ? [{ keyPath: "opacity" as const, values: [from.opacity, to.opacity] }]
       : [
           { keyPath: "opacity" as const, values: [from.opacity, to.opacity] },
+          { keyPath: "transform" as const, values: [from.transform, to.transform] },
+        ],
+  });
+  const returnMove = (from: IconPose, to: IconPose, duration: number, timing: AFXAnimationTiming, delay: number): PresentationSpec => Object.freeze({
+    duration, timing, ...(delay > 0 ? { delay } : {}),
+    tracks: reducedMotion
+      ? [{ keyPath: "opacity" as const, values: [from.opacity, to.opacity] }]
+      : [
+          // Fade icons back in early while they are still flying/shrinking into their resting slots.
+          {
+            keyPath: "opacity" as const,
+            values: [from.opacity, to.opacity, to.opacity],
+            keyTimes: [0, 0.28, 1],
+            timingFunctions: ["ease-out", "linear"] as const,
+          },
           { keyPath: "transform" as const, values: [from.transform, to.transform] },
         ],
   });
@@ -227,8 +245,8 @@ export function resolveWebspringIconPresentation({
           : move(from, target, webspringIconSprings.boot.duration, webspringIconSprings.boot.timing, revealDelay);
       case "returning":
         return reducedMotion
-          ? move(from, target, 0.08, framerTween, revealDelay)
-          : move(from, target, webspringIconSprings.boot.duration, webspringIconSprings.boot.timing, revealDelay);
+          ? move(from, target, 0.08, framerTween, 0)
+          : returnMove(from, target, webspringIconSprings.boot.duration, webspringIconSprings.boot.timing, returnDelay);
       case "launching":
         return reducedMotion
           ? move(from, target, reducedFade, framerTween, launchDelay)
