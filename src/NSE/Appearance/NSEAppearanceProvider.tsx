@@ -102,13 +102,13 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
     repaintFrame = view.requestAnimationFrame(() => {
       repaintFrame = null;
       if (cancelled || !element.isConnected) return;
-      // Nudge WebKit's compositor to repaint cold-loaded external SVG CSS backgrounds
-      // that completed fetching during an initial launch scale transform.
+      // Force WebKit to re-rasterize cold-loaded external SVG CSS backgrounds
+      // whose decode finished during an initial launch scale transform.
       const bezels = element.querySelectorAll<HTMLElement>('[data-nse-control="tab-view"] [data-nse-part="bezel"]');
-      for (const bezel of bezels) bezel.style.opacity = "0.999";
-      view.requestAnimationFrame(() => {
-        for (const bezel of bezels) bezel.style.opacity = "";
-      });
+      if (!bezels.length) return;
+      for (const bezel of bezels) bezel.style.display = "none";
+      void element.offsetWidth;
+      for (const bezel of bezels) bezel.style.display = "";
     });
   };
 

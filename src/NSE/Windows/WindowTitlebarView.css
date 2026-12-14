@@ -48,8 +48,9 @@
 /* The bar's buttons carry their own art and size, so the item fits its view (its inline width is for plain toolbars). */
 .nse-app-topbar [data-window-titlebar-row] .nse-toolbar-custom { width: auto !important; min-width: 0 !important; }
 .nse-app-topbar .nse-toolbar-custom > .nse-chrome-primitive { display: none; }
-/* Flexible spaces have nothing to push in a trailing cluster; a toolbar's own row lays out as a plain toolbar. */
-.nse-app-topbar [data-window-titlebar-row] .nse-toolbar-space { flex: 0 0 0; width: 0; min-width: 0; }
+/* Flexible spaces have nothing to push in a trailing cluster; display:none prevents
+   WebKit from adding their inline-size to the abspos cluster's max-content width. */
+.nse-app-topbar [data-window-titlebar-row] .nse-toolbar-space { display: none; }
 .nse-window-titlebar-view[data-titlebar-layout="unifiedCompact"] > .nse-window-titlebar-view__row {
   min-height: var(--nse-window-titlebar-height, 31px);
   gap: 4px;
