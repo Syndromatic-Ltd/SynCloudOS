@@ -563,12 +563,10 @@
 :where(:scope):is(.chronosphere-detail-card) { max-height:100%; padding:22px 20px 16px; }
   .chronosphere-time-arrow,
 :where(:scope):is(.chronosphere-time-arrow) { width:57px; height:38px; }
-  /* Keep the mobile control bar on a flat 2D plane over the WebGL2 Vortex canvas
-     so mobile tile GPUs (Adreno/Mali) never corrupt or clip nearby tiles. */
   .chronosphere-floor,
 :where(:scope):is(.chronosphere-floor) {
     left:6px; right:6px; grid-template-columns:78px 1fr 78px; height:52px;
-    transform:translateZ(0); isolation:isolate;
+    backface-visibility:hidden; isolation:isolate;
   }
   .chronosphere-floor .chronosphere-floor-action.nse-control-button,
 :where(:scope):is(.chronosphere-floor) .chronosphere-floor-action.nse-control-button { padding:0 8px; font-size:13px; }
