@@ -306,7 +306,12 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     [geometry.corner, geometry.edge, motion.perspective, pageHeight, pageWidth, tearing]
   );
   const nextMargin = motion.curlPath === "notepad"
-    ? { left: pageWidth, top: pageHeight, right: 24, bottom: 24 }
+    ? {
+        left: Math.round(Math.max(120, pageWidth * 0.4)),
+        top: Math.round(Math.max(140, pageHeight * 0.28)),
+        right: 24,
+        bottom: 24,
+      }
     : geometry.projection === "spread"
       ? underside === "print-through"
         ? {

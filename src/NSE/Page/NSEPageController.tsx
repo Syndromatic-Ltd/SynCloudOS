@@ -261,9 +261,9 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     this.notifyObservers();
     const reverseUncurl = this.#curlStyle === "notepad" && this.#spineLocation === "min" && direction === "backward";
     if (reverseUncurl) {
-      leaf.turnTo(0, { progress: 1, durationMs: 640, direction: "backward", edge: "right" });
+      leaf.turnTo(0, { progress: 1, durationMs: 760, direction: "backward", edge: "right" });
     } else {
-      leaf.turnTo(1, { durationMs: this.#curlStyle === "notepad" ? 640 : 560, direction, edge: direction === "forward" ? "right" : "left" });
+      leaf.turnTo(1, { durationMs: this.#curlStyle === "notepad" ? 760 : 560, direction, edge: direction === "forward" ? "right" : "left" });
     }
   }
 

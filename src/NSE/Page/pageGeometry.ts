@@ -68,6 +68,18 @@ export function easeOutPageProgress(progress: number) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+/** Responsive physical ease-in for notepad forward peel: lifts immediately, then accelerates over the top binding. */
+export function easeInNotepadProgress(progress: number) {
+  const t = clampPageProgress(progress);
+  return 0.16 * t + 0.84 * Math.pow(t, 2.2);
+}
+
+/** Cushioned ease-out for notepad backward un-curl: glides across the top binding and settles softly flat. */
+export function easeOutNotepadProgress(progress: number) {
+  const t = clampPageProgress(progress);
+  return 1 - Math.pow(1 - t, 2.2);
+}
+
 export function getPageAxis(edge: PageEdge): PageAxis {
   return edge === "left" || edge === "right" ? "y" : "x";
 }
@@ -588,7 +600,9 @@ function resolveCurlFold(
     // keeping the torn binding strip at the top stationary.
     const sx = corner.endsWith("left") ? 1 : -1;
     const sy = corner.startsWith("top") ? 1 : -1;
-    const notepadSpan = 2.04 * diagonal;
+    // Sweep far enough past the top-left corner that the lifted flap and its
+    // shadow clear an overhanging header bar cleanly before progress reaches 1.
+    const notepadSpan = 2.26 * diagonal;
     if (pointer) {
       const dx = pointer.x - cornerPoint.x;
       const dy = pointer.y - cornerPoint.y;
@@ -596,13 +610,13 @@ function resolveCurlFold(
       const clampedDy = dy * sy > 0 ? dy : 0;
       travel = Math.min(Math.hypot(clampedDx, clampedDy) * 1.15, notepadSpan);
       drive = clampPageProgress(travel / notepadSpan);
-      const canonical = vecNormalize({ x: sx * size.width * (0.95 + 0.1 * drive), y: sy * size.height * (0.58 + 0.24 * drive) });
+      const canonical = vecNormalize({ x: sx * size.width * (0.62 + 0.08 * drive), y: sy * size.height * (0.96 + 0.06 * drive) });
       if (travel > 1) {
         const dist = Math.hypot(clampedDx, clampedDy) || 1;
         let ux = (clampedDx / dist) * 0.45 + canonical.x * 0.55;
         let uy = (clampedDy / dist) * 0.45 + canonical.y * 0.55;
-        if (ux * sx < 0.35) ux = 0.35 * sx;
-        if (uy * sy < 0.35) uy = 0.35 * sy;
+        if (ux * sx < 0.18) ux = 0.18 * sx;
+        if (uy * sy < 0.55) uy = 0.55 * sy;
         peel = vecNormalize({ x: ux, y: uy });
       } else {
         peel = canonical;
@@ -611,10 +625,11 @@ function resolveCurlFold(
       const p = progress;
       travel = notepadSpan * p;
       drive = p;
-      // Gently curves from a bottom-right corner lift toward a clean diagonal sweep off top-left.
+      // Mostly bottom-up peel led slightly by the bottom-right corner (~18 deg slant)
+      // so both the right edge and bottom-left lift together like a real notepad tear-off.
       peel = vecNormalize({
-        x: sx * size.width * (0.92 + 0.14 * p),
-        y: sy * size.height * (0.56 + 0.28 * p),
+        x: sx * size.width * (0.64 + 0.06 * p),
+        y: sy * size.height * (0.96 + 0.06 * p),
       });
     }
   } else if (book) {

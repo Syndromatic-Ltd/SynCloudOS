@@ -33,7 +33,9 @@ import { useNSEDeferredDisposal } from "../interactionLifecycle";
 import { PageTurnController } from "./pageTurnController";
 import {
   clampPageProgress,
+  easeInNotepadProgress,
   easeInOutPageProgress,
+  easeOutNotepadProgress,
   easeOutPageProgress,
   getPageBookDragProgress,
   getPageCurlDragProgress,
@@ -445,7 +447,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       : releasedPointer
         ? (t: number) => easeReleasedPageProgress(t, releaseSlope)
         : preset.motion.curlPath === "notepad"
-          ? easeOutPageProgress
+          ? target < from ? easeOutNotepadProgress : easeInNotepadProgress
           : easeInOutPageProgress;
     const startedAt = getNow();
     const step = (now: number) => {

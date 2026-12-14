@@ -256,23 +256,33 @@ void main() {
   vec3 frontNormal = vNormal;
   vec4 front = texture(uFront, vUv);
   vec3 ink = front.a > 0.001 ? front.rgb / front.a : vec3(1.0);
+  float paperLuma = dot(uPaper, vec3(0.299, 0.587, 0.114));
+  float darkFactor = 1.0 - smoothstep(0.25, 0.55, paperLuma);
+  float lifted = smoothstep(0.0, uBands.x, vHeight);
   vec3 colour;
   float alpha;
   if (c >= 0.0) {
     // The printed side, falling into shade as it rolls away towards the crest.
     float diffuse = clamp(dot(frontNormal, light) / light.z, 0.0, 1.0);
-    float shade = mix(0.38, 1.0, pow(diffuse, 1.25));
+    float frontMin = mix(0.34, 0.16, darkFactor);
+    float frontExp = mix(1.25, 1.45, darkFactor);
+    float shade = mix(frontMin, 1.0, pow(diffuse, frontExp));
     colour = ink * shade;
     alpha = front.a;
   } else {
     // The underside: thin paper, its own print reading back to front through
     // it. Dark where it turns edge on at the crest, brightest where it faces
-    // the reader, with a soft sheen between.
+    // the reader, with a soft matte-paper sheen across the curved roll.
     vec3 normal = -frontNormal;
     float diffuse = clamp(dot(normal, light) / light.z, 0.0, 1.0);
-    float shade = mix(0.66, 0.99, pow(diffuse, 0.7));
+    float backMin = mix(0.62, 0.34, darkFactor);
+    float backMax = mix(1.0, 1.32, darkFactor);
+    float backExp = mix(0.72, 0.85, darkFactor);
+    float shade = mix(backMin, backMax, pow(diffuse, backExp));
     vec3 halfway = normalize(light + vec3(0.0, 0.0, 1.0));
-    float sheen = pow(max(dot(normal, halfway), 0.0), 30.0) * 0.03;
+    float ndh = max(dot(normal, halfway), 0.0);
+    float sheen = pow(ndh, mix(28.0, 18.0, darkFactor)) * mix(0.035, 0.15, darkFactor)
+                + pow(ndh, 5.0) * mix(0.0, 0.08, darkFactor);
     vec3 paper;
     if (uPrintThrough > 0.5) {
       paper = uPaper * vec3(0.985, 0.988, 0.995);
@@ -287,7 +297,6 @@ void main() {
     // page pixel-for-pixel so handoff never flashes. For single-page print-through
     // undersides, interpolate toward the front texture instead of multiplying so
     // dark-mode ruled/textured paper stays dark with subtle print-through.
-    float lifted = smoothstep(0.0, uBands.x, vHeight);
     vec3 printed = uPrintThrough > 0.5
       ? mix(paper, ink, uPrint * lifted)
       : paper * mix(vec3(1.0), ink, uPrint * lifted);
@@ -295,11 +304,14 @@ void main() {
   }
   // The lifted paper's shadow darkens the paper lying on the page, fading out
   // as the paper itself lifts, so it never meets the roll in a hard line.
-  colour *= 1.0 - shadowAt(gl_FragCoord.xy) * (1.0 - smoothstep(0.0, uBands.x, vHeight));
+  colour *= 1.0 - clamp(shadowAt(gl_FragCoord.xy), 0.0, 0.95) * (1.0 - lifted);
   // The torn edge shows the paper's pale fibres, whatever is printed there.
   colour = mix(colour, min(uPaper * 1.04 + 0.02, vec3(1.0)), rim * 0.85);
-  // Soften the paper's cut edges, which the roll turns towards the viewer.
+  // Soften the paper's cut edges, which the roll turns towards the viewer,
+  // and catch a faint paper-thickness rim on dark lifted sheets so the
+  // silhouette separates cleanly against dark paper and dark chrome.
   float edge = min(min(vPage.x, vPage.y), min(uSize.x - vPage.x, uSize.y - vPage.y));
+  colour += vec3((1.0 - smoothstep(0.0, 2.2, edge)) * lifted * darkFactor * 0.1);
   alpha *= clamp(edge / max(fwidth(edge), 1e-4) + 0.5, 0.0, 1.0) * coverage * uOpacity;
   float shade = contact * (1.0 - alpha);
   outColour = vec4(colour * alpha, alpha + shade);
@@ -347,7 +359,7 @@ uniform vec3 uShadowWeights;
 in vec2 vUv;
 out vec4 outColour;
 void main() {
-  outColour = vec4(0.0, 0.0, 0.0, dot(texture(uShadow, vUv).rgb, uShadowWeights));
+  outColour = vec4(0.0, 0.0, 0.0, clamp(dot(texture(uShadow, vUv).rgb, uShadowWeights), 0.0, 0.94));
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -393,14 +405,16 @@ const SHADOW_SCALE = 0.25;
  * shadow pales with it.
  */
 const SHADOW_BANDS = Object.freeze([0.012, 0.06, 0.2] as const);
-const SHADOW_PENUMBRA = 0.16;
+const SHADOW_PENUMBRA = 0.17;
 /** How dark each band's shadow falls on the page beneath, the curl lifted from it. */
-const SHADOW_DARKNESS = Object.freeze([0.55, 0.48, 0.36] as const);
+const SHADOW_DARKNESS = Object.freeze([0.64, 0.54, 0.4] as const);
+const DARK_SHADOW_DARKNESS = Object.freeze([0.95, 0.88, 0.72] as const);
 /**
  * How dark each band's shadow falls on the curling page itself: paper rolled
  * back over its own page shades it deeply, as a hand-held leaf does.
  */
-const SELF_SHADOW_DARKNESS = Object.freeze([0.85, 0.8, 0.7] as const);
+const SELF_SHADOW_DARKNESS = Object.freeze([0.88, 0.82, 0.72] as const);
+const DARK_SELF_SHADOW_DARKNESS = Object.freeze([0.96, 0.92, 0.82] as const);
 /**
  * The shadow light sits this far up and to the left of the camera, as a share
  * of the camera's distance, so shadows fall just below and right of the paper.
@@ -638,8 +652,10 @@ export class PageCurlRenderer {
     const sheetShown = opacity > 0.001;
     const strength = sheetShown ? Math.max(0, Math.min(1, frame.shadowStrength)) : 0;
     const bands = SHADOW_BANDS.map((share) => share * diagonal) as unknown as readonly [number, number, number];
-    const weights = SHADOW_DARKNESS.map((darkness) => darkness * strength) as unknown as readonly [number, number, number];
-    const selfWeights = SELF_SHADOW_DARKNESS.map((darkness) => darkness * strength) as unknown as readonly [number, number, number];
+    const paperLuma = 0.299 * this.#paperColour[0] + 0.587 * this.#paperColour[1] + 0.114 * this.#paperColour[2];
+    const darkFactor = Math.max(0, Math.min(1, (0.55 - paperLuma) / 0.3));
+    const weights = SHADOW_DARKNESS.map((lightDarkness, index) => (lightDarkness + (DARK_SHADOW_DARKNESS[index]! - lightDarkness) * darkFactor) * strength) as unknown as readonly [number, number, number];
+    const selfWeights = SELF_SHADOW_DARKNESS.map((lightDarkness, index) => (lightDarkness + (DARK_SELF_SHADOW_DARKNESS[index]! - lightDarkness) * darkFactor) * strength) as unknown as readonly [number, number, number];
 
     const paper = this.#paper.uniforms;
     gl.useProgram(this.#paper.program);

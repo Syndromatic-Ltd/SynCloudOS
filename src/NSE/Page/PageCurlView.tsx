@@ -97,7 +97,7 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
     corner: "bottom-right" as const,
     motion: {
       curlPath: "notepad" as const,
-      durationMs: 600,
+      durationMs: 760,
     },
     interaction: {
       snapThreshold: 0.18,
