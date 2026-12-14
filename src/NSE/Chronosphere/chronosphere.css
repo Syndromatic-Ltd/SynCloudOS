@@ -301,13 +301,13 @@
   z-index: 2000;
 }
 
-.chronosphere-detail-sheet-backdrop,
-.chronosphere-detail-sheet-backdrop[data-nse-overlay-region="true"] {
+.chronosphere-detail-sheet-backdrop.nse-control-alert-backdrop,
+.chronosphere-detail-sheet-backdrop.nse-control-alert-backdrop[data-nse-overlay-region="true"] {
   position: absolute;
   inset: 0;
   z-index: 2000;
   place-items: start center;
-  padding: var(--nse-safe-area-inset-top, 0px) 16px 16px;
+  padding: 0 16px 16px;
 }
 
 .chronosphere-detail.nse-sheet {

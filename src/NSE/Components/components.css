@@ -182,6 +182,22 @@
   padding-left: calc(var(--nse-overlay-region-left) + max(clamp(10px, 4vw, 22px), var(--nse-screen-safe-area-inset-left, 0px)));
 }
 
+/* Attached desktop sheets hang flush from the top edge rather than floating centred like alerts. */
+.nse-control-alert-backdrop[data-nse-presentation="sheet"],
+:where(:scope).nse-control-alert-backdrop[data-nse-presentation="sheet"],
+.nse-control-alert-backdrop[data-nse-presentation="sheet"][data-nse-overlay-region="true"],
+:where(:scope).nse-control-alert-backdrop[data-nse-presentation="sheet"][data-nse-overlay-region="true"] {
+  place-items: start center;
+  padding-top: var(--nse-safe-area-inset-top, 0px);
+}
+
+.nse-control-alert-backdrop[data-nse-presentation="sheet"] > .nse-sheet,
+:where(:scope).nse-control-alert-backdrop[data-nse-presentation="sheet"] > .nse-sheet {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  border-top: 0;
+}
+
 @media (max-width: 680px) {
   .nse-alert-actions,
 :where(:scope).nse-alert-actions {

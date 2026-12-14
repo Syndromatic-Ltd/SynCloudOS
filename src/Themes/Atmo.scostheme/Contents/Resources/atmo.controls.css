@@ -918,9 +918,11 @@
  * bar) with square top corners, and that edge casts a shadow down onto it. Only its lower corners are
  * rounded, and it keeps the plate's drop shadow below.
  */
+:scope[data-nse-control="system-alert"][data-nse-presentation="sheet"] [data-nse-part="background"]:where([data-nse-control="system-alert"] *):where(:not([data-nse-control="system-alert"] [data-nse-control] *)),
 :scope [data-nse-control="system-alert"][data-nse-presentation="sheet"] [data-nse-part="background"]:where([data-nse-control="system-alert"] *):where(:not([data-nse-control="system-alert"] [data-nse-control] *)) {
   padding-top: var(--nse-alert-surface-padding, calc(var(--nse-atmo-alert-slice) - var(--nse-atmo-alert-px) * 27));
 }
+:scope[data-nse-control="system-alert"][data-nse-presentation="sheet"] [data-nse-part="background"]:where([data-nse-control="system-alert"] *):where(:not([data-nse-control="system-alert"] [data-nse-control] *))::before,
 :scope [data-nse-control="system-alert"][data-nse-presentation="sheet"] [data-nse-part="background"]:where([data-nse-control="system-alert"] *):where(:not([data-nse-control="system-alert"] [data-nse-control] *))::before {
   inset-block-start: 0;
   border-start-start-radius: 0;
@@ -931,6 +933,7 @@
     inset 0 0 calc(var(--nse-atmo-alert-px) * 8) var(--nse-atmo-alert-rim),
     0 calc(var(--nse-atmo-alert-px) * 26) calc(var(--nse-atmo-alert-px) * 44) rgba(0, 0, 0, 0.58);
 }
+:scope[data-nse-control="system-alert"][data-nse-presentation="sheet"] [data-nse-part="background"]:where([data-nse-control="system-alert"] *):where(:not([data-nse-control="system-alert"] [data-nse-control] *))[data-nse-appearance-name="light"]::before,
 :scope [data-nse-control="system-alert"][data-nse-presentation="sheet"] [data-nse-part="background"]:where([data-nse-control="system-alert"] *):where(:not([data-nse-control="system-alert"] [data-nse-control] *))[data-nse-appearance-name="light"]::before {
   box-shadow:
     inset 0 10px 12px -6px rgba(0, 0, 0, 0.5),
