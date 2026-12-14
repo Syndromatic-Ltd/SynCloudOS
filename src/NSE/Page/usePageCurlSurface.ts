@@ -392,10 +392,18 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
    * the reverse face finishes drawing), or `"none"`.
    */
   const adoptDrawn = useCallback((): "full" | "front" | "none" => {
-    const front = frontRef.current, back = backRef.current, renderer = rendererRef.current;
-    if (!front || !back || !renderer) return "none";
+    const front = frontRef.current, back = backRef.current;
+    if (!front || !back) return "none";
     const frontPage = recall(pageSurfaceKey(front));
     if (!frontPage) return "none";
+    if (!rendererRef.current && canvasElementRef.current) {
+      rendererRef.current = PageCurlRenderer.create(canvasElementRef.current, () => {
+        rendererRef.current = null;
+        giveUp();
+      });
+    }
+    const renderer = rendererRef.current;
+    if (!renderer) return "none";
     const backPage = undersideRef.current === "back" ? recall(pageSurfaceKey(back)) : frontPage;
     renderer.setSurfaces(frontPage.canvas, (backPage ?? frontPage).canvas, frontPage.paper);
     setHasSurface(true);
@@ -405,7 +413,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     }
     markReady(false);
     return "front";
-  }, [backRef, frontRef, markReady, recall]);
+  }, [backRef, frontRef, giveUp, markReady, recall]);
 
   // Draws the page beneath ahead of time, so turning onto it is instant. It
   // runs only in the browser's idle time, and never once a curl is moving.
@@ -588,9 +596,32 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
       observer.observe(element, { subtree: true, childList: true, characterData: true, attributes: true });
       element.addEventListener("load", onLoad, true);
     }
+    // Switching light/dark mode or theme on an ancestor invalidates every
+    // cached page texture so curled faces never mix dark and light captures.
+    const onAppearanceChange = () => {
+      cacheRef.current.clear();
+      invalidate(false);
+    };
+    const appearanceObserver = new MutationObserver(onAppearanceChange);
+    const appearanceTargets = new Set<Element>();
+    const modeHost = front.closest("[data-mode]");
+    const schemeHost = front.closest("[data-nse-colour-scheme-resolved]");
+    if (modeHost) appearanceTargets.add(modeHost);
+    if (schemeHost) appearanceTargets.add(schemeHost);
+    if (front.ownerDocument.documentElement) appearanceTargets.add(front.ownerDocument.documentElement);
+    for (const target of appearanceTargets) {
+      appearanceObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ["data-mode", "data-nse-colour-scheme-resolved", "data-nse-theme", "data-theme"],
+      });
+    }
+    const media = front.ownerDocument.defaultView?.matchMedia?.("(prefers-color-scheme: dark)") ?? null;
+    media?.addEventListener?.("change", onAppearanceChange);
     invalidate();
     return () => {
       observer.disconnect();
+      appearanceObserver.disconnect();
+      media?.removeEventListener?.("change", onAppearanceChange);
       for (const element of [front, back]) element.removeEventListener("load", onLoad, true);
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = null;

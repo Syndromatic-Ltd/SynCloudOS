@@ -442,7 +442,11 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       : 0;
     const ease = tearing
       ? target < from ? easeOutPageProgress : tearPointer ? easeReleasedTearProgress : easeTearProgress
-      : releasedPointer ? (t: number) => easeReleasedPageProgress(t, releaseSlope) : easeInOutPageProgress;
+      : releasedPointer
+        ? (t: number) => easeReleasedPageProgress(t, releaseSlope)
+        : preset.motion.curlPath === "notepad"
+          ? easeOutPageProgress
+          : easeInOutPageProgress;
     const startedAt = getNow();
     const step = (now: number) => {
       if (activeTurnRef.current !== turnToken) return;

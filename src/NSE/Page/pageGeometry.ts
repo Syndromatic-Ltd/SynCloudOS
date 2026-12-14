@@ -588,7 +588,7 @@ function resolveCurlFold(
     // keeping the torn binding strip at the top stationary.
     const sx = corner.endsWith("left") ? 1 : -1;
     const sy = corner.startsWith("top") ? 1 : -1;
-    const notepadSpan = 2.18 * diagonal;
+    const notepadSpan = 2.04 * diagonal;
     if (pointer) {
       const dx = pointer.x - cornerPoint.x;
       const dy = pointer.y - cornerPoint.y;
@@ -652,7 +652,7 @@ function resolveCurlFold(
     peel = travel > .001 ? { x: dx / travel, y: dy / travel } : { x: sx, y: 0 };
   }
   const foldDistance = (book || notepad) ? travel / 2 : Math.min(travel / 2, CURL_MAX_FOLD_RATIO * diagonal);
-  return getCurlFoldFields(corner, peel, foldDistance, drive, motion, size, book || notepad);
+  return getCurlFoldFields(corner, peel, foldDistance, drive, motion, size, book || notepad, !notepad);
 }
 
 /**
@@ -667,7 +667,8 @@ function getCurlFoldFields(
   drive: number,
   motion: PageMotionPreset,
   size: PageSize,
-  book: boolean
+  book: boolean,
+  boundSpine = true
 ): CurlGeometryFields {
   const cornerPoint = getCurlCornerPoint(corner, size);
   const foldFoot = {
@@ -840,7 +841,7 @@ function getCurlFoldFields(
           sweep: Math.PI * (1 - CURL_BOOK_STAND * lift),
           landing: smoothPageProgress(clampPageProgress((1 - drive) / CURL_BOOK_LAND_SPAN))
         }
-      : { radius, sweep: Math.PI }, book ? getCurlSpine(corner, size) : null)
+      : { radius, sweep: Math.PI }, book && boundSpine ? getCurlSpine(corner, size) : null)
   };
 }
 
