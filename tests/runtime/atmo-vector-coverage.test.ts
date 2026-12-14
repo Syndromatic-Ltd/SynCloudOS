@@ -48,7 +48,7 @@ describe("Atmo vector coverage", () => {
     for (const segment of ["first", "middle", "last", "only"]) {
       for (const state of ["up", "down", "sel", "seldown", "dis"]) {
         for (const piece of ["start", "body", "end"]) {
-          expect(css).toContain(`--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}: url(\"data:image/svg+xml,`);
+          expect(css).toContain(`--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}: url("./chrome/tab-bar/${segment}-${state}-${piece}.webp");`);
         }
       }
     }
@@ -79,17 +79,17 @@ describe("Atmo vector coverage", () => {
       ));
     }
 
-    // The shared toolbar recipe is a separately-owned 50px control contract.
-    // Its exact vector inputs stay pinned while NSETabBar uses a tall variant.
-    const sharedGtVectors = ["first", "middle", "last", "only"].flatMap((segment) =>
-      ["up", "down", "sel", "seldown", "dis"].map((state) => {
-        const match = css.match(new RegExp(`--nse-atmo-svg-gt-${segment}-${state}: url\\(\"([^\"]+)\"\\);`));
-        expect(match, `missing shared gt ${segment}.${state}`).not.toBeNull();
-        return match![1];
-      }),
-    );
-    expect(createHash("sha256").update(sharedGtVectors.join("\n")).digest("hex"))
-      .toBe("4bb18d3e9313187ed2225d123a300c482fcbabc4bcd598b90c63b82e2457014d");
+    // The shared toolbar recipe is a separately-owned 50px control contract,
+    // pre-rasterized to 3x Retina WebPs (153x150) to avoid SVG filter document overhead.
+    const controlsDir = path.join(process.cwd(), "src/Themes/Atmo.scostheme/Contents/Resources/chrome/controls");
+    for (const segment of ["first", "middle", "last", "only"] as const) {
+      for (const state of ["up", "down", "sel", "seldown", "dis"] as const) {
+        expect(css).toContain(`--nse-atmo-svg-gt-${segment}-${state}: url("./chrome/controls/gt-${segment}-${state}.webp");`);
+        const buf = readFileSync(path.join(controlsDir, `gt-${segment}-${state}.webp`));
+        expect(buf.toString("ascii", 0, 4)).toBe("RIFF");
+        expect(buf.toString("ascii", 8, 12)).toBe("WEBP");
+      }
+    }
 
     // The tab-only variant preserves the shared dark gt control's caption
     // paint rather than inheriting the unrelated light-radio tab-label token.
@@ -99,75 +99,17 @@ describe("Atmo vector coverage", () => {
     expect(css).toContain('>[data-nse-part="title"]:where([data-nse-role="tab"] *) {\n  color: inherit;\n}');
   });
 
-  it("gives only NSETabBar exact 72px atomic vector caps without stretching the shared 50px gt geometry", () => {
+  it("provides 3x Retina WebP tall tab chrome pieces without bloating Blink with 600-stop SVG documents", () => {
     const css = readVectorCss();
-    const tabVector = (segment: "first" | "middle" | "last" | "only", piece: "start" | "body" | "end") => {
-      const match = css.match(new RegExp(`--nse-atmo-svg-nse-tab-atmo-${segment}-up-${piece}: url\\(\\\"([^\\\"]+)\\\"\\);`));
-      expect(match, `missing tall tab vector for ${segment}.${piece}`).not.toBeNull();
-      return decodeURIComponent(match![1]);
-    };
-
-    const first = tabVector("first", "start");
-    const middle = tabVector("middle", "body");
-    const last = tabVector("last", "end");
-    const onlyStart = tabVector("only", "start");
-    const onlyEnd = tabVector("only", "end");
-
-    // The shared recipe's visible material lives between y=4 and y=46. The
-    // tab-specific recipe crops that vector-native material before uniformly
-    // scaling it to 72px; it must never fake the taller silhouette with a
-    // non-uniform background/image scale. 21 × (72 / 42) is the 36px cap.
-    // The outer source viewports are cropped to each canonical gt vector's
-    // usable bounds. Extending them into the source's clipped overscan would
-    // reintroduce a transparent gap at the adjacent tab segment.
-    expect(first).toContain("width='36' height='72'");
-    expect(middle).toContain("height='72'");
-    expect(last).toContain("width='36' height='72'");
-    expect(onlyStart).toContain("width='36' height='72'");
-    expect(onlyEnd).toContain("width='36' height='72'");
-
-    // These are path/rect clipping primitives in the generated Atmo vector
-    // recipe.  They own NSETabBar's exact circles while the untouched gt
-    // source remains the material/state provider.
-    expect(first).toContain("id='nse-tab-vector-clip'");
-    expect(first).toContain("A21 21 0 0 1 25 4");
-    expect(last).toContain("A21 21 0 0 1 26 46");
-    expect(onlyStart).toContain("A21 21");
-    expect(onlyEnd).toContain("A21 21");
-  });
-
-  it("contains every atomic outer-cap paint inside an alpha-guarded canonical arc", () => {
-    const css = readVectorCss();
-    const guards = {
-      resting: {
-        first: "M25 4H50V46H25V45.75A20.75 20.75 0 0 1 25 4.25V4Z",
-        middle: "<rect x='0' y='4' width='51' height='42' fill='white'/>",
-        last: "M1 4H26V4.25A20.75 20.75 0 0 1 26 45.75V46H1Z",
-        only: "M25 4H26V4.25A20.75 20.75 0 0 1 26 45.75V46H25V45.75A20.75 20.75 0 0 1 25 4.25V4Z",
-      },
-      // 43/64 source units is the smallest measured held-state guard that
-      // survives fractional Chromium and WebKit layouts through DPR3.
-      held: {
-        first: "M25 4H50V46H25V45.328125A20.328125 20.328125 0 0 1 25 4.671875V4Z",
-        middle: "<rect x='0' y='4' width='51' height='42' fill='white'/>",
-        last: "M1 4H26V4.671875A20.328125 20.328125 0 0 1 26 45.328125V46H1Z",
-        only: "M25 4H26V4.671875A20.328125 20.328125 0 0 1 26 45.328125V46H25V45.328125A20.328125 20.328125 0 0 1 25 4.671875V4Z",
-      },
-    } as const;
-
+    const tabBarDir = path.join(process.cwd(), "src/Themes/Atmo.scostheme/Contents/Resources/chrome/tab-bar");
     for (const segment of ["first", "middle", "last", "only"] as const) {
       for (const state of ["up", "down", "sel", "seldown", "dis"] as const) {
-        const guardedGeometry = state === "down" || state === "seldown" ? guards.held : guards.resting;
         for (const piece of ["start", "body", "end"] as const) {
-          const match = css.match(new RegExp(`--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}: url\\(\"([^\"]+)\"\\);`));
-          expect(match, `missing atomic ${segment}.${state}.${piece}`).not.toBeNull();
-          const svg = decodeURIComponent(match![1]);
-          expect(svg).toContain("id='nse-tab-vector-mask'");
-          expect(svg).toContain("maskUnits='userSpaceOnUse'");
-          expect(svg).toContain("maskContentUnits='userSpaceOnUse'");
-          expect(svg).toContain("mask-type='alpha'");
-          expect(svg).toContain("<g clip-path='url(#nse-tab-vector-clip)' mask='url(#nse-tab-vector-mask)'>");
-          expect(svg).toContain(guardedGeometry[segment]);
+          const match = css.match(new RegExp(`--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}: url\\("\\./chrome/tab-bar/${segment}-${state}-${piece}\\.webp"\\);`));
+          expect(match, `missing tall tab webp for ${segment}.${state}.${piece}`).not.toBeNull();
+          const buf = readFileSync(path.join(tabBarDir, `${segment}-${state}-${piece}.webp`));
+          expect(buf.toString("ascii", 0, 4)).toBe("RIFF");
+          expect(buf.toString("ascii", 8, 12)).toBe("WEBP");
         }
       }
     }

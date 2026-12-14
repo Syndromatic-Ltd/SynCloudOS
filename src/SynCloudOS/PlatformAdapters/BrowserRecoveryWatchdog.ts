@@ -147,13 +147,21 @@ export function createBrowserRecoveryWatchdog(runtime: SynCloudOSRuntime, option
     install() {
       if (installed || runtime.signal.aborted) return this.getStatus();
       installed = true;
-      try { worker = (options.createWorker ?? createWorker)(); } catch { worker = null; }
+      if (options.createWorker) {
+        try { worker = options.createWorker(); } catch { worker = null; }
+      } else if (runtime.environment.observeLongTasks) {
+        // Prefer zero-isolate native PerformanceObserver("longtask") over spawning
+        // a permanent 1Hz Web Worker isolate (~20 MB V8 private RAM per tab).
+        startFallback();
+      } else {
+        try { worker = createWorker(); } catch { worker = null; }
+      }
       if (worker) {
         mode = "worker";
         worker.addEventListener("message", message);
         worker.addEventListener("error", workerFailed);
         resetProbe();
-      } else startFallback();
+      } else if (mode === "unavailable") startFallback();
       document?.addEventListener("visibilitychange", resetProbe);
       document?.addEventListener("freeze", suspend);
       document?.addEventListener("resume", resume);

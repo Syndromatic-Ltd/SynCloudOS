@@ -21,41 +21,32 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-.nse-collection-container,
-:where(:scope):is(.nse-collection-container) { position: relative; }
-.nse-collection-view,
-:where(:scope):is(.nse-collection-view) {
+.nse-collection-container { position: relative; }
+.nse-collection-view {
   block-size: var(--nse-collection-block-size);
   inline-size: var(--nse-collection-inline-size);
   max-inline-size: 100%;
   overflow: auto;
   position: relative;
 }
-.nse-collection-canvas-sizer,
-:where(:scope):is(.nse-collection-canvas-sizer) {
+.nse-collection-canvas-sizer {
   min-block-size: 100%;
   display: grid;
   overflow: clip;
 }
-.nse-collection-canvas,
-:where(:scope):is(.nse-collection-canvas) { min-inline-size: 100%; position: relative; }
-.nse-collection-row,
-:where(:scope):is(.nse-collection-row) { display: contents; }
-.nse-collection-item,
-:where(:scope):is(.nse-collection-item) {
+.nse-collection-canvas { min-inline-size: 100%; position: relative; }
+.nse-collection-row { display: contents; }
+.nse-collection-item {
   box-sizing: border-box;
   position: absolute;
   overflow: hidden;
 }
-.nse-collection-view:focus-visible .nse-collection-item[data-nse-focused],
-:where(:scope):is(.nse-collection-view:focus-visible .nse-collection-item[data-nse-focused]) { outline: 1px solid currentColor; outline-offset: -1px; }
-.nse-collection-status,
-:where(:scope):is(.nse-collection-status) { padding: var(--nse-space-2, 8px); }
+.nse-collection-view:focus-visible .nse-collection-item[data-nse-focused] { outline: 1px solid currentColor; outline-offset: -1px; }
+.nse-collection-status { padding: var(--nse-space-2, 8px); }
 
 /* Cover Flow: AnimationFX draws the items into the canvas; the title and the options for assistive technology
    sit over it. */
-.nse-collection-view[data-nse-style="cover-flow"],
-:where(:scope):is(.nse-collection-view[data-nse-style="cover-flow"]) {
+.nse-collection-view[data-nse-style="cover-flow"] {
   position: relative;
   inline-size: 100%;
   block-size: 100%;
@@ -67,25 +58,20 @@
   touch-action: pan-y;
   isolation: isolate;
 }
-.nse-collection-container:has(>.nse-collection-view[data-nse-style="cover-flow"]),
-:where(:scope):is(.nse-collection-container:has(>.nse-collection-view[data-nse-style="cover-flow"])) { inline-size: 100%; block-size: 100%; }
-.nse-collection-view[data-nse-style="cover-flow"]:active,
-:where(:scope):is(.nse-collection-view[data-nse-style="cover-flow"]:active) { cursor: grabbing; }
-.nse-collection-view[data-nse-style="cover-flow"]:focus-visible,
-:where(:scope):is(.nse-collection-view[data-nse-style="cover-flow"]:focus-visible) {
+.nse-collection-container:has(>.nse-collection-view[data-nse-style="cover-flow"]) { inline-size: 100%; block-size: 100%; }
+.nse-collection-view[data-nse-style="cover-flow"]:active { cursor: grabbing; }
+.nse-collection-view[data-nse-style="cover-flow"]:focus-visible {
   outline: 2px solid rgba(140, 200, 245, 0.85);
   outline-offset: -3px;
 }
-.nse-collection-cover-flow-canvas,
-:where(:scope):is(.nse-collection-cover-flow-canvas) {
+.nse-collection-cover-flow-canvas {
   position: absolute;
   inset: 0;
   display: block;
   inline-size: 100%;
   block-size: 100%;
 }
-.nse-collection-cover-flow-snapshot,
-:where(:scope):is(.nse-collection-cover-flow-snapshot) {
+.nse-collection-cover-flow-snapshot {
   position: absolute;
   inset: 0;
   display: block;
@@ -94,8 +80,7 @@
   object-fit: cover;
   pointer-events: none;
 }
-.nse-collection-cover-flow-fallback,
-:where(:scope):is(.nse-collection-cover-flow-fallback) {
+.nse-collection-cover-flow-fallback {
   position: absolute;
   inset-inline-start: 50%;
   inset-block-start: 47%;
@@ -105,8 +90,7 @@
   border-radius: 4px;
   transform: translate(-50%, -50%);
 }
-.nse-collection-cover-flow-items,
-:where(:scope):is(.nse-collection-cover-flow-items) {
+.nse-collection-cover-flow-items {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -114,8 +98,7 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.nse-collection-cover-flow-title,
-:where(:scope):is(.nse-collection-cover-flow-title) {
+.nse-collection-cover-flow-title {
   position: absolute;
   inset-inline: 0;
   inset-block-end: clamp(8px, 2.4vh, 18px);
@@ -126,14 +109,12 @@
   text-align: center;
   pointer-events: none;
 }
-.nse-collection-cover-flow-title-text,
-:where(:scope):is(.nse-collection-cover-flow-title-text) {
+.nse-collection-cover-flow-title-text {
   font-family: inherit;
   font-size: clamp(14px, 1.5vw, 18px);
   font-weight: 700;
 }
-.nse-collection-cover-flow-subtitle,
-:where(:scope):is(.nse-collection-cover-flow-subtitle) {
+.nse-collection-cover-flow-subtitle {
   font-family: inherit;
   font-size: clamp(11px, 1.1vw, 13px);
 }

@@ -21,16 +21,14 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-.nse-table-view,
-:where(:scope):is(.nse-table-view) {
+.nse-table-view {
   position: relative;
   box-sizing: border-box;
   padding-block-start: var(--nse-safe-area-inset-top, 0px);
   overflow: auto;
 }
 
-.nse-table-view-row-menu-wrap,
-:where(:scope):is(.nse-table-view-row-menu-wrap) {
+.nse-table-view-row-menu-wrap {
   position: sticky;
   inset-inline-end: 6px;
   margin-inline-start: auto;
@@ -39,8 +37,7 @@
   z-index: 3;
 }
 
-.nse-table-view-row-menu-trigger,
-:where(:scope):is(.nse-table-view-row-menu-trigger) {
+.nse-table-view-row-menu-trigger {
   min-inline-size: 28px;
   min-block-size: 24px;
   border: 0;
@@ -51,8 +48,7 @@
   line-height: 1;
 }
 
-.nse-table-view-row-menu-popover,
-:where(:scope):is(.nse-table-view-row-menu-popover) {
+.nse-table-view-row-menu-popover {
   position: absolute;
   inset-inline-end: 0;
   inset-block-start: calc(100% + 2px);
@@ -64,8 +60,7 @@
   z-index: 20;
 }
 
-.nse-table-view-row-menu-item,
-:where(:scope):is(.nse-table-view-row-menu-item) {
+.nse-table-view-row-menu-item {
   text-align: start;
   padding: 6px 10px;
   border: 0;
@@ -75,8 +70,7 @@
   cursor: pointer;
 }
 
-.nse-table-view-swipe-actions,
-:where(:scope):is(.nse-table-view-swipe-actions) {
+.nse-table-view-swipe-actions {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
@@ -85,8 +79,7 @@
   z-index: 4;
 }
 
-.nse-table-view-swipe-action,
-:where(:scope):is(.nse-table-view-swipe-action) {
+.nse-table-view-swipe-action {
   border: 0;
   padding: 0 14px;
   font: inherit;
@@ -98,37 +91,29 @@
    narrower, so a selected row's highlight reaches the far edge (NSTableView
    fills past its last column). */
 .nse-table-view [data-nse-part="header"],
-:where(:scope):is(.nse-table-view) [data-nse-part="header"],
 .nse-table-view [data-nse-part="body"],
-:where(:scope):is(.nse-table-view) [data-nse-part="body"],
-.nse-table-view [data-nse-part="row"],
-:where(:scope):is(.nse-table-view) [data-nse-part="row"] {
+.nse-table-view [data-nse-part="row"] {
   min-inline-size: 100%;
 }
 
-.nse-table-view [data-nse-part="header"],
-:where(:scope):is(.nse-table-view) [data-nse-part="header"] {
+.nse-table-view [data-nse-part="header"] {
   z-index: 2;
 }
 
 .nse-table-view [role="columnheader"],
-:where(:scope):is(.nse-table-view) [role="columnheader"],
-.nse-table-view [role="gridcell"],
-:where(:scope):is(.nse-table-view) [role="gridcell"] {
+.nse-table-view [role="gridcell"] {
   box-sizing: border-box;
   overflow: hidden;
   min-inline-size: 0;
 }
 
-.nse-table-view [data-nse-part="column-resize-handle"],
-:where(:scope):is(.nse-table-view) [data-nse-part="column-resize-handle"] {
+.nse-table-view [data-nse-part="column-resize-handle"] {
   min-inline-size: 16px;
   min-block-size: 44px;
   touch-action: none;
 }
 
-.nse-table-view-status,
-:where(:scope):is(.nse-table-view-status) {
+.nse-table-view-status {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -137,16 +122,14 @@
 }
 
 /* viewportBlockSize="fill": the table takes its container's height, in a flex column or a sized block. */
-.nse-table-view-container[data-fill],
-:where(:scope):is(.nse-table-view-container[data-fill]) {
+.nse-table-view-container[data-fill] {
   flex: 1 1 0;
   block-size: 100%;
   min-block-size: 0;
 }
 
 /* NSTableCellView: an optional image, then the title over its detail, then a badge or accessory. */
-.nse-table-view [data-nse-part="cell-content"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"] {
+.nse-table-view [data-nse-part="cell-content"] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -154,39 +137,32 @@
   inline-size: 100%;
 }
 
-.nse-table-view [data-nse-part="cell-content"]>[data-nse-part="image"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"]>[data-nse-part="image"] {
+.nse-table-view [data-nse-part="cell-content"]>[data-nse-part="image"] {
   flex: 0 0 auto;
   inline-size: 24px;
   block-size: 24px;
   object-fit: contain;
 }
 
-.nse-table-view [data-nse-part="cell-content"] [data-nse-part="text-content"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"] [data-nse-part="text-content"] {
+.nse-table-view [data-nse-part="cell-content"] [data-nse-part="text-content"] {
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
 }
 
 .nse-table-view [data-nse-part="cell-content"] [data-nse-part="primary-text"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"] [data-nse-part="primary-text"],
-.nse-table-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+.nse-table-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.nse-table-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+.nse-table-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
   font-size: 0.85em;
 }
 
 .nse-table-view [data-nse-part="cell-content"]>[data-nse-part="badge"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"]>[data-nse-part="badge"],
-.nse-table-view [data-nse-part="cell-content"]>[data-nse-part="accessory"],
-:where(:scope):is(.nse-table-view) [data-nse-part="cell-content"]>[data-nse-part="accessory"] {
+.nse-table-view [data-nse-part="cell-content"]>[data-nse-part="accessory"] {
   flex: 0 0 auto;
   margin-inline-start: auto;
 }

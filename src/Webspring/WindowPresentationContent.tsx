@@ -105,7 +105,7 @@ export function WindowPresentationSlot({
   return <div ref={node} data-window-presentation-slot={windowId} style={{ display: "contents" }} />;
 }
 
-const MAX_RETAINED_DETACHED_WINDOWS = 2;
+const MAX_RETAINED_DETACHED_WINDOWS = 1;
 
 /** The shell owns one portal target and one React root per application window. */
 export function WindowPresentationContent({ children }: PropsWithChildren) {

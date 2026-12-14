@@ -22,14 +22,10 @@
  */
 
 [data-nse-control="combo-box"],
-:where(:scope):is([data-nse-control="combo-box"]),
-[data-nse-control="token-field"],
-:where(:scope):is([data-nse-control="token-field"]) { min-block-size: 29px; position: relative; } [data-nse-control="combo-box"] [role="listbox"],
-:where(:scope):is([data-nse-control="combo-box"]) [role="listbox"] { position: absolute; z-index: 1; }
+[data-nse-control="token-field"] { min-block-size: 29px; position: relative; } [data-nse-control="combo-box"] [role="listbox"] { position: absolute; z-index: 1; }
 
 /* The combobox well is source-resolved separately from its input semantics. */
-[data-nse-control="combo-box"]>[data-nse-part="field"],
-:where(:scope):is([data-nse-control="combo-box"])>[data-nse-part="field"] {
+[data-nse-control="combo-box"]>[data-nse-part="field"] {
   appearance: none;
   -webkit-appearance: none;
   background: transparent;

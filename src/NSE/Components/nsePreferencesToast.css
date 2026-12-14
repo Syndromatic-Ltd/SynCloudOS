@@ -42,7 +42,6 @@
               --nse-prefs-selection-colour, --nse-prefs-selection-meta-colour (dark) */
 
 .nse-prefs-backdrop,
-:where(:scope):is(.nse-prefs-backdrop),
 :where(:scope).nse-prefs-backdrop {
   position: fixed;
   inset: 0;
@@ -60,7 +59,6 @@
    them; the blurred backdrop is composited at this element's alpha, so one
    opacity animation brings both in together. */
 .nse-prefs-veil,
-:where(:scope):is(.nse-prefs-veil),
 :where(:scope).nse-prefs-veil {
   position: absolute;
   z-index: 0;
@@ -69,7 +67,6 @@
 }
 
 .nse-prefs-toast,
-:where(:scope):is(.nse-prefs-toast),
 :where(:scope).nse-prefs-toast {
   /* Strictly isolated above the blurred veil on its own compositor surface so
      mobile tile GPUs never drop panel tiles or bleed the veil through scrolled
@@ -99,7 +96,6 @@
    header went blank. Stacked grid children size it normally and it still holds
    one line tall while the pair passes through. */
 .nse-prefs-title-clip,
-:where(:scope):is(.nse-prefs-title-clip),
 :where(:scope).nse-prefs-title-clip {
   display: grid;
   overflow: hidden;
@@ -112,7 +108,6 @@
 }
 
 .nse-prefs-title,
-:where(:scope):is(.nse-prefs-title),
 :where(:scope).nse-prefs-title {
   grid-area: 1 / 1;
   justify-self: center;
@@ -127,7 +122,6 @@
    would sit inside a shrink-wrapped inline span and lose its centring while it
    travels. */
 .nse-prefs-back-slot,
-:where(:scope):is(.nse-prefs-back-slot),
 :where(:scope).nse-prefs-back-slot {
   display: grid;
   place-items: center;
@@ -135,8 +129,7 @@
 
 /* The Back accessory is as wide as it is tall so its two 25px end caps meet.
    Its fixed line-height keeps the glyph centred under the toolbar's font rules. */
-.nse-prefs-header .nse-prefs-back.nse-control-button.nse-extended-tool-button,
-:where(:scope):is(.nse-prefs-header) .nse-prefs-back.nse-control-button.nse-extended-tool-button {
+.nse-prefs-header .nse-prefs-back.nse-control-button.nse-extended-tool-button {
   position: relative;
   width: 50px;
   min-width: 50px;
@@ -157,8 +150,7 @@
    the padding box is literally ZERO wide. Absolute positioning resolves against
    that padding box, so `inset: 0` gave a 0×50 area and the arrow never showed.
    The negative side insets grow it back over the two caps to a full 50×50. */
-.nse-prefs-header .nse-prefs-back .nse-control-button-icon,
-:where(:scope):is(.nse-prefs-header) .nse-prefs-back .nse-control-button-icon {
+.nse-prefs-header .nse-prefs-back .nse-control-button-icon {
   position: absolute;
   inset: 0 -25px;
   /* The base icon rule pins 24×24 with 6px side margins. A fixed width beats
@@ -179,7 +171,6 @@
    is worse than clipping something already on its way out. The scroll belongs
    to the pane, which is only ever as tall as the box allows. */
 .nse-prefs-body,
-:where(:scope):is(.nse-prefs-body),
 :where(:scope).nse-prefs-body {
   position: relative;
   flex: 0 1 auto;
@@ -190,14 +181,12 @@
 /* One cell, both panes. Stacking them here is what lets the box resize WHILE the
    content crosses instead of after it. */
 .nse-prefs-panes,
-:where(:scope):is(.nse-prefs-panes),
 :where(:scope).nse-prefs-panes {
   display: grid;
   height: 100%;
 }
 
 .nse-prefs-pane,
-:where(:scope):is(.nse-prefs-pane),
 :where(:scope).nse-prefs-pane {
   grid-area: 1 / 1;
   min-height: 0;
@@ -209,7 +198,6 @@
    No padding of its own: the root list runs to the panel's edges and each
    detail pane insets its own content. */
 .nse-prefs-pane-content,
-:where(:scope):is(.nse-prefs-pane-content),
 :where(:scope).nse-prefs-pane-content {
   padding: 0;
 }
@@ -220,23 +208,19 @@
    the highlight reaches both sides of the panel. The toast's own overflow
    clipping rounds the last row into the bottom corners. */
 .nse-prefs-list,
-:where(:scope):is(.nse-prefs-list),
 :where(:scope).nse-prefs-list {
   display: flex;
   flex-direction: column;
 }
 
-.nse-prefs-list .nse-control-list-item,
-:where(:scope):is(.nse-prefs-list) .nse-control-list-item {
+.nse-prefs-list .nse-control-list-item {
   padding-inline: 16px;
 }
 
 /* Preferences labels identify destinations, so retain their full copy when
    enlarged or localized instead of the generic list's one-line ellipsis. */
 .nse-prefs-list .nse-control-list-primary,
-:where(:scope):is(.nse-prefs-list) .nse-control-list-primary,
-.nse-prefs-list .nse-control-list-meta,
-:where(:scope):is(.nse-prefs-list) .nse-control-list-meta {
+.nse-prefs-list .nse-control-list-meta {
   white-space: normal;
   overflow: visible;
   overflow-wrap: anywhere;
@@ -245,7 +229,6 @@
 /* Retain the list typography while making pane navigation a native keyboard
    action. The optional master switch remains a separate control. */
 .nse-prefs-pane-link,
-:where(:scope):is(.nse-prefs-pane-link),
 :where(:scope).nse-prefs-pane-link {
   appearance: none;
   border: 0;
@@ -255,7 +238,6 @@
   cursor: pointer;
 }
 .nse-prefs-pane-link:focus-visible,
-:where(:scope):is(.nse-prefs-pane-link:focus-visible),
 :where(:scope).nse-prefs-pane-link:focus-visible {
   outline-offset: 2px;
   border-radius: 2px;
@@ -268,14 +250,12 @@
    (first and last rounded items), and the
    container has to keep overflow visible for anything that escapes it.
    12px = the frame's 14px outer radius less the 2px the rows are inset by. */
-.nse-prefs-pane .nse-control-group-inner>.nse-control-list-item:first-child,
-:where(:scope):is(.nse-prefs-pane) .nse-control-group-inner>.nse-control-list-item:first-child {
+.nse-prefs-pane .nse-control-group-inner>.nse-control-list-item:first-child {
   border-top-left-radius: 12px;
   border-top-right-radius: 12px;
 }
 
-.nse-prefs-pane .nse-control-group-inner>.nse-control-list-item:last-child,
-:where(:scope):is(.nse-prefs-pane) .nse-control-group-inner>.nse-control-list-item:last-child {
+.nse-prefs-pane .nse-control-group-inner>.nse-control-list-item:last-child {
   border-bottom-left-radius: 12px;
   border-bottom-right-radius: 12px;
 }
@@ -285,7 +265,6 @@
    item pins this to the right for us; all this owns is the gap between the two
    and a fixed chevron column, so the arrows line up whatever sits beside them. */
 .nse-prefs-row-tail,
-:where(:scope):is(.nse-prefs-row-tail),
 :where(:scope).nse-prefs-row-tail {
   display: flex;
   align-items: center;
@@ -293,7 +272,6 @@
 }
 
 .nse-prefs-chevron,
-:where(:scope):is(.nse-prefs-chevron),
 :where(:scope).nse-prefs-chevron {
   display: inline-grid;
   place-items: center;
@@ -307,7 +285,6 @@
 /* An empty group box is a bug that looks like a design. Say what would be here
    instead of showing a frame with nothing in it. */
 .nse-prefs-empty,
-:where(:scope):is(.nse-prefs-empty),
 :where(:scope).nse-prefs-empty {
   display: grid;
   justify-items: center;
@@ -317,14 +294,12 @@
 }
 
 .nse-prefs-empty-title,
-:where(:scope):is(.nse-prefs-empty-title),
 :where(:scope).nse-prefs-empty-title {
   font-size: 15px;
   font-weight: 700;
 }
 
 .nse-prefs-empty-detail,
-:where(:scope):is(.nse-prefs-empty-detail),
 :where(:scope).nse-prefs-empty-detail {
   max-width: 26ch;
   font-size: 12px;
@@ -336,8 +311,7 @@
 
 /* Detail panes stack their controls; the group box inside supplies its own
    frame, so this owns rhythm and the inset the root list does without. */
-.nse-prefs-pane .nse-prefs-section,
-:where(:scope):is(.nse-prefs-pane) .nse-prefs-section {
+.nse-prefs-pane .nse-prefs-section {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -346,8 +320,7 @@
 
 /* Centred: it explains the pane as a whole rather than any one row, so ranging
    it left against the group box above reads as a caption for the last row. */
-.nse-prefs-pane .nse-prefs-note,
-:where(:scope):is(.nse-prefs-pane) .nse-prefs-note {
+.nse-prefs-pane .nse-prefs-note {
   margin: 12px auto 0;
   max-width: 32ch;
   font-size: 12px;
@@ -358,8 +331,7 @@
 /* A note that introduces the group below it rather than explaining the one
    above — "View notifications from:" in the iOS 5 sense. Stays ranged left: it
    is a list heading, and it has to line up with the rows it heads. */
-.nse-prefs-pane .nse-prefs-note-lead,
-:where(:scope):is(.nse-prefs-pane) .nse-prefs-note-lead {
+.nse-prefs-pane .nse-prefs-note-lead {
   max-width: none;
   margin: 2px 2px 8px;
   font-weight: 700;
@@ -367,7 +339,6 @@
 }
 
 .nse-prefs-app-icon,
-:where(:scope):is(.nse-prefs-app-icon),
 :where(:scope).nse-prefs-app-icon {
   width: 30px;
   height: 30px;
@@ -376,15 +347,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .nse-prefs-toast,
-:where(:scope):is(.nse-prefs-toast),
 :where(:scope).nse-prefs-toast {
     transform: none;
   }
 }
 
 /* The dark group follows the frame radius. */
-.nse-prefs-backdrop[data-mode="dark"] .nse-prefs-pane .nse-control-group-box,
-:where(:scope):is(.nse-prefs-backdrop[data-mode="dark"]) .nse-prefs-pane .nse-control-group-box {
+.nse-prefs-backdrop[data-mode="dark"] .nse-prefs-pane .nse-control-group-box {
   border-radius: 14px;
 }
 

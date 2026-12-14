@@ -22,8 +22,7 @@
  */
 
 /* Theme-neutral chrome paint-layer structure. */
-.nse-chrome-primitive,
-:where(:scope):is(.nse-chrome-primitive) {
+.nse-chrome-primitive {
   box-sizing: border-box;
   display: block;
   inset: 0;
@@ -31,8 +30,7 @@
   position: absolute;
 }
 
-.nse-chrome-primitive[data-nse-chrome-active="false"],
-:where(:scope):is(.nse-chrome-primitive[data-nse-chrome-active="false"]) {
+.nse-chrome-primitive[data-nse-chrome-active="false"] {
   display: none;
 }
 

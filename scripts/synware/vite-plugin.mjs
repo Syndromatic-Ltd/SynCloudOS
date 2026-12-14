@@ -305,6 +305,46 @@ function renderLocaleResourceMap(entries, variableNames) {
   return `Object.freeze({\n${rendered.join("\n")}\n  })`;
 }
 
+/** Lazy per-locale loader so non-Base `.locale/*.strings` files stay out of the main entry chunk until requested. */
+function renderLocaleResourceLoader(entries) {
+  if (entries.length === 0) return "undefined";
+  const folders = new Map();
+  for (const { key, file } of entries) {
+    const separator = key.indexOf("/");
+    const folderName = separator === -1 ? key : key.slice(0, separator);
+    const fileName = separator === -1 ? "" : key.slice(separator + 1);
+    const files = folders.get(folderName) ?? [];
+    files.push(`        [${quote(fileName)}, () => import(${quote(`${toViteFileImport(file)}?raw`)})],`);
+    folders.set(folderName, files);
+  }
+  const folderEntries = [...folders].map(([folderName, files]) => `      ${quote(folderName)}: [\n${files.join("\n")}\n      ],`);
+  return `async (activeLocale) => {
+      const requested = String(activeLocale || "").toLowerCase();
+      const language = requested.split(/[-_]/)[0];
+      const byFolder = {\n${folderEntries.join("\n")}\n      };
+      const matched = {};
+      const jobs = [];
+      for (const [folderName, files] of Object.entries(byFolder)) {
+        const tag = folderName.slice(0, -".locale".length).toLowerCase();
+        const tagLang = tag.split(/[-_]/)[0];
+        if (tag === requested || (language && (tag === language || tagLang === language))) {
+          const loaded = {};
+          matched[folderName] = loaded;
+          for (const [fileName, load] of files) {
+            jobs.push(load().then((mod) => { loaded[fileName] = mod.default; }));
+          }
+        }
+      }
+      if (jobs.length === 0) return {};
+      await Promise.all(jobs);
+      return matched;
+    }`;
+}
+
+function isBaseLocaleEntry(entry) {
+  return /^base\.locale\//iu.test(entry.key);
+}
+
 function renderSourceList(entries) {
   return `Object.freeze([${entries.map((entry) => quote(entry)).join(", ")}])`;
 }
@@ -331,15 +371,20 @@ function generateProjectModule(discovery) {
 
   discovery.bundles.forEach((bundle) => {
     const resourceVariables = addUrlImports(bundle.resources.resourceUrls, "url", "resource");
-    const localeVariables = addUrlImports(bundle.resources.localeResources, "raw", "locale");
+    const baseLocaleEntries = bundle.resources.localeResources.filter(isBaseLocaleEntry);
+    const lazyLocaleEntries = bundle.resources.localeResources.filter((entry) => !isBaseLocaleEntry(entry));
+    const localeVariables = addUrlImports(baseLocaleEntries, "raw", "locale");
     const fontVariables = addUrlImports(bundle.resources.fontResourceUrls, "url", "font");
     const resourceUrls = renderMap(bundle.resources.resourceUrls, resourceVariables);
+    const loaderLine = lazyLocaleEntries.length > 0
+      ? `\n    localeResourceLoader: ${renderLocaleResourceLoader(lazyLocaleEntries)},`
+      : "";
     bundleExpressions.push(`  Object.freeze({
     manifest: Object.freeze(${quote(bundle.manifest)}),
     modulePath: ${quote(bundle.modulePath)},
     loadModule: () => import(${quote(toViteFileImport(bundle.entryPath))}),
     resourceUrls: ${resourceUrls},
-    localeResources: ${renderLocaleResourceMap(bundle.resources.localeResources, localeVariables)},
+    localeResources: ${renderLocaleResourceMap(baseLocaleEntries, localeVariables)},${loaderLine}
     fontResourceUrls: ${renderMap(bundle.resources.fontResourceUrls, fontVariables)},
   })`);
   });

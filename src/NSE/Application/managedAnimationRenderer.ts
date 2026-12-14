@@ -239,7 +239,7 @@ function manage(kind:ManagedKind,owner:NSEViewController<unknown>,outlet:NSEView
     // A canvas has one context owner: AFXRenderer's, or the caller's under a display link.
     if(cached.manager.kind!==kind)throw new DOMException(kind==='renderer'?'A mounted canvas managed by a display link cannot also have a managed renderer.':'A mounted canvas with a managed renderer cannot also have a managed display link.','InvalidStateError');
     const previous=cached.manager.options;
-    if(previous.maximumQuads!==options.maximumQuads||previous.onRenderError!==options.onRenderError||previous.drawableSizeDidChange!==options.drawableSizeDidChange)throw new TypeError(kind==='renderer'?'A mounted canvas already has a renderer with different options.':'A mounted canvas already has a display link with different options.');
+    if(previous.maximumQuads!==options.maximumQuads||previous.maxPixelRatio!==options.maxPixelRatio||previous.onRenderError!==options.onRenderError||previous.drawableSizeDidChange!==options.drawableSizeDidChange)throw new TypeError(kind==='renderer'?'A mounted canvas already has a renderer with different options.':'A mounted canvas already has a display link with different options.');
     return cached.manager;
   }
   const host=getNSEOutletBinding(owner)?.fx?.animation;
@@ -253,5 +253,5 @@ export function manageNSEAnimationRenderer(owner:NSEViewController<unknown>,outl
 /** @internal Frame pacing without a context claim: the caller owns the canvas's drawing context. */
 export function manageNSEAnimationDisplayLink(owner:NSEViewController<unknown>,outlet:NSEViewOutlet<HTMLCanvasElement>,options:NSEManagedAFXDisplayLinkOptions={}):NSEManagedAFXDisplayLink {
   if('maximumQuads' in options)throw new TypeError('maximumQuads applies to managed renderers, not display links.');
-  return manage('display-link',owner,outlet,{onRenderError:options.onRenderError,drawableSizeDidChange:options.drawableSizeDidChange});
+  return manage('display-link',owner,outlet,{maxPixelRatio:options.maxPixelRatio,onRenderError:options.onRenderError,drawableSizeDidChange:options.drawableSizeDidChange});
 }

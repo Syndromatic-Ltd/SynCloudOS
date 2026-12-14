@@ -524,7 +524,8 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         const rect = host.getBoundingClientRect();
         scene.width = Math.max(1, Math.round(host.clientWidth || rect.width));
         scene.height = Math.max(1, Math.round(host.clientHeight || rect.height));
-        renderer.setViewport({ width: scene.width, height: scene.height, pixelRatio: Math.max(1, Math.min(2, host.ownerDocument.defaultView?.devicePixelRatio || 1)) });
+        const maxDpr = scene.width < 760 ? 1.25 : 1.5;
+        renderer.setViewport({ width: scene.width, height: scene.height, pixelRatio: Math.max(1, Math.min(maxDpr, host.ownerDocument.defaultView?.devicePixelRatio || 1)) });
         const frame = frameRef.current;
         if (!frame || frame.count <= 0) return;
         aimCamera(scene, frame.layout);

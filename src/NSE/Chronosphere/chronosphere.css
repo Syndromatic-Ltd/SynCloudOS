@@ -28,17 +28,14 @@
    pill sits at the bottom.
    ========================================================================== */
 
-.chronosphere-presentation,
-:where(:scope):is(.chronosphere-presentation) { position: fixed; inset: 0; z-index: 1500; overflow: hidden; pointer-events: auto; }
+.chronosphere-presentation { position: fixed; inset: 0; z-index: 1500; overflow: hidden; pointer-events: auto; }
 /* Preparation is a HUD bezel floating over the presenting window, not a page of its own. */
-.chronosphere-preparation,
-:where(:scope):is(.chronosphere-preparation) {
+.chronosphere-preparation {
   position: fixed; inset: 0; z-index: 1500;
   display: flex; align-items: center; justify-content: center;
   pointer-events: none;
 }
-.chronosphere-preparation-bezel,
-:where(:scope):is(.chronosphere-preparation-bezel) {
+.chronosphere-preparation-bezel {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   min-width: 168px; max-width: min(360px, calc(100% - 32px)); padding: 22px 24px 18px;
   border-radius: 14px;
@@ -46,22 +43,15 @@
   pointer-events: auto;
   animation: chronosphere-bezel-in 180ms ease-out both;
 }
-.chronosphere-preparation[data-nse-state="loading"] .chronosphere-preparation-bezel,
-:where(:scope):is(.chronosphere-preparation[data-nse-state="loading"]) .chronosphere-preparation-bezel { animation-delay: 120ms; }
-.chronosphere-preparation p,
-:where(:scope):is(.chronosphere-preparation) p { margin: 0; }
-.chronosphere-preparation-title,
-:where(:scope):is(.chronosphere-preparation-title) { font-size: 13px; font-weight: 600; }
-.chronosphere-preparation-error,
-:where(:scope):is(.chronosphere-preparation-error) { font-size: 12px; line-height: 1.4; }
-.chronosphere-preparation-actions,
-:where(:scope):is(.chronosphere-preparation-actions) { display: flex; gap: 8px; margin-top: 4px; }
+.chronosphere-preparation[data-nse-state="loading"] .chronosphere-preparation-bezel { animation-delay: 120ms; }
+.chronosphere-preparation p { margin: 0; }
+.chronosphere-preparation-title { font-size: 13px; font-weight: 600; }
+.chronosphere-preparation-error { font-size: 12px; line-height: 1.4; }
+.chronosphere-preparation-actions { display: flex; gap: 8px; margin-top: 4px; }
 @keyframes chronosphere-bezel-in { from { --chronosphere-preparation-opacity: 0; transform: scale(0.94); } to { --chronosphere-preparation-opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .chronosphere-preparation-bezel,
-:where(:scope):is(.chronosphere-preparation-bezel) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .chronosphere-preparation-bezel { animation: none; } }
 
-.chronosphere,
-:where(:scope):is(.chronosphere) {
+.chronosphere {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -71,16 +61,14 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.chronosphere-vortex,
-:where(:scope):is(.chronosphere-vortex) {
+.chronosphere-vortex {
   position: absolute;
   inset: 0;
   z-index: 0;
 }
 
 /* Darkens the lower frame so the cards + controls stay legible over the cosmos. */
-.chronosphere-scrim,
-:where(:scope):is(.chronosphere-scrim) {
+.chronosphere-scrim {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -89,8 +77,7 @@
 
 /* --- Receding card stack --------------------------------------------------- */
 
-.chronosphere-stage,
-:where(:scope):is(.chronosphere-stage) {
+.chronosphere-stage {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -102,13 +89,11 @@
 }
 
 /* Only the restored page crosses the returning foreground and fading present. */
-.chronosphere-stage[data-restoring="true"]>:not([data-restore-flight="true"]),
-:where(:scope):is(.chronosphere-stage[data-restoring="true"])>:not([data-restore-flight="true"]) {
+.chronosphere-stage[data-restoring="true"]>:not([data-restore-flight="true"]) {
   visibility: hidden;
 }
 
-.chronosphere-card,
-:where(:scope):is(.chronosphere-card) {
+.chronosphere-card {
   position: absolute;
   left: 50%;
   top: 58%;
@@ -128,14 +113,12 @@
   overflow: hidden;
 }
 
-.chronosphere-card[data-nse-selected],
-:where(:scope):is(.chronosphere-card[data-nse-selected]) {
+.chronosphere-card[data-nse-selected] {
   cursor: default;
 }
 
 /* Dark, non-selectable frames receding past the oldest version into the vortex. */
-.chronosphere-backframe,
-:where(:scope):is(.chronosphere-backframe) {
+.chronosphere-backframe {
   position: absolute;
   left: 50%;
   top: 58%;
@@ -148,22 +131,19 @@
 }
 
 @media (orientation: landscape) and (min-width: 760px) {
-  .chronosphere-backframe,
-:where(:scope):is(.chronosphere-backframe) {
+  .chronosphere-backframe {
     width: clamp(380px, 44vw, 660px);
     aspect-ratio: 16 / 10;
     top: 58%;
   }
 }
 
-.chronosphere-card:focus-visible,
-:where(:scope):is(.chronosphere-card:focus-visible) {
+.chronosphere-card:focus-visible {
   outline-offset: 3px;
 }
 
 /* The card "screen" — a tinted version window. */
-.chronosphere-card-surface,
-:where(:scope):is(.chronosphere-card-surface) {
+.chronosphere-card-surface {
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -171,23 +151,20 @@
 
   /* Captured live screen (the host surface / Webspring) shown on the present
    card — the real view that flew into the vortex. A scrim keeps copy legible. */
-.chronosphere-card-shot,
-:where(:scope):is(.chronosphere-card-shot) {
+.chronosphere-card-shot {
   position: absolute;
   inset: 0;
   z-index: 1;
 }
 
-.chronosphere-card-shot::after,
-:where(:scope):is(.chronosphere-card-shot)::after {
+.chronosphere-card-shot::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.chronosphere-card-statusbar,
-:where(:scope):is(.chronosphere-card-statusbar) {
+.chronosphere-card-statusbar {
   position: relative;
   z-index: 1;
   display: flex;
@@ -200,58 +177,47 @@
   letter-spacing: 0.01em;
 }
 
-.chronosphere-card-status-right,
-:where(:scope):is(.chronosphere-card-status-right) {
+.chronosphere-card-status-right {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
-.chronosphere-signal,
-:where(:scope):is(.chronosphere-signal) {
+.chronosphere-signal {
   display: inline-flex;
   align-items: flex-end;
   gap: 1.5px;
   height: 11px;
 }
 
-.chronosphere-signal i,
-:where(:scope):is(.chronosphere-signal) i {
+.chronosphere-signal i {
   width: 3px;
   border-radius: 1px;
 }
-.chronosphere-signal i:nth-child(1),
-:where(:scope):is(.chronosphere-signal) i:nth-child(1) { height: 4px; }
-.chronosphere-signal i:nth-child(2),
-:where(:scope):is(.chronosphere-signal) i:nth-child(2) { height: 6px; }
-.chronosphere-signal i:nth-child(3),
-:where(:scope):is(.chronosphere-signal) i:nth-child(3) { height: 8px; }
-.chronosphere-signal i:nth-child(4),
-:where(:scope):is(.chronosphere-signal) i:nth-child(4) { height: 11px; }
+.chronosphere-signal i:nth-child(1) { height: 4px; }
+.chronosphere-signal i:nth-child(2) { height: 6px; }
+.chronosphere-signal i:nth-child(3) { height: 8px; }
+.chronosphere-signal i:nth-child(4) { height: 11px; }
 
-.chronosphere-version-chip,
-:where(:scope):is(.chronosphere-version-chip) {
+.chronosphere-version-chip {
   font-size: 10px;
   font-weight: 700;
 }
 
-.chronosphere-battery,
-:where(:scope):is(.chronosphere-battery) {
+.chronosphere-battery {
   position: relative;
   width: 20px;
   height: 10px;
   border-radius: 3px;
 }
-.chronosphere-battery::before,
-:where(:scope):is(.chronosphere-battery)::before {
+.chronosphere-battery::before {
   content: "";
   position: absolute;
   inset: 1.5px;
   width: 70%;
   border-radius: 1px;
 }
-.chronosphere-battery::after,
-:where(:scope):is(.chronosphere-battery)::after {
+.chronosphere-battery::after {
   content: "";
   position: absolute;
   right: -3px;
@@ -262,8 +228,7 @@
   border-radius: 0 1px 1px 0;
 }
 
-.chronosphere-card-body,
-:where(:scope):is(.chronosphere-card-body) {
+.chronosphere-card-body {
   position: relative;
   z-index: 1;
   display: flex;
@@ -272,30 +237,26 @@
   padding: 18px 16px;
 }
 
-.chronosphere-card-label,
-:where(:scope):is(.chronosphere-card-label) {
+.chronosphere-card-label {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
 }
 
-.chronosphere-card-title,
-:where(:scope):is(.chronosphere-card-title) {
+.chronosphere-card-title {
   font-size: 17px;
   font-weight: 700;
   line-height: 1.2;
 }
 
-.chronosphere-card-summary,
-:where(:scope):is(.chronosphere-card-summary) {
+.chronosphere-card-summary {
   margin-top: 2px;
   font-size: 12.5px;
   line-height: 1.45;
 }
 
-.chronosphere-card-live,
-:where(:scope):is(.chronosphere-card-live) {
+.chronosphere-card-live {
   align-self: flex-start;
   margin-top: 6px;
   padding: 3px 9px;
@@ -309,8 +270,7 @@
 /* --- Pages: faces, paper, and the versions layout -------------------------- */
 
 /* A face is the app's own page, laid out at its real width and scaled to the card. */
-.chronosphere-card-face,
-:where(:scope):is(.chronosphere-card-face) {
+.chronosphere-card-face {
   position: absolute;
   left: 0;
   top: 0;
@@ -325,12 +285,10 @@
 /* Paper is a sheet, not a window: no glass rim lit from above, only the shadow a page casts
    when it is lifted off the desk, and a hairline so a white page holds its edge on white. */
 
-.chronosphere-card[data-nse-material="paper"] .chronosphere-card-shot::after,
-:where(:scope):is(.chronosphere-card[data-nse-material="paper"]) .chronosphere-card-shot::after { display: none; }
+.chronosphere-card[data-nse-material="paper"] .chronosphere-card-shot::after { display: none; }
 
 /* The present page stands on the floor of the room, in front of everything but the chrome. */
-.chronosphere-present,
-:where(:scope):is(.chronosphere-present) {
+.chronosphere-present {
   /* Above the curtain (50): the page is what lifts off the window. */
   z-index: 60 !important;
   cursor: default;
@@ -339,15 +297,12 @@
 
 /* --- Detail sheet (canonical NSE sheet / adaptive mobile stack sheet) ------ */
 
-.chronosphere-detail-sheet-layer,
-:where(:scope):is(.chronosphere-detail-sheet-layer) {
+.chronosphere-detail-sheet-layer {
   z-index: 2000;
 }
 
 .chronosphere-detail-sheet-backdrop,
-:where(:scope):is(.chronosphere-detail-sheet-backdrop),
-.chronosphere-detail-sheet-backdrop[data-nse-overlay-region="true"],
-:where(:scope):is(.chronosphere-detail-sheet-backdrop[data-nse-overlay-region="true"]) {
+.chronosphere-detail-sheet-backdrop[data-nse-overlay-region="true"] {
   position: absolute;
   inset: 0;
   z-index: 2000;
@@ -355,55 +310,47 @@
   padding: var(--nse-safe-area-inset-top, 0px) 16px 16px;
 }
 
-.chronosphere-detail.nse-sheet,
-:where(:scope):is(.chronosphere-detail.nse-sheet) {
+.chronosphere-detail.nse-sheet {
   width: min(460px, calc(100% - 32px));
   max-block-size: min(78vh, calc(100% - 24px));
   overflow-y: auto;
   text-align: start;
 }
 
-.chronosphere-detail-sheet-layer .nse-stack-sheet-card.chronosphere-detail,
-:where(:scope):is(.chronosphere-detail-sheet-layer) .nse-stack-sheet-card.chronosphere-detail {
+.chronosphere-detail-sheet-layer .nse-stack-sheet-card.chronosphere-detail {
   width: 100%;
   max-block-size: calc(100% - max(18px, var(--nse-safe-area-inset-top, 12px)) - 8px);
   overflow: hidden;
 }
 
-.chronosphere-detail-sheet-layer .nse-stack-sheet-body,
-:where(:scope):is(.chronosphere-detail-sheet-layer) .nse-stack-sheet-body {
+.chronosphere-detail-sheet-layer .nse-stack-sheet-body {
   padding: 6px 20px calc(18px + max(var(--nse-stack-sheet-keyboard-inset, 0px), env(safe-area-inset-bottom, 0px)));
 }
 
-.chronosphere-detail-head,
-:where(:scope):is(.chronosphere-detail-head) {
+.chronosphere-detail-head {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.chronosphere-detail-title,
-:where(:scope):is(.chronosphere-detail-title) {
+.chronosphere-detail-title {
   margin: 4px 0 2px;
   font-size: 20px;
   font-weight: 700;
   line-height: 1.2;
 }
 
-.chronosphere-detail-date,
-:where(:scope):is(.chronosphere-detail-date) {
+.chronosphere-detail-date {
   font-size: 12.5px;
 }
 
-.chronosphere-detail-body,
-:where(:scope):is(.chronosphere-detail-body) {
+.chronosphere-detail-body {
   margin: 14px 0;
   font-size: 13.5px;
   line-height: 1.55;
 }
 
-.chronosphere-detail-actions,
-:where(:scope):is(.chronosphere-detail-actions) {
+.chronosphere-detail-actions {
   margin-top: 16px;
 }
 
@@ -411,8 +358,7 @@
 /* The whole foreground recedes down in perspective. Its projected top edge
    clears the viewport, then the same surface returns once before dismissal. */
 
-.chronosphere-curtain,
-:where(:scope):is(.chronosphere-curtain) {
+.chronosphere-curtain {
   position: absolute;
   inset: 0;
   z-index: 50;
@@ -420,14 +366,12 @@
   pointer-events: none;
 }
 
-.chronosphere[data-nse-state="open"] .chronosphere-curtain,
-:where(:scope):is(.chronosphere[data-nse-state="open"]) .chronosphere-curtain {
+.chronosphere[data-nse-state="open"] .chronosphere-curtain {
   transform: translate3d(0, 104%, 0);
 
 }
 
-.chronosphere[data-nse-state="leaving"] .chronosphere-curtain,
-:where(:scope):is(.chronosphere[data-nse-state="leaving"]) .chronosphere-curtain {
+.chronosphere[data-nse-state="leaving"] .chronosphere-curtain {
   transform: translate3d(0, 0, 0);
 
 }
@@ -437,29 +381,24 @@
 /* --- Landscape / desktop tuning -------------------------------------------- */
 
 @media (orientation: landscape) and (min-width: 760px) {
-  .chronosphere,
-:where(:scope):is(.chronosphere) {
+  .chronosphere {
     perspective-origin: 50% 36%;
   }
   /* The Webspring *desktop* is landscape, so on desktop the version windows
      take a Finder-window 16:10 shape rather than the phone-portrait card. */
-  .chronosphere-card,
-:where(:scope):is(.chronosphere-card) {
+  .chronosphere-card {
     width: clamp(380px, 44vw, 660px);
     aspect-ratio: 16 / 10;
     top: 58%;
   }
-  .chronosphere-card-title,
-:where(:scope):is(.chronosphere-card-title) {
+  .chronosphere-card-title {
     font-size: 20px;
   }
-  .chronosphere-card-summary,
-:where(:scope):is(.chronosphere-card-summary) {
+  .chronosphere-card-summary {
     font-size: 13.5px;
     max-width: 60ch;
   }
-  .chronosphere-rail,
-:where(:scope):is(.chronosphere-rail) {
+  .chronosphere-rail {
     width: 120px;
   }
 }
@@ -468,138 +407,93 @@
 
 /* Honour safe-area insets on notched phones for the bottom pill + rail. */
 @supports (padding: var(--nse-screen-safe-area-inset-bottom)) {
-  .chronosphere-controls,
-:where(:scope):is(.chronosphere-controls) {
+  .chronosphere-controls {
     bottom: calc(clamp(18px, 4vh, 40px) + var(--nse-screen-safe-area-inset-bottom, 0px));
   }
 }
 
 /* Dark archive planes remain visible all the way to the shared vanishing point. */
-.chronosphere-backframe,
-:where(:scope):is(.chronosphere-backframe) { border-radius: 3px; }
-.chronosphere-card,
-:where(:scope):is(.chronosphere-card) { will-change: auto; transform-style: flat; }
-.chronosphere[data-travelling="true"] .chronosphere-card,
-:where(:scope):is(.chronosphere[data-travelling="true"]) .chronosphere-card { will-change: transform, opacity; }
-.chronosphere-card:not([data-nse-selected]),
-:where(:scope):is(.chronosphere-card:not([data-nse-selected])) { cursor: pointer; }
-.chronosphere-pane-caption,
-:where(:scope):is(.chronosphere-pane-caption) {
+.chronosphere-backframe { border-radius: 3px; }
+.chronosphere-card { will-change: auto; transform-style: flat; }
+.chronosphere[data-travelling="true"] .chronosphere-card { will-change: transform, opacity; }
+.chronosphere-card:not([data-nse-selected]) { cursor: pointer; }
+.chronosphere-pane-caption {
   position:absolute; z-index:4; display:flex; flex-direction:column; align-items:center; gap:4px;
   transform:translateX(-50%); width:34%; pointer-events:none; text-align:center; font-size:13px;
 }
-.chronosphere-pane-caption strong,
-:where(:scope):is(.chronosphere-pane-caption) strong { font-weight:600; }
-.chronosphere-pane-caption span,
-:where(:scope):is(.chronosphere-pane-caption) span { font-size:11px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.chronosphere-controls,
-:where(:scope):is(.chronosphere-controls) { position:absolute; z-index:5; pointer-events:none; }
-.chronosphere-navigation,
-:where(:scope):is(.chronosphere-navigation) {
+.chronosphere-pane-caption strong { font-weight:600; }
+.chronosphere-pane-caption span { font-size:11px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chronosphere-controls { position:absolute; z-index:5; pointer-events:none; }
+.chronosphere-navigation {
   right:clamp(110px, 12vw, 240px); bottom:90px; display:flex; flex-direction:column; gap:0;
 }
 /* Chronosphere's own raised arrows, standing on the shelf's ground plane. */
-.chronosphere-time-arrow,
-:where(:scope):is(.chronosphere-time-arrow) {
+.chronosphere-time-arrow {
   appearance:none; width:88px; height:54px; padding:0; cursor:pointer;
   pointer-events:auto;
   transition:filter 120ms, opacity 120ms;
 }
-.chronosphere-time-arrow svg,
-:where(:scope):is(.chronosphere-time-arrow) svg { width:100%; height:100%; overflow:visible; }
-.chronosphere-time-arrow-present,
-:where(:scope):is(.chronosphere-time-arrow-present) { margin-top:-7px; margin-left:34px; }
-.chronosphere-time-arrow:disabled,
-:where(:scope):is(.chronosphere-time-arrow:disabled) { cursor:default; }
-.chronosphere-time-arrow:focus-visible,
-:where(:scope):is(.chronosphere-time-arrow:focus-visible) { outline-offset:5px; border-radius:5px; }
+.chronosphere-time-arrow svg { width:100%; height:100%; overflow:visible; }
+.chronosphere-time-arrow-present { margin-top:-7px; margin-left:34px; }
+.chronosphere-time-arrow:disabled { cursor:default; }
+.chronosphere-time-arrow:focus-visible { outline-offset:5px; border-radius:5px; }
 /* Glass, lettering and control segments share one projected surface. */
-.chronosphere-floor,
-:where(:scope):is(.chronosphere-floor) {
+.chronosphere-floor {
   left:12px; right:12px; bottom:calc(9px + var(--nse-screen-safe-area-inset-bottom, 0px)); height:54px;
   display:grid; grid-template-columns:minmax(96px, 12%) 1fr minmax(96px, 12%); align-items:stretch;
   transform:perspective(800px) rotateX(34deg); transform-origin:50% 100%;
   border-radius:13px 13px 5px 5px;
 }
-.chronosphere-floor-glass,
-:where(:scope):is(.chronosphere-floor-glass) {
+.chronosphere-floor-glass {
   position:absolute; inset:0; pointer-events:none; border-radius:13px 13px 5px 5px;
   overflow:hidden;
 }
 .chronosphere-floor .chronosphere-floor-action.nse-control-button,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action.nse-control-button,
-.chronosphere-floor .chronosphere-floor-action,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action {
+.chronosphere-floor .chronosphere-floor-action {
   position:relative; z-index:2; pointer-events:auto; align-self:stretch; min-height:0; height:100%; margin:0; border-radius:0;
   font-family:inherit; font-size:15px; font-style:normal; font-weight:600; line-height:1.2;
   padding:0 18px; transform:none;
 }
-.chronosphere-floor .chronosphere-floor-action .nse-control-button-label,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action .nse-control-button-label { font:inherit; }
+.chronosphere-floor .chronosphere-floor-action .nse-control-button-label { font:inherit; }
 .chronosphere-floor .chronosphere-floor-action::before,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action::before,
-.chronosphere-floor .chronosphere-floor-action::after,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action::after { display:none; }
-.chronosphere-floor .chronosphere-floor-action.chronosphere-floor-exit,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action.chronosphere-floor-exit { border-radius:13px 0 0 5px; }
-.chronosphere-floor .chronosphere-floor-action.chronosphere-floor-restore,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action.chronosphere-floor-restore { border-radius:0 13px 5px 0; }
-.chronosphere-floor-date,
-:where(:scope):is(.chronosphere-floor-date) {
+.chronosphere-floor .chronosphere-floor-action::after { display:none; }
+.chronosphere-floor .chronosphere-floor-action.chronosphere-floor-exit { border-radius:13px 0 0 5px; }
+.chronosphere-floor .chronosphere-floor-action.chronosphere-floor-restore { border-radius:0 13px 5px 0; }
+.chronosphere-floor-date {
   appearance:none; font-family:inherit;
   position:relative; z-index:2; pointer-events:auto; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:1px; cursor:pointer; min-width:0; padding:0 8px;
 }
-.chronosphere-floor-date strong,
-:where(:scope):is(.chronosphere-floor-date) strong { font-size:17px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:100%; }
-.chronosphere-floor-date span,
-:where(:scope):is(.chronosphere-floor-date) span { font-size:10px; }
+.chronosphere-floor-date strong { font-size:17px; font-weight:600; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:100%; }
+.chronosphere-floor-date span { font-size:10px; }
 .chronosphere[data-nse-state="entering"] .chronosphere-pane-caption,
-:where(:scope):is(.chronosphere[data-nse-state="entering"]) .chronosphere-pane-caption,
-.chronosphere[data-nse-state="leaving"] .chronosphere-pane-caption,
-:where(:scope):is(.chronosphere[data-nse-state="leaving"]) .chronosphere-pane-caption { visibility:hidden; }
+.chronosphere[data-nse-state="leaving"] .chronosphere-pane-caption { visibility:hidden; }
 @media (max-width:759px) {
-  .chronosphere-pane-caption,
-:where(:scope):is(.chronosphere-pane-caption) { width:64%; }
+  .chronosphere-pane-caption { width:64%; }
   /* Place navigation arrows on the right edge on phones, collinear on the
      same 3D ground plane and clear of the ruler ticks. */
-  .chronosphere-navigation,
-:where(:scope):is(.chronosphere-navigation) { left:auto; right:20px; bottom:88px; }
-  .chronosphere-time-arrow-present,
-:where(:scope):is(.chronosphere-time-arrow-present) { margin-top:-9px; margin-left:30px; }
+  .chronosphere-navigation { left:auto; right:20px; bottom:88px; }
+  .chronosphere-time-arrow-present { margin-top:-9px; margin-left:30px; }
   .chronosphere-card,
-:where(:scope):is(.chronosphere-card),
-  .chronosphere-backframe,
-:where(:scope):is(.chronosphere-backframe) { width:clamp(180px, min(30vh, 100vw - 176px), 340px); }
-  .chronosphere-time-arrow,
-:where(:scope):is(.chronosphere-time-arrow) { width:57px; height:38px; }
-  .chronosphere-floor,
-:where(:scope):is(.chronosphere-floor) {
+.chronosphere-backframe { width:clamp(180px, min(30vh, 100vw - 176px), 340px); }
+  .chronosphere-time-arrow { width:57px; height:38px; }
+  .chronosphere-floor {
     left:6px; right:6px; grid-template-columns:78px 1fr 78px; height:52px;
     backface-visibility:hidden; isolation:isolate;
   }
-  .chronosphere-floor .chronosphere-floor-action.nse-control-button,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action.nse-control-button { padding:0 8px; font-size:13px; }
-  .chronosphere-floor-date strong,
-:where(:scope):is(.chronosphere-floor-date) strong { font-size:12px; }
-  .chronosphere-floor-date span,
-:where(:scope):is(.chronosphere-floor-date) span { font-size:9px; }
+  .chronosphere-floor .chronosphere-floor-action.nse-control-button { padding:0 8px; font-size:13px; }
+  .chronosphere-floor-date strong { font-size:12px; }
+  .chronosphere-floor-date span { font-size:9px; }
 }
 @media (max-height:600px) {
-  .chronosphere-pane-caption span,
-:where(:scope):is(.chronosphere-pane-caption) span { display:none; }
-  .chronosphere-navigation,
-:where(:scope):is(.chronosphere-navigation) { bottom:76px; flex-direction:row; }
-  .chronosphere-time-arrow,
-:where(:scope):is(.chronosphere-time-arrow) { width:50px; height:36px; }
+  .chronosphere-pane-caption span { display:none; }
+  .chronosphere-navigation { bottom:76px; flex-direction:row; }
+  .chronosphere-time-arrow { width:50px; height:36px; }
 }
 /* Parts that supply their own focus ring reset the browser outline. */
 .chronosphere:focus,
-:where(:scope):is(.chronosphere:focus),
 .chronosphere-floor .chronosphere-floor-action:focus,
-:where(:scope):is(.chronosphere-floor) .chronosphere-floor-action:focus,
-.chronosphere-floor-date:focus,
-:where(:scope):is(.chronosphere-floor-date:focus) {
+.chronosphere-floor-date:focus {
   outline: none;
 }
 

@@ -22,11 +22,8 @@
  */
 
 .nse-layout-flex,
-:where(:scope):is(.nse-layout-flex),
 .nse-layout-stack,
-:where(:scope):is(.nse-layout-stack),
-.nse-layout-inline,
-:where(:scope):is(.nse-layout-inline) {
+.nse-layout-inline {
   box-sizing: border-box;
 }
 

@@ -1,6 +1,5 @@
 /* SynCloudOS — Copyright © 2026 Syndromatic Ltd. AGPL-3.0-or-later. */
-[data-nse-part="shadow"]:where([data-nse-part="image"][data-nse-role="artwork"] > *),
-:where(:scope):is([data-nse-part="shadow"]:where([data-nse-part="image"][data-nse-role="artwork"] > *)) {
+[data-nse-part="shadow"]:where([data-nse-part="image"][data-nse-role="artwork"] > *) {
   opacity: 0;
   filter:
     brightness(1.42)

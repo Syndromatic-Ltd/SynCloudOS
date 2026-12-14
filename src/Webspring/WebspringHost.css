@@ -938,12 +938,14 @@
   perspective-origin: 50% 46%;
 }
 
-/* During a 3D MultiSwitch, suspend live backdrop-filter readbacks on both
-   transforming planes so mobile tile GPUs (Adreno/Mali) never corrupt or
-   stall the 3D compositor surfaces. */
+/* During a 3D MultiSwitch or full-screen modal, suspend live backdrop-filter
+   readbacks on occluded planes so mobile tile GPUs never stack blur passes. */
 .webspring-apps-container[data-multiswitching="true"] *,
 .webspring-apps-container[data-multiswitching="true"] *::before,
-.webspring-apps-container[data-multiswitching="true"] *::after {
+.webspring-apps-container[data-multiswitching="true"] *::after,
+:root[data-nse-modal-open="true"] .webspring-apps-container *,
+:root[data-nse-modal-open="true"] .webspring-apps-container *::before,
+:root[data-nse-modal-open="true"] .webspring-apps-container *::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -1020,6 +1022,13 @@
   z-index: 112;
   pointer-events: auto;
   overflow: hidden;
+}
+
+/* Release compositor/GPU tiles for occluded stage frames that are neither
+   animating in a MultiSwitch nor pre-staged for launch decode. */
+.webspring-app-view-frame[aria-hidden="true"]:not([data-nse-transition]):not([data-launch-staged="true"]) {
+  visibility: hidden;
+  content-visibility: hidden;
 }
 
 /* The stage is the launcher's sibling, so it reads the launch phase through :has(). */
