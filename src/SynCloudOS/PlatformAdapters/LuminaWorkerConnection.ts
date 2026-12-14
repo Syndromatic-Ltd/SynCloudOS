@@ -111,7 +111,7 @@ export class LuminaWorkerConnection {
   constructor(options: LuminaWorkerConnectionOptions) {
     if (typeof options?.createWorker !== "function") throw new TypeError("Lumina worker connection requires a worker factory.");
     this.#options = options;
-    this.#idleMilliseconds = options.setTimeout && options.clearTimeout ? options.idleMilliseconds ?? 30_000 : 0;
+    this.#idleMilliseconds = options.setTimeout && options.clearTimeout ? options.idleMilliseconds ?? 4_000 : 0;
     if (!Number.isSafeInteger(this.#idleMilliseconds) || this.#idleMilliseconds < 0) throw new RangeError("Lumina worker idle delay must be a nonnegative safe integer.");
   }
 

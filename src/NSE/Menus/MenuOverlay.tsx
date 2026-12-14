@@ -20,6 +20,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { NSEPopup, useNSEOverlayProvider } from "../Overlays";
+import { useNSEModalOcclusion } from "../Overlays/modalOcclusion";
 import type { OverlayDismissReason } from "../Overlays";
 import type { OverlayAnchorPoint } from "../Overlays/computeOverlayPosition";
 import type { NSEMenu } from "./NSEMenu";
@@ -57,6 +58,7 @@ export interface MenuOverlayProps {
  */
 export function MenuOverlay({ overlay, controller, open, anchor, anchorPoint, labelledBy, kind = "menu", presentationMode = "responsive", viewportCornerBleed, appearance = "default", className, exitDuration, restoreFocus = true, children, onOpenChange }: MenuOverlayProps) {
   const { runtime } = useNSEOverlayProvider();
+  useNSEModalOcclusion(open);
   if (!overlay.id.trim()) throw new TypeError("NSE menu overlay IDs must not be empty.");
   if (!overlay.parentResponderId.trim()) throw new TypeError("NSE menu overlays require a parent responder ID.");
   const subscribePresentation = useCallback((listener: () => void) => (open ? runtime.environment.presentation.subscribe(listener) : () => undefined), [open, runtime]);

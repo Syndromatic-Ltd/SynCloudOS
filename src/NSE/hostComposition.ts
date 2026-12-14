@@ -35,6 +35,7 @@ export {
 export { resolveNSEFocusReturnTarget, isWithinNSEFocusOrigin } from "./Focus/focusOrigin";
 export { isNSEDOMNode, isNSEDOMElement, isNSEHTMLElement } from "./Focus/domRealm";
 export { PresentingDocumentContext } from "./Overlays/presentingDocument";
+export { useNSEModalOcclusion } from "./Overlays/modalOcclusion";
 
 export { AlertSurface } from "./Components/NSEAlertSurface";
 

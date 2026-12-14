@@ -95,6 +95,7 @@
   pointer-events: auto;
   transform-origin: center;
   translate: -50% -50%;
+  backface-visibility: hidden;
   isolation: isolate;
 }
 

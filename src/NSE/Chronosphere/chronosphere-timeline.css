@@ -64,9 +64,24 @@
   list-style: none;
 }
 
-.chronosphere-timeline-track::before,
-:where(:scope):is(.chronosphere-timeline-track)::before {
-  content: ""; position: absolute; top: 0; bottom: 0; right: 6px; width: 11px; pointer-events: none;
+.chronosphere-timeline-fillers,
+:where(:scope):is(.chronosphere-timeline-fillers) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.chronosphere-timeline-filler,
+:where(:scope):is(.chronosphere-timeline-filler) {
+  position: absolute;
+  right: 6px;
+  width: calc(10px + var(--timeline-magnify, 0) * 16px);
+  height: 1px;
+  transform: translateY(-50%);
+  opacity: calc(0.36 + var(--timeline-magnify, 0) * 0.54);
+  pointer-events: none;
 }
 
 .chronosphere-timeline-tick,

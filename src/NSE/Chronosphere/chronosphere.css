@@ -547,23 +547,28 @@
 @media (max-width:759px) {
   .chronosphere-pane-caption,
 :where(:scope):is(.chronosphere-pane-caption) { width:64%; }
+  /* Place navigation arrows on the right edge on phones, clear of the ruler ticks. */
   .chronosphere-navigation,
-:where(:scope):is(.chronosphere-navigation) { left:14px; right:auto; bottom:90px; }
-  /* The ruler owns the right edge, so the arrows take the left and the card narrows between them. */
+:where(:scope):is(.chronosphere-navigation) { left:auto; right:28px; bottom:88px; }
   .chronosphere-time-arrow-present,
-:where(:scope):is(.chronosphere-time-arrow-present) { margin-left:20px; }
+:where(:scope):is(.chronosphere-time-arrow-present) { margin-left:16px; }
   .chronosphere-card,
 :where(:scope):is(.chronosphere-card),
   .chronosphere-backframe,
-:where(:scope):is(.chronosphere-backframe) { width:clamp(180px, min(30vh, 100vw - 190px), 340px); }
+:where(:scope):is(.chronosphere-backframe) { width:clamp(180px, min(30vh, 100vw - 176px), 340px); }
   .chronosphere-detail,
 :where(:scope):is(.chronosphere-detail) { padding:calc(12px + var(--nse-screen-safe-area-inset-top, 0px)) 12px calc(12px + var(--nse-screen-safe-area-inset-bottom, 0px)); }
   .chronosphere-detail-card,
 :where(:scope):is(.chronosphere-detail-card) { max-height:100%; padding:22px 20px 16px; }
   .chronosphere-time-arrow,
 :where(:scope):is(.chronosphere-time-arrow) { width:55px; height:40px; }
+  /* Keep the mobile control bar on a flat 2D plane over the WebGL2 Vortex canvas
+     so mobile tile GPUs (Adreno/Mali) never corrupt or clip nearby tiles. */
   .chronosphere-floor,
-:where(:scope):is(.chronosphere-floor) { left:6px; right:6px; grid-template-columns:78px 1fr 78px; height:52px; }
+:where(:scope):is(.chronosphere-floor) {
+    left:6px; right:6px; grid-template-columns:78px 1fr 78px; height:52px;
+    transform:translateZ(0); isolation:isolate;
+  }
   .chronosphere-floor .chronosphere-floor-action.nse-control-button,
 :where(:scope):is(.chronosphere-floor) .chronosphere-floor-action.nse-control-button { padding:0 8px; font-size:13px; }
   .chronosphere-floor-date strong,

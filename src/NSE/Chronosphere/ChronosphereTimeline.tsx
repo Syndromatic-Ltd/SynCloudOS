@@ -37,6 +37,8 @@ interface ChronosphereTimelineProps {
 const HIT_HEIGHT = 24;
 const LENS_RADIUS = 96;
 const LENS_EXPANSION = 0.8;
+const TARGET_FILLER_STEP = 14;
+const MAX_FILLERS_PER_GAP = 18;
 // Room for the lens's maximum displacement plus half an expanded hit target.
 const EDGE = 60;
 const OVERSCAN = LENS_RADIUS + EDGE;
@@ -179,6 +181,27 @@ export const ChronosphereTimeline = memo(function ChronosphereTimeline({
   if (focusedIndex !== null && focusedIndex < count) mounted.add(focusedIndex);
   const ordered = [...mounted].sort((a, b) => b - a);
   const tabStop = focusedIndex !== null && focusedIndex < count ? focusedIndex : selected;
+  // Adaptive minor filler ticks fill gaps between entries (more fillers when fewer
+  // items exist, fewer when entries are dense) and deform with the same parabolic lens.
+  const fillersPerGap = count > 1 && height > 0
+    ? clamp(Math.round(pitch / TARGET_FILLER_STEP) - 1, 0, MAX_FILLERS_PER_GAP)
+    : 0;
+  const visibleMinY = viewport.scrollTop - OVERSCAN;
+  const visibleMaxY = viewport.scrollTop + height + OVERSCAN;
+  const fillers: Array<{ readonly key: string; readonly base: number }> = [];
+  if (fillersPerGap > 0) {
+    const firstGapRow = clamp(start - 1, 0, Math.max(0, count - 2));
+    const lastGapRow = clamp(end, 0, Math.max(0, count - 2));
+    for (let row = firstGapRow; row <= lastGapRow; row++) {
+      const topY = firstCenter + row * pitch;
+      for (let step = 1; step <= fillersPerGap; step++) {
+        const base = topY + (pitch * step) / (fillersPerGap + 1);
+        if (base >= visibleMinY && base <= visibleMaxY) {
+          fillers.push({ key: `f-${row}-${step}`, base });
+        }
+      }
+    }
+  }
 
   return <div className="chronosphere-rail chronosphere-timeline" data-nse-part="accessory" data-nse-role="timeline" role="group" aria-label={label}
     aria-hidden={!visible || undefined} inert={!visible || !count} data-reduced-motion={reducedMotion}
@@ -208,6 +231,16 @@ export const ChronosphereTimeline = memo(function ChronosphereTimeline({
           if (pointerY.current === null) aim(null);
         }
       }}>
+      <div className="chronosphere-timeline-fillers" aria-hidden="true" style={{ height: `${trackHeight}px` }}>
+        {fillers.map(({ key, base }) => {
+          const distance = base - lens.center;
+          const magnify = reducedMotion ? 0 : lens.amount * (Math.abs(distance) < LENS_RADIUS
+            ? (1 + Math.cos(Math.PI * distance / LENS_RADIUS)) / 2 : 0);
+          const top = base + (reducedMotion ? 0 : lens.amount * lensOffset(distance));
+          return <span key={key} className="chronosphere-timeline-filler" data-nse-part="tick" data-nse-role="timeline-filler"
+            style={{ top: `${top}px`, "--timeline-magnify": magnify } as CSSProperties} />;
+        })}
+      </div>
       <ol className="chronosphere-timeline-track" data-nse-part="track" data-nse-role="timeline" role="list" style={{ height: `${trackHeight}px` }}>
         {ordered.map(index => {
           const entry = entries[index], base = position(index), distance = base - lens.center;

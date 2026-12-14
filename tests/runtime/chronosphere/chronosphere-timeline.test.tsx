@@ -169,4 +169,19 @@ describe("Chronosphere edge timeline", () => {
     await act(async () => signal.abort()); expect(frames.size).toBe(0);
     await act(async () => move(200)); expect(frames.size).toBe(0);
   });
+
+  it("renders adaptive minor filler ticks that zoom parabolically with the pointer lens", async () => {
+    await render(history(4), { activeIndex: 0 });
+    const sparseFillers = [...container.querySelectorAll<HTMLElement>(".chronosphere-timeline-filler")];
+    expect(sparseFillers.length).toBeGreaterThan(20);
+    const midFiller = sparseFillers[Math.floor(sparseFillers.length / 2)]!;
+    const baseTop = Number.parseFloat(midFiller.style.top);
+    await act(async () => move(baseTop));
+    await settle();
+    expect(Number.parseFloat(midFiller.style.getPropertyValue("--timeline-magnify"))).toBeGreaterThan(0.8);
+    // Denser histories generate fewer fillers per gap.
+    await render(history(40), { activeIndex: 0 });
+    const denseFillers = container.querySelectorAll(".chronosphere-timeline-filler");
+    expect(denseFillers.length).toBeLessThan(sparseFillers.length);
+  });
 });

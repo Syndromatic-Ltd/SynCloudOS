@@ -34,6 +34,8 @@
   --nse-menu-row-inline-padding: 8px;
   display: grid;
   position: relative;
+  isolation: isolate;
+  backface-visibility: hidden;
   min-inline-size: 12rem;
   padding: 4px;
   border-radius: 8px;

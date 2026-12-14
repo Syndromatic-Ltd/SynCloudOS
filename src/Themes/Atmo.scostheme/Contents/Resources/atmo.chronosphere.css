@@ -390,9 +390,10 @@
   color: #fff;
 }
 
-[data-nse-part="track"]:where([data-nse-role="timeline"])::before,
-:where(:scope):is([data-nse-part="track"]:where([data-nse-role="timeline"]))::before {
-  background: repeating-linear-gradient(180deg, rgba(222, 237, 238, .36) 0 1px, transparent 1px 15px);
+[data-nse-part="tick"]:where([data-nse-role="timeline-filler"]),
+:where(:scope):is([data-nse-part="tick"]:where([data-nse-role="timeline-filler"])) {
+  background: rgba(222, 237, 238, 1);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 65%);
 }
 
 [data-nse-part="button"]:where([data-nse-role="timeline"]),
@@ -442,6 +443,20 @@
 }
 
 @media (max-width: 759px) {
+  /* Disable backdrop-filter readback over the WebGL2 Vortex canvas on mobile GPUs
+     to prevent Adreno/Mali tile glitches and cut per-frame offscreen passes. */
+  [data-nse-part="bezel"]:where([data-nse-role="preparation"]),
+  :where(:scope):is([data-nse-part="bezel"]:where([data-nse-role="preparation"])) {
+    background: rgba(16, 20, 26, 0.94);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  [data-nse-part="backdrop"]:where([data-nse-role="details"]),
+  :where(:scope):is([data-nse-part="backdrop"]:where([data-nse-role="details"])) {
+    background: rgba(2, 5, 10, 0.78);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
   /* Bound stacked shadow aprons on mobile GPUs so receding planes do not bloat tile VRAM. */
   [data-nse-part="cell"]:where([data-nse-role="stack"]),
   :where(:scope):is([data-nse-part="cell"]:where([data-nse-role="stack"])) {

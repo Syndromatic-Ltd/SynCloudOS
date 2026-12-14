@@ -18,9 +18,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { SystemSurfaceAppearance } from "../NSE/hostComposition";
+import { SystemSurfaceAppearance, useNSEModalOcclusion, useNSEThemeInteraction } from "../NSE/hostComposition";
 import { nseControlHooks } from "../NSE/NSE";
-import { useNSEThemeInteraction } from "../NSE/hostComposition";
 import { normalizeBundleIdentifier } from "../SynCloudOS/Identity/bundleIdentifier.mjs";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import {
@@ -101,6 +100,7 @@ export function WebspringQuickSwitchView({
   selectedAppId = null
 }: WebspringQuickSwitchViewProps) {
   const feedback = useNSEFeedback();
+  useNSEModalOcclusion(open);
 
   const quickSwitchId = useId();
   const runtime = useKernelSynCloudOS();

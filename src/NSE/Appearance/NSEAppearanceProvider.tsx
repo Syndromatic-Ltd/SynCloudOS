@@ -133,14 +133,17 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
     });
   };
 
-  // Phase 0: Immediately preload first-paint tabbar SVGs into browser image
-  // memory cache at high priority (no idle delay, zero SVGImage DOM nodes).
+  // Phase 0: Warm first-paint tabbar SVGs into HTTP cache via fetch without
+  // forcing Blink to instantiate 24 SVGImage Documents (~11k DOM nodes) on
+  // screens without a tab bar. Promote <link rel="preload"> only when a tab
+  // bar is actually mounted.
+  const hasTabView = Boolean(element.querySelector('[data-nse-control="tab-view"]'));
   const initialStyle = view.getComputedStyle(element);
   const firstPaintBatch: Promise<unknown>[] = [];
   for (const token of ATMO_FIRST_PAINT_VECTOR_TOKENS) {
     const url = extractCssUrl(initialStyle.getPropertyValue(token));
     if (!url || url.startsWith("data:")) continue;
-    ensureImagePreloadLink(doc, url);
+    if (hasTabView) ensureImagePreloadLink(doc, url);
     if (warmedVectorUrls.has(url)) continue;
     warmedVectorUrls.add(url);
     firstPaintBatch.push(view.fetch(url, { credentials: "same-origin" }).catch(() => undefined));

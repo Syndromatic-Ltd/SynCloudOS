@@ -54,8 +54,6 @@ const appScopedErrorCodes = new Set([
 ]);
 const siteScopedErrorCodes = new Set(["ROUTE_NOT_FOUND", "UNRECOVERABLE_LOGIN_SESSION_MISMATCH", "SITE_NOT_RESPONDING"]);
 
-const systemAlertIconSources = [cautionIcon, synCloudOSLogo] as const;
-
 function ActionButton({ children, onClick, appearance, keyEquivalent }: {
   children: ReactNode;
   onClick: () => void;
@@ -65,14 +63,12 @@ function ActionButton({ children, onClick, appearance, keyEquivalent }: {
   return <NSEButton title={children} appearance={appearance} keyEquivalent={keyEquivalent} className="nse-system-alert-action-button" onClick={onClick} />;
 }
 
+/**
+ * Alert icons are loaded on demand when a SystemAlert actually opens rather
+ * than pre-decoding 1024x1024 RGBA bitmaps (~8 MB) into the DOM at boot.
+ */
 export function SystemAlertAssetCache() {
-  return (
-    <div hidden aria-hidden="true" data-system-alert-asset-cache>
-      {systemAlertIconSources.map((src) => (
-        <img key={src} src={src} alt="" decoding="async" fetchPriority="low" />
-      ))}
-    </div>
-  );
+  return null;
 }
 
 /**

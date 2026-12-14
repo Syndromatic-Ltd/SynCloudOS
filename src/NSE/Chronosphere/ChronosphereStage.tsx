@@ -402,10 +402,10 @@ export function ChronosphereStage<TDetail = unknown>({
   const shownIndex = Math.max(0, Math.min(browsed.length - 1, Math.round(travel.position)));
   const front = { x: geometry?.stackX ?? (viewport?.width ?? 1000) / 2, y: geometry?.stackY ?? (viewport?.height ?? 800) * 0.58 };
   const core = { x: (viewport?.width ?? 1000) * 0.5, y: (viewport?.height ?? 800) * CHRONOSPHERE_VORTEX_OVERRIDES.core.anchorY };
-  // Keep real pages throughout the visible archive while bounding mobile GPU
-  // layer counts so Adreno/Mali tile compositors never exhaust VRAM.
-  const maxVisibleCards = compact ? 10 : 24;
-  const maxStackDepth = compact ? 12 : 28;
+  // Keep real pages throughout the visible archive while bounding GPU
+  // layer counts so Adreno/Mali tile compositors and desktop VRAM stay lean.
+  const maxVisibleCards = compact ? 6 : 18;
+  const maxStackDepth = compact ? 8 : 22;
   const slots: ChronosphereDepthSlot<TDetail>[] = [];
   for (let index = Math.max(0, Math.floor(travel.position) - 1); index < Math.min(browsed.length, Math.floor(travel.position) + maxVisibleCards); index++) {
     const depth = index - travel.position;
@@ -537,7 +537,7 @@ export function ChronosphereStage<TDetail = unknown>({
         preparedImages={preparedImages}
         active={!detailOpen}
         eager
-        maxDpr={compact ? 1 : 2}
+        maxDpr={compact ? 1 : 1.5}
         preset="chronosphere"
         presetOverrides={compact ? CHRONOSPHERE_VORTEX_COMPACT_OVERRIDES : CHRONOSPHERE_VORTEX_OVERRIDES}
         reducedMotion={reducedMotion ? "static" : "system"}
@@ -646,8 +646,9 @@ export function ChronosphereStage<TDetail = unknown>({
       </div>
 
       {/* The complete launching foreground recedes down and into the galaxy,
-          then returns to its original plane once on exit. */}
-      {motion ? (
+          then returns to its original plane once on exit. Release its full-screen
+          GPU layer once the entrance glide has settled. */}
+      {motion && (stage !== "open" || !reflectionReady) ? (
         <div
           className="chronosphere-curtain" data-nse-part="surface" data-nse-role="transition"
           aria-hidden="true"

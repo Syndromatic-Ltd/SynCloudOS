@@ -74,6 +74,14 @@
   transform: scale(1.06);
 }
 
+/* While an application covers the Board, suspend background Board painting and
+   compositing layers unless Chronosphere is actively snapshotting the resting home. */
+:not([data-webspring-capture-rest="true"]) > .webspring-board[data-nse-presentation="covered"] .webspring-board-material,
+:not([data-webspring-capture-rest="true"]) > .webspring-board[data-nse-presentation="covered"] .webspring-board-pages {
+  visibility: hidden;
+  content-visibility: hidden;
+}
+
 .webspring-board-brand {
   display: flex;
   align-items: center;

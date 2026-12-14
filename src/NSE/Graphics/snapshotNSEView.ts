@@ -133,7 +133,8 @@ export async function renderNSEViewSnapshot(element: Element, options: NSEViewSn
   signal?.throwIfAborted();
   if (!element.isConnected) throw new TypeError("snapshotNSEView needs an element that is in the document.");
   const view = element.ownerDocument.defaultView;
-  const scale = options.scale ?? Math.min(view?.devicePixelRatio || 1, 2);
+  const maxAutoScale = view && view.innerWidth > 0 && view.innerWidth < 760 ? 1.5 : 2;
+  const scale = options.scale ?? Math.min(view?.devicePixelRatio || 1, maxAutoScale);
   if (!Number.isFinite(scale) || scale <= 0 || scale > 4) throw new RangeError("snapshotNSEView scale must be greater than 0 and at most 4.");
   const region = options.region;
   if (region && ![region.x, region.y, region.width, region.height].every(Number.isFinite)) throw new RangeError("snapshotNSEView region must be finite.");
