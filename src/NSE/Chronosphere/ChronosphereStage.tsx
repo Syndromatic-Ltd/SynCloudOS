@@ -48,6 +48,7 @@ import { ChronosphereReflection } from "./ChronosphereReflection";
 import { ChronosphereArrow } from "./ChronosphereArrow";
 import { AlertBackdrop } from "../Components/NSEAlertBackdrop";
 import { AlertSurface } from "../Components/NSEAlertSurface";
+import { Presence } from "../Animation/NSEPresentation";
 import { nsePrefersStackSheet, StackSheetSurface } from "../Windows/StackSheetSurface";
 import type { VortexImages } from "./Vortex/loadVortexImages";
 import { defaultChronosphereLabels, type ChronosphereDetailRenderer, type ChronosphereFaceContext, type ChronosphereFaceRenderer, type ChronosphereLabels } from "./chronosphereViewTypes";
@@ -275,6 +276,7 @@ export function ChronosphereStage<TDetail = unknown>({
   const geometry = shape && viewport ? cardGeometry(shape, viewport, twoPane) : null;
   const faceWidth = shape?.faceWidth ?? DEFAULT_FACE_WIDTH;
   const [detailOpen, setDetailOpen] = useState(false);
+  const lastDetailEntryRef = useRef<ChronosphereVersion<TDetail> | null>(null);
   const [currentElement, setCurrentElement] = useState<HTMLElement | null>(null);
   const [selectedElement, setSelectedElement] = useState<HTMLElement | null>(null);
   const [reflectionReady, setReflectionReady] = useState(false);
@@ -580,17 +582,20 @@ export function ChronosphereStage<TDetail = unknown>({
       <ChronosphereTimeline entries={browsed} activeIndex={shownIndex} onSelect={goTo} reducedMotion={reducedMotion}
         visible={stage === "open"} label={labels.timeline} />
 
-      {/* Canonical NSE Sheet for the active version (adaptive stack sheet on phones, attached NSE sheet on desktop) */}
+      {/* Canonical NSE Sheet for the active version (adaptive stack sheet on phones, attached NSE sheet on desktop), wrapped in Presence so close animations always play. */}
+      <Presence>
       {detailOpen && activeEntry ? (() => {
+        lastDetailEntryRef.current = activeEntry;
+        const sheetEntry = activeEntry;
         const detailContent = (
           <>
             <div className="chronosphere-detail-content">
-              {renderDetail ? renderDetail(activeEntry, { titleId: detailTitleId, bodyId: detailBodyId }) : <>
+              {renderDetail ? renderDetail(sheetEntry, { titleId: detailTitleId, bodyId: detailBodyId }) : <>
                 <header className="chronosphere-detail-head">
-                  <h2 className="chronosphere-detail-title" data-nse-part="title" data-nse-role="details" id={detailTitleId}>{activeEntry.title}</h2>
-                  <span className="chronosphere-detail-date" data-nse-part="subtitle" data-nse-role="details">{[activeEntry.displayLabel, activeEntry.dateLabel].filter(Boolean).join(" · ")}</span>
+                  <h2 className="chronosphere-detail-title" data-nse-part="title" data-nse-role="details" id={detailTitleId}>{sheetEntry.title}</h2>
+                  <span className="chronosphere-detail-date" data-nse-part="subtitle" data-nse-role="details">{[sheetEntry.displayLabel, sheetEntry.dateLabel].filter(Boolean).join(" · ")}</span>
                 </header>
-                <p className="chronosphere-detail-body" data-nse-part="content" data-nse-role="details" id={detailBodyId}>{activeEntry.summary}</p>
+                <p className="chronosphere-detail-body" data-nse-part="content" data-nse-role="details" id={detailBodyId}>{sheetEntry.summary}</p>
               </>}
             </div>
             <div className="chronosphere-detail-actions nse-alert-actions">
@@ -605,10 +610,11 @@ export function ChronosphereStage<TDetail = unknown>({
             </div>
           </>
         );
-        const scopeId = `chronosphere:version-detail:${activeEntry.id}`;
+        const scopeId = `chronosphere:version-detail:${sheetEntry.id}`;
         if (nsePrefersStackSheet(viewport?.width ?? null) && containerRef.current) {
           return (
             <StackSheetSurface
+              key={`stack:${sheetEntry.id}`}
               scopeId={scopeId}
               titleId={detailTitleId}
               labelledBy={detailTitleId}
@@ -625,7 +631,7 @@ export function ChronosphereStage<TDetail = unknown>({
           );
         }
         return (
-          <DetailFocusScopeComponent scopeId={scopeId}>
+          <DetailFocusScopeComponent key={`sheet:${sheetEntry.id}`} scopeId={scopeId}>
             <AlertBackdrop
               motion="sheet"
               className="nse-window-sheet-backdrop chronosphere-detail-sheet-backdrop"
@@ -646,6 +652,7 @@ export function ChronosphereStage<TDetail = unknown>({
           </DetailFocusScopeComponent>
         );
       })() : null}
+      </Presence>
 
       {twoPane && present && geometry ? <div className="chronosphere-pane-caption" data-nse-part="label" data-nse-role="caption" style={{ left: geometry.presentX, top: geometry.stackY + geometry.height / 2 + 16 }}>
         <strong>{labels.now}</strong><span data-nse-part="subtitle">{present.dateLabel}</span>

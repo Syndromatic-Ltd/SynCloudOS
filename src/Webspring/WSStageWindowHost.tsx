@@ -160,6 +160,7 @@ export function WSStageWindowFrame({
       data-nse-key-window={keyWindow ? undefined : "false"}
       className={`webspring-app-view-frame ${multiSwitchRole ? `is-multiswitch-${multiSwitchRole}` : ""} ${className ?? ""}`}
       data-nse-transition={multiSwitchRole ?? undefined}
+      data-nse-exiting={exiting ? "true" : undefined}
       // A staged frame is mounted and painted but not yet presented: it must not take pointer
       // input or join the accessibility tree until the launch zoom hands the screen over to it.
       data-launch-staged={staged ? "true" : undefined}

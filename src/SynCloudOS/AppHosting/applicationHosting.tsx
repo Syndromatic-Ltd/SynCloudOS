@@ -70,7 +70,7 @@ import { MountedWindowContext } from "../../NSE/applicationHostInterop";
 import { WindowApplicationMenu } from "./windowApplicationMenu";
 import { applicationSessionFor } from "./applicationSession";
 import { createNSEWindowAlertQueue, WindowAlertSheet, type WindowAlertQueue } from "./windowAlertSheet";
-import { useNSEAnimationEnvironment, useNSEViewActivitySource } from "../../NSE/applicationHostInterop";
+import { useNSEAnimationEnvironment, useNSEViewActivitySource, Presence, PresenceBoundary } from "../../NSE/applicationHostInterop";
 import { useNSEOverlayFocusScope } from "../../NSE/applicationHostInterop";
 import { ViewControllerRendererProvider } from "../../NSE/applicationHostInterop";
 import { nseAnimatePresentation, nseIsDismissing } from "../../NSE/applicationHostInterop";
@@ -314,8 +314,17 @@ export function ViewControllerView({ controller, className }: ViewControllerView
         if (style === "custom") return <CustomPresentation key={sheetKey(presented)} controller={presented} />;
         if (style === "popover") return <PresentedPopover key={sheetKey(presented)} controller={presented} />;
         if (style === "modalWindow") return <PresentedModalWindow key={sheetKey(presented)} controller={presented} />;
-        return <PresentedSheet key={sheetKey(presented)} controller={presented} />;
+        return null;
       })}
+      <Presence>
+        {controller.presentedViewControllers
+          .filter(presented => {
+            if (nativePresentations.has(presented)) return false;
+            const style = presented[nsePresentationStyle];
+            return style !== "custom" && style !== "popover" && style !== "modalWindow";
+          })
+          .map(presented => <PresentedSheet key={sheetKey(presented)} controller={presented} />)}
+      </Presence>
     </div>
   );
   return <ControllerResponder target={controller} kind="view" host="element">{frame}</ControllerResponder>;
@@ -456,6 +465,7 @@ function PresentedSheet({ controller }: { readonly controller: NSEViewController
         fullSizeContentView={controller.sheetHasFullSizeContentView}
         reducedMotion={reducedMotion}
         portalContainer={sheetHost.layer}
+        preserveContentOnExit
         onCancel={cancel}
       >
         <ViewControllerView controller={controller} />
@@ -467,7 +477,9 @@ function PresentedSheet({ controller }: { readonly controller: NSEViewController
   </ControllerSheetSurface>;
   // A window attaches the sheet under its title bar and toolbar; outside a window it covers the page.
   if (!sheetHost) return sheet;
-  return sheetHost.layer ? createPortal(<WindowSheetFrame reducedMotion={reducedMotion} frozen={controller.isDisposed} holdsController>{sheet}</WindowSheetFrame>, sheetHost.layer) : null;
+  // WindowSheetFrame owns the desktop slide-up exit via DOM snapshot on unmount; isolate it from
+  // the outer <Presence> so it does not double-animate.
+  return sheetHost.layer ? createPortal(<PresenceBoundary><WindowSheetFrame reducedMotion={reducedMotion} frozen={controller.isDisposed} holdsController>{sheet}</WindowSheetFrame></PresenceBoundary>, sheetHost.layer) : null;
 }
 
 function createWindowMount(appRuntime: SynWareRuntime, alerts: WindowAlertQueue, appAlerts: SynWareContextValue["alerts"] | null): WindowMount {

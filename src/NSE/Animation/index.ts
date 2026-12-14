@@ -40,6 +40,7 @@ export {
   compileNSEPresentation,
   nseFilterStyle,
   nseTransformStyle,
+  useNSEPresenceExit,
   useNSEPresenceExiting,
   useNSEPresentation,
 } from "./NSEPresentation";

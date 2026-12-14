@@ -169,7 +169,9 @@
   box-shadow: var(--nse-prefs-panel-shadow, 0 0 0 1px rgba(0, 0, 0, 0.42), 0 22px 44px rgba(0, 0, 0, 0.46));
 }
 
-[data-nse-role="preference-pane"]:where([data-nse-part="content"]) {
+[data-nse-role="preference-pane"]:where([data-nse-part="content"]),
+[data-nse-role="preference-pane"]:where([data-nse-part="content"]) > [data-nse-part="content"],
+[data-nse-role="preference-list"]:where([data-nse-part="content"]) {
   background: var(--nse-prefs-panel-background, #ecece9);
 }
 
@@ -227,7 +229,9 @@
   box-shadow: var(--nse-prefs-panel-shadow, 0 0 0 1px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 22px 44px rgba(0, 0, 0, 0.62));
 }
 
-[data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"] [data-nse-role="preference-pane"]:where([data-nse-part="content"]) {
+[data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"] [data-nse-role="preference-pane"]:where([data-nse-part="content"]),
+[data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"] [data-nse-role="preference-pane"]:where([data-nse-part="content"]) > [data-nse-part="content"],
+[data-nse-part="surface"]:where([data-nse-control="panel"][data-nse-style="preferences"])[data-nse-colour-scheme-resolved="dark"] [data-nse-role="preference-list"]:where([data-nse-part="content"]) {
   background: var(--nse-prefs-panel-background, #262c34);
 }
 

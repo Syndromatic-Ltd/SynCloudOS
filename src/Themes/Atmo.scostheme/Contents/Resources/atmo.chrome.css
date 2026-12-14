@@ -633,7 +633,9 @@
 }
 
 [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"] {
-  background: linear-gradient(180deg, #f2f2f2 0, #dfdfdf 3px, #dfdfdf 29%, #939393 93%, #909090 100%);
+  --nse-stack-sheet-foot: #909090;
+  --nse-stack-sheet-sheen: rgb(255 255 255 / 0.5);
+  background: linear-gradient(180deg, #b9b9b9 0, #dfdfdf 2.75px, #dfdfdf 29%, #939393 93%, #909090 100%);
   color: #182332;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
   box-shadow:
@@ -645,7 +647,9 @@
 
 [data-nse-colour-scheme-resolved="dark"] [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"],
 [data-nse-control="sheet"][data-nse-style="stack"] > [data-nse-part="sheet"][data-nse-colour-scheme-resolved="dark"] {
-  background: linear-gradient(180deg, #737373 0, #565656 3px, #565656 29%, #242424 93%, #282828 100%);
+  --nse-stack-sheet-foot: #282828;
+  --nse-stack-sheet-sheen: rgb(255 255 255 / 0.1);
+  background: linear-gradient(180deg, #737373 0, #565656 2.75px, #565656 29%, #242424 93%, #282828 100%);
   color: #fff;
   text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.72);
   box-shadow:

@@ -45,7 +45,8 @@ export function useChronosphereMotion(root: RefObject<HTMLDivElement | null>, en
     if (!element) return;
     if (stage !== "leaving") exitNotified.current = false;
     const finishExit = () => { if (!exitNotified.current) { exitNotified.current = true; onExitRef.current?.(); } };
-    const stageChanged = lastStage.current !== stage;
+    const previousStage = lastStage.current;
+    const stageChanged = previousStage !== stage;
     lastStage.current = stage;
     const nodes = element.querySelectorAll<HTMLElement>(".chronosphere-card, .chronosphere-backframe, .chronosphere-curtain, .chronosphere-rail, .chronosphere-controls");
     if (!enabled) {
@@ -77,21 +78,37 @@ export function useChronosphereMotion(root: RefObject<HTMLDivElement | null>, en
       const curtain = node.classList.contains("chronosphere-curtain");
       // A page lifting off the window, or settling back on it, travels with the window.
       const lifting = stageChanged && node.dataset.originLift === "true";
-      if (!prior) { if (curtain && stage === "leaving") finishExit(); continue; }
+      // When the curtain was unmounted while open (to release its full-viewport GPU
+      // layer once the entry glide settled), remounting it on "leaving" has no prior
+      // entry in `previous`. Synthesise its parked off-screen bottom pose so the
+      // reverse exit glide plays cleanly back to 0 before calling finishExit().
+      let effectivePrior = prior;
+      if (!effectivePrior) {
+        if (curtain && stage === "leaving") {
+          if (previousStage === "open") {
+            effectivePrior = { transform: "translate3d(0, 104%, 0)", opacity: 1, filter: "none" };
+          } else {
+            finishExit();
+            continue;
+          }
+        } else {
+          continue;
+        }
+      }
       if (!targetIds.current.has(node)) targetIds.current.set(node, `chronosphere-presentation-${++serial.current}`);
       const currentHandles = running.current.get(node) ?? [];
-      let from = prior;
+      let from = effectivePrior;
       if (currentHandles.some(handle => handle.progress < 1)) {
         // Read the live presentation while its scoped plays still override the
         // newly committed model style. Disposing first would lose this pose.
         const presentation = node.ownerDocument.defaultView?.getComputedStyle(node);
         if (presentation) from = {
-          transform: presentation.transform || prior.transform,
-          opacity: presentation.opacity === "" ? prior.opacity : Number(presentation.opacity),
-          filter: presentation.filter || prior.filter,
+          transform: presentation.transform || effectivePrior.transform,
+          opacity: presentation.opacity === "" ? effectivePrior.opacity : Number(presentation.opacity),
+          filter: presentation.filter || effectivePrior.filter,
         };
       }
-      const animations = (["transform", "opacity", "filter"] as const).filter(key => prior[key] !== next[key]).map(keyPath => ({ targetId: targetIds.current.get(node)!, keyPath, from: from[keyPath], to: next[keyPath] }));
+      const animations = (["transform", "opacity", "filter"] as const).filter(key => effectivePrior[key] !== next[key]).map(keyPath => ({ targetId: targetIds.current.get(node)!, keyPath, from: from[keyPath], to: next[keyPath] }));
       if (!animations.length) { if (curtain && stage === "leaving" && !running.current.has(node)) finishExit(); continue; }
       for (const handle of currentHandles) handle.dispose();
       // CSS originally used a distinct curve for stack geometry and fading.

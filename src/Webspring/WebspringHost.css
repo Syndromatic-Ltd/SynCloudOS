@@ -938,11 +938,18 @@
   perspective-origin: 50% 46%;
 }
 
-/* During a 3D MultiSwitch or full-screen modal, suspend live backdrop-filter
-   readbacks on occluded planes so mobile tile GPUs never stack blur passes. */
+/* During a 3D MultiSwitch, app launch/close zoom, or full-screen modal, suspend
+   live backdrop-filter readbacks on transitioning/occluded planes so mobile tile
+   GPUs never stall or stack blur passes across scaling frames. */
 .webspring-apps-container[data-multiswitching="true"] *,
 .webspring-apps-container[data-multiswitching="true"] *::before,
 .webspring-apps-container[data-multiswitching="true"] *::after,
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *,
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *::before,
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *::after,
+:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame *,
+:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame *::before,
+:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame *::after,
 :root[data-nse-modal-open="true"] .webspring-apps-container *,
 :root[data-nse-modal-open="true"] .webspring-apps-container *::before,
 :root[data-nse-modal-open="true"] .webspring-apps-container *::after {
@@ -1024,11 +1031,12 @@
   overflow: hidden;
 }
 
-/* Release compositor/GPU tiles for occluded stage frames that are neither
-   animating in a MultiSwitch nor pre-staged for launch decode. */
-.webspring-app-view-frame[aria-hidden="true"]:not([data-nse-transition]):not([data-launch-staged="true"]) {
-  visibility: hidden;
-  content-visibility: hidden;
+/* Promote the app surface to a single GPU texture during launch zoom and close
+   shrink so mobile browsers scale the frame smoothly instead of re-rasterizing
+   DOM content on every frame. */
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) > .webspring-app-view-surface,
+:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-surface {
+  will-change: transform, opacity;
 }
 
 /* The stage is the launcher's sibling, so it reads the launch phase through :has(). */

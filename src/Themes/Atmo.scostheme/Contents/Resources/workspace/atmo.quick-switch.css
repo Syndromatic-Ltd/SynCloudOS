@@ -29,6 +29,16 @@
     pointer-events: none;
     box-shadow: 0 10px 20px rgba(0, 0, 0, 0.56), 0 3px 6px rgba(0, 0, 0, 0.68);
   }
+
+  /* Avoid nested offscreen drop-shadow filter passes on mobile QuickSwitch icons
+     which can evict adjacent Skia tiles on Adreno GPUs. */
+  [data-nse-control="quick-switch"][data-nse-part="background"] [data-nse-control="app-icon"][data-nse-part="cell"][data-nse-selected] [data-nse-control="icon-well"] {
+    filter: none;
+  }
+
+  [data-nse-control="quick-switch"][data-nse-part="background"] [data-nse-control="app-icon"][data-nse-part="cell"][data-nse-selected] [data-nse-part="image"][data-nse-role="artwork"] > [data-nse-part="image"] {
+    filter: brightness(1.04) saturate(1.08);
+  }
 }
 
 [data-nse-control="quick-switch"][data-nse-part="background"] > [data-nse-part="bezel"] > :is([data-nse-part="leading"], [data-nse-part="background"], [data-nse-part="trailing"]) {

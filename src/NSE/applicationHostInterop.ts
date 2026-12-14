@@ -26,6 +26,7 @@ export { useNSEControlCommand } from "./Controls/Core/useNSEControlCommand";
 export type { ControlRuntimePort } from "./Controls/Core/controlTypes";
 export { ActionResponderContext, ActionScopeProvider } from "./Controls/Core/useNSEControlAction";
 export { useNSEAnimationEnvironment } from "./Animation/NSEAnimationEnvironment";
+export { Presence, PresenceBoundary } from "./Animation/NSEPresentation";
 export { useNSEOverlayFocusScope } from "./Overlays/useNSEOverlay";
 export { ViewActivityProvider, useNSEViewActivitySource } from "./Application/viewActivityContext";
 export { ViewControllerRendererProvider } from "./Application/viewControllerRenderer";

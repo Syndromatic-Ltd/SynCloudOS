@@ -8,9 +8,6 @@
     position: absolute;
     inset: 0;
     z-index: 30;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
     overflow: hidden;
     pointer-events: auto;
     isolation: isolate;
@@ -20,52 +17,97 @@
     position: fixed;
   }
 
+  .nse-stack-sheet-layer[data-dismissing] {
+    pointer-events: none;
+  }
+
   .nse-stack-sheet-dim {
     position: absolute;
     inset: 0;
     pointer-events: auto;
+    touch-action: none;
     will-change: opacity;
   }
 
   .nse-stack-sheet-card {
-    position: relative;
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: var(--nse-stack-sheet-keyboard-inset, 0px);
     z-index: 1;
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
     width: 100%;
-    max-height: calc(100% - max(18px, var(--nse-safe-area-inset-top, 12px)) - 8px);
+    max-block-size: min(90%, calc(100% - var(--nse-stack-sheet-keyboard-inset, 0px) - 64px));
     min-height: 160px;
-    border-radius: 16px 16px 0 0;
-    overflow: hidden;
+    border-radius: 16.5px 16.5px 0 0;
+    /* Keep visible so ::after extends seamlessly below the foot on upward spring
+       overshoot or upward grabber pull, without ever exposing an empty gap. */
+    overflow: visible;
     outline: none;
-    will-change: transform, opacity;
+    will-change: transform;
     transform-origin: center bottom;
+  }
+
+  /* Soft sheen catching the top lip of the sheet. */
+  .nse-stack-sheet-card::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: 44px;
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+    background: radial-gradient(
+      70% 44px at 50% 0,
+      var(--nse-stack-sheet-sheen, rgb(255 255 255 / 0.5)),
+      transparent
+    );
+    pointer-events: none;
+  }
+
+  /* Seamless bottom extension skirt below the sheet's foot so dragging upward
+     or spring overshoot never reveals an empty gap below the sheet. */
+  .nse-stack-sheet-card::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    block-size: 180px;
+    background: var(--nse-stack-sheet-foot, #909090);
+    pointer-events: none;
   }
 
   .nse-stack-sheet-handle {
     flex: 0 0 auto;
+    position: relative;
+    z-index: 2;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
     min-height: 28px;
-    padding: 8px 0 4px;
+    padding: 0 0 4px;
     cursor: grab;
     touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
   }
 
+  .nse-stack-sheet-layer[data-dragging] .nse-stack-sheet-handle,
   .nse-stack-sheet-handle:active {
     cursor: grabbing;
   }
 
   .nse-stack-sheet-grabber {
     display: block;
-    width: 38px;
-    height: 5px;
+    width: 36px;
+    height: 14.65px;
   }
 
   .nse-stack-sheet-header {
     flex: 0 0 auto;
+    position: relative;
+    z-index: 1;
     padding: 2px 16px 10px;
     text-align: center;
   }
@@ -78,11 +120,14 @@
   }
 
   .nse-stack-sheet-body {
+    position: relative;
+    z-index: 1;
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
+    overscroll-behavior: contain;
     text-align: start;
-    padding-bottom: max(var(--nse-stack-sheet-keyboard-inset, 0px), env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
 
   .nse-stack-sheet-body > [data-nse-view-controller] {

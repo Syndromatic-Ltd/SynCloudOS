@@ -319,8 +319,8 @@
 
 .chronosphere-detail-sheet-layer .nse-stack-sheet-card.chronosphere-detail {
   width: 100%;
-  max-block-size: calc(100% - max(18px, var(--nse-safe-area-inset-top, 12px)) - 8px);
-  overflow: hidden;
+  max-block-size: min(90%, calc(100% - var(--nse-stack-sheet-keyboard-inset, 0px) - 64px));
+  overflow: visible;
 }
 
 .chronosphere-detail-sheet-layer .nse-stack-sheet-body {
