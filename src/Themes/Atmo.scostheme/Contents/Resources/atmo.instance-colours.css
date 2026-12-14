@@ -72,7 +72,7 @@
     [data-nse-control="segmented-control"][data-nse-custom-bezel="true"] :is([data-nse-part="bezel"], [data-nse-part="cell"], [data-nse-control="button"])[data-nse-selected],
     [data-nse-control="segmented-control"][data-nse-custom-bezel="true"] [data-nse-control="button"][data-nse-selected] > [data-nse-part="bezel"]
   )::before,
-[data-nse-part]:is(
+  [data-nse-part]:is(
     [data-nse-control="toolbar-item"][data-nse-background-tint="true"],
     [data-nse-control="button"][data-nse-custom-bezel="true"]:not([data-nse-button-type="switch"], [data-nse-bezel-style="disclosure"]),
     [data-nse-control="button"][data-nse-custom-bezel="true"]:not([data-nse-button-type="switch"], [data-nse-bezel-style="disclosure"]) > [data-nse-part="bezel"],
@@ -100,13 +100,13 @@
   }
 
   [data-nse-control="button"][data-nse-content-tint="true"] > :is([data-nse-part="title"], [data-nse-part="image"]),
-[data-nse-control="button"][data-nse-content-tint="true"] > [data-nse-part="title"] [data-nse-part="title"],
-[data-nse-control="pop-up-button"][data-nse-type="native"][data-nse-content-tint="true"] > [data-nse-part="bezel"] {
+  [data-nse-control="button"][data-nse-content-tint="true"] > [data-nse-part="title"] [data-nse-part="title"],
+  [data-nse-control="pop-up-button"][data-nse-type="native"][data-nse-content-tint="true"] > [data-nse-part="bezel"] {
     color: var(--nse-content-tint-colour) !important;
   }
 
   [data-nse-control="box"][data-nse-part="bezel"][data-nse-custom-fill="true"]:not([data-nse-transparent="true"]),
-[data-nse-control="box"][data-nse-part="bezel"][data-nse-custom-fill="true"]:not([data-nse-transparent="true"]) > [data-nse-part="title"] {
+  [data-nse-control="box"][data-nse-part="bezel"][data-nse-custom-fill="true"]:not([data-nse-transparent="true"]) > [data-nse-part="title"] {
     background: var(--nse-box-fill) !important;
     border-image: none !important;
   }

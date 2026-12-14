@@ -22,9 +22,12 @@
  */
 
 /* AppearanceAuthority review: calendar and clock CSS dimensions remain explicitly unresolved. */
-[data-nse-control="date-picker"]:where([data-nse-role="calendar"]) { inline-size: 141px; min-block-size: 148px; }
-[data-nse-control="date-picker"]:where([data-nse-role="calendar"]) [data-nse-part="header"] { min-block-size: 39px; }
-[data-nse-control="date-picker"]:where([data-nse-role="calendar"]) [data-nse-part="day"] { inline-size: 20px; block-size: 18px; }
+[data-nse-control="date-picker"]:where([data-nse-role="calendar"]),
+:where(:scope):is([data-nse-control="date-picker"]:where([data-nse-role="calendar"])) { inline-size: 141px; min-block-size: 148px; }
+[data-nse-control="date-picker"]:where([data-nse-role="calendar"]) [data-nse-part="header"],
+:where(:scope):is([data-nse-control="date-picker"]:where([data-nse-role="calendar"])) [data-nse-part="header"] { min-block-size: 39px; }
+[data-nse-control="date-picker"]:where([data-nse-role="calendar"]) [data-nse-part="day"],
+:where(:scope):is([data-nse-control="date-picker"]:where([data-nse-role="calendar"])) [data-nse-part="day"] { inline-size: 20px; block-size: 18px; }
 [data-nse-part="clock"] [data-nse-part="face"],
 :where(:scope):is([data-nse-part="clock"]) [data-nse-part="face"] { inline-size: 122px; block-size: 123px; border-radius: 50%; position: relative; }
 [data-nse-part="clock"] [data-nse-part="face"],

@@ -21,11 +21,13 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-:where(:scope) [data-nse-control="window"]:where([data-nse-part="background"]) {
+:where(:scope) [data-nse-control="window"]:where([data-nse-part="background"]),
+:where(:scope):is([data-nse-control="window"]:where([data-nse-part="background"])) {
   --nse-window-control-paint-size: 14px;
 }
 
-.nse-window-view {
+.nse-window-view,
+:where(:scope):is(.nse-window-view) {
   --nse-window-titlebar-height: 31px;
   --nse-window-control-hit-target: 44px;
   --nse-window-control-paint-size: 16px;
@@ -42,7 +44,8 @@
   overflow: visible;
 }
 
-.nse-window__surface {
+.nse-window__surface,
+:where(:scope):is(.nse-window__surface) {
   position: absolute;
   z-index: 1;
   inset: 0;
@@ -57,32 +60,40 @@
   outline: none;
 }
 
-.nse-window__shadow-layer {
+.nse-window__shadow-layer,
+:where(:scope):is(.nse-window__shadow-layer) {
   position: absolute;
   z-index: 0;
   pointer-events: none;
 }
 
-.nse-window-view[inert] {
+.nse-window-view[inert],
+:where(:scope):is(.nse-window-view[inert]) {
   pointer-events: none;
   user-select: none;
 }
 
-.nse-window-view:not([data-window-frame="frameless"]) {
+.nse-window-view:not([data-window-frame="frameless"]),
+:where(:scope):is(.nse-window-view:not([data-window-frame="frameless"])) {
   border-width: 1px;
   border-style: solid;
   border-radius: var(--nse-window-radius, 8px);
 }
 
 .nse-window-view[data-window-frame="frameless"],
+:where(:scope):is(.nse-window-view[data-window-frame="frameless"]),
 .nse-window-view[data-window-frame="frameless"] .nse-window__surface,
+:where(:scope):is(.nse-window-view[data-window-frame="frameless"]) .nse-window__surface,
 .nse-window-view[data-window-detached="true"],
-.nse-window-view[data-window-detached="true"] > .nse-window__surface {
+:where(:scope):is(.nse-window-view[data-window-detached="true"]),
+.nse-window-view[data-window-detached="true"] > .nse-window__surface,
+:where(:scope):is(.nse-window-view[data-window-detached="true"]) > .nse-window__surface {
   border: 0;
   border-radius: 0;
 }
 
-.nse-window__detached-transfer {
+.nse-window__detached-transfer,
+:where(:scope):is(.nse-window__detached-transfer) {
   position: absolute;
   z-index: 6;
   inset-block-start: 8px;
@@ -93,7 +104,8 @@
   border-radius: 999px;
 }
 
-.nse-window__titlebar {
+.nse-window__titlebar,
+:where(:scope):is(.nse-window__titlebar) {
   position: relative;
   box-sizing: border-box;
   height: var(--nse-window-titlebar-height);
@@ -103,11 +115,13 @@
   user-select: none;
 }
 
-.nse-window__titlebar--panel {
+.nse-window__titlebar--panel,
+:where(:scope):is(.nse-window__titlebar--panel) {
   --nse-window-titlebar-height: 26px;
 }
 
-.nse-window__title {
+.nse-window__title,
+:where(:scope):is(.nse-window__title) {
   min-width: 0;
   margin: 0;
   padding: 6px 108px 0;
@@ -119,7 +133,8 @@
   user-select: none;
 }
 
-.nse-window__controls {
+.nse-window__controls,
+:where(:scope):is(.nse-window__controls) {
   position: absolute;
   z-index: 1;
   inset-block-start: 0;
@@ -127,7 +142,8 @@
   display: flex;
 }
 
-.nse-window__control {
+.nse-window__control,
+:where(:scope):is(.nse-window__control) {
   position: relative;
   box-sizing: border-box;
   width: var(--nse-window-control-hit-target);
@@ -140,7 +156,8 @@
   cursor: default;
 }
 
-.nse-window__control-paint {
+.nse-window__control-paint,
+:where(:scope):is(.nse-window__control-paint) {
   position: absolute;
   inset-block-start: var(--nse-window-control-paint-block-origin);
   inset-inline-start: var(--nse-window-control-paint-inline-origin);
@@ -151,12 +168,14 @@
   border-radius: 50%;
 }
 
-.nse-window__control:focus-visible {
+.nse-window__control:focus-visible,
+:where(:scope):is(.nse-window__control:focus-visible) {
   outline: 2px solid;
   outline-offset: -6px;
 }
 
-.nse-window__content {
+.nse-window__content,
+:where(:scope):is(.nse-window__content) {
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -165,7 +184,8 @@
   overscroll-behavior: contain;
 }
 
-.nse-window__hud-titlebar {
+.nse-window__hud-titlebar,
+:where(:scope):is(.nse-window__hud-titlebar) {
   position: relative;
   box-sizing: border-box;
   height: 26px;
@@ -175,11 +195,13 @@
   user-select: none;
 }
 
-:where(:scope) [data-nse-control="window"]:where([data-nse-part="background"]) [data-nse-part="title"]:where([data-nse-control="window"] *):where([data-nse-chrome="hud"] *) {
+:where(:scope) [data-nse-control="window"]:where([data-nse-part="background"]) [data-nse-part="title"]:where([data-nse-control="window"] *):where([data-nse-chrome="hud"] *),
+:where(:scope):is([data-nse-control="window"]:where([data-nse-part="background"])) [data-nse-part="title"]:where([data-nse-control="window"] *):where([data-nse-chrome="hud"] *) {
   padding: 0 36px;
 }
 
-.nse-window__hud-title {
+.nse-window__hud-title,
+:where(:scope):is(.nse-window__hud-title) {
   margin: 0;
   padding: 4px 44px 0;
   overflow: hidden;
@@ -190,14 +212,16 @@
   user-select: none;
 }
 
-.nse-window__control--hud-close {
+.nse-window__control--hud-close,
+:where(:scope):is(.nse-window__control--hud-close) {
   position: absolute;
   z-index: 1;
   inset-block-start: 0;
   inset-inline-start: 0;
 }
 
-.nse-window-view--popover::before {
+.nse-window-view--popover::before,
+:where(:scope):is(.nse-window-view--popover)::before {
   position: absolute;
   width: 10px;
   height: 10px;
@@ -206,52 +230,73 @@
   transform: rotate(45deg);
 }
 
-.nse-window-view--borderless {
+.nse-window-view--borderless,
+:where(:scope):is(.nse-window-view--borderless) {
   border: 0;
   border-radius: 0;
 }
 
-.nse-window__resize-handle {
+.nse-window__resize-handle,
+:where(:scope):is(.nse-window__resize-handle) {
   position: absolute;
   z-index: 2;
   touch-action: none;
 }
 
 .nse-window__resize-handle--block-start,
-.nse-window__resize-handle--block-end {
+:where(:scope):is(.nse-window__resize-handle--block-start),
+.nse-window__resize-handle--block-end,
+:where(:scope):is(.nse-window__resize-handle--block-end) {
   inset-inline: 8px;
   height: 8px;
 }
 
-.nse-window__resize-handle--block-start { inset-block-start: -4px; cursor: ns-resize; }
-.nse-window__resize-handle--block-end { inset-block-end: -4px; cursor: ns-resize; }
+.nse-window__resize-handle--block-start,
+:where(:scope):is(.nse-window__resize-handle--block-start) { inset-block-start: -4px; cursor: ns-resize; }
+.nse-window__resize-handle--block-end,
+:where(:scope):is(.nse-window__resize-handle--block-end) { inset-block-end: -4px; cursor: ns-resize; }
 
 .nse-window__resize-handle--inline-start,
-.nse-window__resize-handle--inline-end {
+:where(:scope):is(.nse-window__resize-handle--inline-start),
+.nse-window__resize-handle--inline-end,
+:where(:scope):is(.nse-window__resize-handle--inline-end) {
   inset-block: 8px;
   width: 8px;
 }
 
-.nse-window__resize-handle--inline-start { inset-inline-start: -4px; cursor: ew-resize; }
-.nse-window__resize-handle--inline-end { inset-inline-end: -4px; cursor: ew-resize; }
+.nse-window__resize-handle--inline-start,
+:where(:scope):is(.nse-window__resize-handle--inline-start) { inset-inline-start: -4px; cursor: ew-resize; }
+.nse-window__resize-handle--inline-end,
+:where(:scope):is(.nse-window__resize-handle--inline-end) { inset-inline-end: -4px; cursor: ew-resize; }
 
 .nse-window__resize-handle--block-start-inline-start,
+:where(:scope):is(.nse-window__resize-handle--block-start-inline-start),
 .nse-window__resize-handle--block-start-inline-end,
+:where(:scope):is(.nse-window__resize-handle--block-start-inline-end),
 .nse-window__resize-handle--block-end-inline-start,
-.nse-window__resize-handle--block-end-inline-end {
+:where(:scope):is(.nse-window__resize-handle--block-end-inline-start),
+.nse-window__resize-handle--block-end-inline-end,
+:where(:scope):is(.nse-window__resize-handle--block-end-inline-end) {
   width: var(--nse-window-resize-glyph-size);
   height: var(--nse-window-resize-glyph-size);
 }
 
-.nse-window__resize-handle--block-start-inline-start { inset-block-start: -4px; inset-inline-start: -4px; cursor: nwse-resize; }
-.nse-window__resize-handle--block-start-inline-end { inset-block-start: -4px; inset-inline-end: -4px; cursor: nesw-resize; }
-.nse-window__resize-handle--block-end-inline-start { inset-block-end: -4px; inset-inline-start: -4px; cursor: nesw-resize; }
-.nse-window__resize-handle--block-end-inline-end { inset-block-end: -4px; inset-inline-end: -4px; cursor: nwse-resize; }
+.nse-window__resize-handle--block-start-inline-start,
+:where(:scope):is(.nse-window__resize-handle--block-start-inline-start) { inset-block-start: -4px; inset-inline-start: -4px; cursor: nwse-resize; }
+.nse-window__resize-handle--block-start-inline-end,
+:where(:scope):is(.nse-window__resize-handle--block-start-inline-end) { inset-block-start: -4px; inset-inline-end: -4px; cursor: nesw-resize; }
+.nse-window__resize-handle--block-end-inline-start,
+:where(:scope):is(.nse-window__resize-handle--block-end-inline-start) { inset-block-end: -4px; inset-inline-start: -4px; cursor: nesw-resize; }
+.nse-window__resize-handle--block-end-inline-end,
+:where(:scope):is(.nse-window__resize-handle--block-end-inline-end) { inset-block-end: -4px; inset-inline-end: -4px; cursor: nwse-resize; }
 
 @media (prefers-reduced-motion: reduce) {
   .nse-window-view,
+:where(:scope):is(.nse-window-view),
 .nse-window__control,
-.nse-window__control-paint { transition: none !important; }
+:where(:scope):is(.nse-window__control),
+.nse-window__control-paint,
+:where(:scope):is(.nse-window__control-paint) { transition: none !important; }
 }
 
 }

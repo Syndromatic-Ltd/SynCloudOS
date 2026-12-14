@@ -38,6 +38,7 @@
  */
 
 .nse-login-window,
+:where(:scope):is(.nse-login-window),
 :where(:scope).nse-login-window {
   position: relative;
   z-index: 1;
@@ -99,6 +100,7 @@
 /* ---------------------------------------------------------------- hardware */
 
 .nse-login-window-hang,
+:where(:scope):is(.nse-login-window-hang),
 :where(:scope).nse-login-window-hang {
   position: absolute;
   left: 50%;
@@ -111,6 +113,7 @@
 }
 
 .nse-login-window-hang-flipper,
+:where(:scope):is(.nse-login-window-hang-flipper),
 :where(:scope).nse-login-window-hang-flipper {
   position: absolute;
   inset: 0;
@@ -120,6 +123,7 @@
 }
 
 .nse-login-window-swing-stage,
+:where(:scope):is(.nse-login-window-swing-stage),
 :where(:scope).nse-login-window-swing-stage {
   display: flow-root;
   position: relative;
@@ -130,6 +134,7 @@
 }
 
 .nse-login-window-rope-shadow,
+:where(:scope):is(.nse-login-window-rope-shadow),
 :where(:scope).nse-login-window-rope-shadow {
   position: absolute;
   left: 50%;
@@ -139,6 +144,7 @@
 }
 
 .nse-login-window-rope,
+:where(:scope):is(.nse-login-window-rope),
 :where(:scope).nse-login-window-rope {
   position: absolute;
   top: var(--login-apex-y);
@@ -149,8 +155,10 @@
 }
 
 .nse-login-window-rope-left,
+:where(:scope):is(.nse-login-window-rope-left),
 :where(:scope).nse-login-window-rope-left { left: var(--login-eyelet-center-x); }
 .nse-login-window-rope-right,
+:where(:scope):is(.nse-login-window-rope-right),
 :where(:scope).nse-login-window-rope-right {
   left: 50cqw;
   /* Its own anchor, because the right grommet is not the left one mirrored. */
@@ -158,6 +166,7 @@
 }
 
 .nse-login-window-top-tack,
+:where(:scope):is(.nse-login-window-top-tack),
 :where(:scope).nse-login-window-top-tack {
   position: absolute;
   left: 50%;
@@ -169,19 +178,23 @@
 }
 
 .nse-login-window-top-tack img:first-child,
-.nse-login-window-top-tack img:last-child {
+:where(:scope):is(.nse-login-window-top-tack) img:first-child,
+.nse-login-window-top-tack img:last-child,
+:where(:scope):is(.nse-login-window-top-tack) img:last-child {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
 }
 
-.nse-login-window-top-tack img:first-child {
+.nse-login-window-top-tack img:first-child,
+:where(:scope):is(.nse-login-window-top-tack) img:first-child {
   width: 10.2cqw;
   height: 10.2cqw;
 }
 
-.nse-login-window-top-tack img:last-child {
+.nse-login-window-top-tack img:last-child,
+:where(:scope):is(.nse-login-window-top-tack) img:last-child {
   width: 5.5cqw;
   height: auto;
 }
@@ -189,6 +202,7 @@
 /* ------------------------------------------------------------------ plate */
 
 .nse-login-window-shake-stage,
+:where(:scope):is(.nse-login-window-shake-stage),
 :where(:scope).nse-login-window-shake-stage {
   position: relative;
   z-index: 4;
@@ -197,6 +211,7 @@
 }
 
 .nse-login-window-card-stage,
+:where(:scope):is(.nse-login-window-card-stage),
 :where(:scope).nse-login-window-card-stage {
   position: relative;
   width: 100%;
@@ -207,6 +222,7 @@
 }
 
 .nse-login-window-card-flipper,
+:where(:scope):is(.nse-login-window-card-flipper),
 :where(:scope).nse-login-window-card-flipper {
   position: absolute;
   inset: 0;
@@ -216,6 +232,7 @@
 }
 
 .nse-login-window-card,
+:where(:scope):is(.nse-login-window-card),
 :where(:scope).nse-login-window-card {
   position: absolute;
   inset: 0;
@@ -244,6 +261,7 @@
    the metal. Painted above it instead, the rim came out ten levels bright —
    exactly the 0.945 the multiply takes out. */
 .nse-login-window-card::after,
+:where(:scope):is(.nse-login-window-card)::after,
 :where(:scope).nse-login-window-card::after {
   content: "";
   position: absolute;
@@ -254,9 +272,11 @@
 }
 
 .nse-login-window-face-front,
+:where(:scope):is(.nse-login-window-face-front),
 :where(:scope).nse-login-window-face-front { transform: rotateY(0deg) translateZ(0.1px); }
 
-.nse-login-window-card-flipper.is-signin .nse-login-window-face-front {
+.nse-login-window-card-flipper.is-signin .nse-login-window-face-front,
+:where(:scope):is(.nse-login-window-card-flipper.is-signin) .nse-login-window-face-front {
   pointer-events: auto;
 }
 
@@ -280,6 +300,7 @@
    rasterised at layout size. A square that cannot be uncovered needs no scale
    term at all, so this rasterises once, at its own size, and only rotates. */
 .nse-login-window-texture,
+:where(:scope):is(.nse-login-window-texture),
 :where(:scope).nse-login-window-texture {
   position: absolute;
   left: var(--login-sheen-left);
@@ -296,7 +317,8 @@
   pointer-events: none;
 }
 
-.nse-login-window[data-sheen="enter"] .nse-login-window-texture {
+.nse-login-window[data-sheen="enter"] .nse-login-window-texture,
+:where(:scope):is(.nse-login-window[data-sheen="enter"]) .nse-login-window-texture {
   animation: login-window-metal-settle 1180ms cubic-bezier(0.2, 0.9, 0.18, 1) both;
 }
 
@@ -318,6 +340,7 @@
    exact region the mockup used, not a repeat. The composite is baked in, so the
    layer multiplies at full strength. */
 .nse-login-window-texture-turn,
+:where(:scope):is(.nse-login-window-texture-turn),
 :where(:scope).nse-login-window-texture-turn {
   position: absolute;
   inset: 0;
@@ -328,6 +351,7 @@
 }
 
 .nse-login-window-beta-ribbon,
+:where(:scope):is(.nse-login-window-beta-ribbon),
 :where(:scope).nse-login-window-beta-ribbon {
   /* Outside the card, so it can overhang the corner the way the mockup's does
      rather than being sliced off by the plate's radius.
@@ -350,6 +374,7 @@
 }
 
 .nse-login-window-ring,
+:where(:scope):is(.nse-login-window-ring),
 :where(:scope).nse-login-window-ring {
   position: absolute;
   top: var(--login-eyelet-top);
@@ -363,8 +388,10 @@
 }
 
 .nse-login-window-ring-left,
+:where(:scope):is(.nse-login-window-ring-left),
 :where(:scope).nse-login-window-ring-left { left: var(--login-eyelet-inset); }
 .nse-login-window-ring-right,
+:where(:scope):is(.nse-login-window-ring-right),
 :where(:scope).nse-login-window-ring-right { right: var(--login-eyelet-inset-right); }
 
 /* Dropping backface-visibility was not enough on its own. Once the placard
@@ -377,6 +404,7 @@
 /* ---------------------------------------------------------------- content */
 
 .nse-login-window-content,
+:where(:scope):is(.nse-login-window-content),
 :where(:scope).nse-login-window-content {
   position: relative;
   /* Deliberately no z-index: that would make this a stacking context and trap
@@ -398,6 +426,7 @@
    strokes — so the metal shows through it on its own. Muting it, which is what
    the old `opacity: .76` did, is what made it read as a grey sticker. */
 .nse-login-window-logo,
+:where(:scope):is(.nse-login-window-logo),
 :where(:scope).nse-login-window-logo {
   width: 27.82cqw;
   height: auto;
@@ -405,7 +434,8 @@
   margin-bottom: 4.58cqw;
 }
 
-.nse-login-window h1 {
+.nse-login-window h1,
+:where(:scope):is(.nse-login-window) h1 {
   margin: 0;
   font-family: inherit;
   font-size: 4.04cqw;
@@ -426,16 +456,19 @@
 
    Reproduced because matching the mockup is the brief. Delete these two rules
    for a centred heading and mark. */
-.nse-login-window h1 {
+.nse-login-window h1,
+:where(:scope):is(.nse-login-window) h1 {
   transform: translateX(0.36cqw);
 }
 
 .nse-login-window-logo,
+:where(:scope):is(.nse-login-window-logo),
 :where(:scope).nse-login-window-logo {
   transform: translateX(0.24cqw);
 }
 
 .nse-login-form,
+:where(:scope):is(.nse-login-form),
 :where(:scope).nse-login-form {
   display: flex;
   position: relative;
@@ -460,21 +493,25 @@
 }
 
 .nse-login-form,
+:where(:scope):is(.nse-login-form),
 :where(:scope).nse-login-form {
   transition: margin-top 420ms cubic-bezier(0.2, 0.9, 0.18, 1);
 }
 
-.nse-login-field+.nse-login-field { margin-top: 2.4cqw; }
+.nse-login-field+.nse-login-field,
+:where(:scope):is(.nse-login-field)+.nse-login-field { margin-top: 2.4cqw; }
 
 /* ------------------------------------------------------------------ fields */
 
 .nse-login-field,
+:where(:scope):is(.nse-login-field),
 :where(:scope).nse-login-field {
   display: block;
   width: 100%;
 }
 
 .nse-login-field-label,
+:where(:scope):is(.nse-login-field-label),
 :where(:scope).nse-login-field-label {
   position: absolute;
   width: 1px;
@@ -488,7 +525,8 @@
    does — its interior is the plate's own luminance times 0.70 at every point
    across the width. Painting a flat grey there instead is what made the old
    field look pasted on. */
-.nse-login-field input {
+.nse-login-field input,
+:where(:scope):is(.nse-login-field) input {
   display: block;
   width: 100%;
   height: var(--login-field-height);
@@ -514,6 +552,7 @@
    to earn its place on bare metal rather than sit on it: engraved grey type at
    the plate's own weight, no bright blue anywhere. */
 .nse-login-form-row,
+:where(:scope):is(.nse-login-form-row),
 :where(:scope).nse-login-form-row {
   display: flex;
   position: relative;
@@ -530,6 +569,7 @@
 }
 
 .nse-checkbox,
+:where(:scope):is(.nse-checkbox),
 :where(:scope).nse-checkbox {
   display: inline-flex;
   align-items: center;
@@ -541,11 +581,13 @@
 }
 
 .nse-checkbox.is-disabled,
+:where(:scope):is(.nse-checkbox.is-disabled),
 :where(:scope).nse-checkbox.is-disabled {
   cursor: default;
 }
 
 .nse-checkbox-control,
+:where(:scope):is(.nse-checkbox-control),
 :where(:scope).nse-checkbox-control {
   position: relative;
   display: inline-grid;
@@ -555,7 +597,8 @@
   flex: 0 0 auto;
 }
 
-.nse-checkbox-control input {
+.nse-checkbox-control input,
+:where(:scope):is(.nse-checkbox-control) input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -565,13 +608,15 @@
 }
 
 .nse-checkbox-art,
+:where(:scope):is(.nse-checkbox-art),
 :where(:scope).nse-checkbox-art {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-.nse-checkbox-art img {
+.nse-checkbox-art img,
+:where(:scope):is(.nse-checkbox-art) img {
   position: absolute;
   inset: 0;
   width: 5cqw;
@@ -579,7 +624,8 @@
   transition: opacity 160ms ease;
 }
 
-.nse-checkbox input:focus-visible+.nse-checkbox-art {
+.nse-checkbox input:focus-visible+.nse-checkbox-art,
+:where(:scope):is(.nse-checkbox) input:focus-visible+.nse-checkbox-art {
   outline-width: 2px;
   outline-style: solid;
   outline-offset: 3px;
@@ -587,6 +633,7 @@
 }
 
 .nse-login-error,
+:where(:scope):is(.nse-login-error),
 :where(:scope).nse-login-error {
   min-height: 2.7cqw;
   margin: 1.4cqw 0 0;
@@ -603,6 +650,7 @@
    the mockup measures 100 / 227 / 178 -> 234. Same control, so it is used
    rather than redrawn. */
 .nse-login-action,
+:where(:scope):is(.nse-login-action),
 :where(:scope).nse-login-action {
   position: relative;
   /* Above .nse-login-window-texture-turn. A button is hardware resting on the
@@ -639,7 +687,8 @@
    0.348. Copying the mockup's radius across in absolute pixels would have
    over-rounded a control less than half the size; copying its proportion means
    changing nothing. */
-.nse-login-action>.nse-control-button {
+.nse-login-action>.nse-control-button,
+:where(:scope):is(.nse-login-action)>.nse-control-button {
   /* LoginWindow owns the provider row's structural layout.  Do not rely on
      the active appearance stylesheet to make this a flex row: during a
      production chunk/theme hand-off that stylesheet can briefly be absent,
@@ -662,7 +711,8 @@
   line-height: 12.1cqw !important;
 }
 
-.nse-login-action>.nse-control-button .nse-control-button-icon {
+.nse-login-action>.nse-control-button .nse-control-button-icon,
+:where(:scope):is(.nse-login-action)>.nse-control-button .nse-control-button-icon {
   display: inline-flex;
   flex: 0 0 24px;
   align-items: center;
@@ -672,12 +722,14 @@
   margin: 0;
 }
 
-.nse-login-action>.nse-control-button .nse-control-button-label {
+.nse-login-action>.nse-control-button .nse-control-button-label,
+:where(:scope):is(.nse-login-action)>.nse-control-button .nse-control-button-label {
   min-width: 0;
   line-height: 1.2;
 }
 
 .nse-login-provider-icon,
+:where(:scope):is(.nse-login-provider-icon),
 :where(:scope).nse-login-provider-icon {
   display: block;
   width: 20px;
@@ -712,12 +764,14 @@
      0-3-0 now that which animation runs is chosen by data-sheen, and a bare
      `.nse-login-window-texture` is 0-1-0 — it would parse, sit here looking
      correct, and lose every time. A media query adds nothing to specificity. */
-  .nse-login-window[data-sheen] .nse-login-window-texture {
+  .nse-login-window[data-sheen] .nse-login-window-texture,
+:where(:scope):is(.nse-login-window[data-sheen]) .nse-login-window-texture {
     animation: none;
     transform: none;
   }
 
-  .nse-login-window .nse-login-form {
+  .nse-login-window .nse-login-form,
+:where(:scope):is(.nse-login-window) .nse-login-form {
     transition: none;
   }
 
@@ -725,6 +779,7 @@
 
 @media (max-width: 760px) {
   .nse-login-window,
+:where(:scope):is(.nse-login-window),
 :where(:scope).nse-login-window {
     width: min(86vw, calc((100vh - 36px) * 0.56));
     min-width: 284px;
@@ -742,6 +797,7 @@
      instead of into the grommets. Restated in full so the Z cannot go missing
      again if the centring is ever changed. */
   .nse-login-window-hang,
+:where(:scope):is(.nse-login-window-hang),
 :where(:scope).nse-login-window-hang {
     transform: translateX(-50%) translateZ(var(--login-hardware-depth));
   }

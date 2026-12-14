@@ -1,13 +1,15 @@
 /* SynCloudOS — Copyright © 2026 Syndromatic Ltd. AGPL-3.0-or-later. */
 
 /* Folder presentation. */
-[data-nse-control="folder-presentation"]:where([data-nse-part="background"]) {
+[data-nse-control="folder-presentation"]:where([data-nse-part="background"]),
+:where(:scope):is([data-nse-control="folder-presentation"]:where([data-nse-part="background"])) {
   --webspring-folder-backdrop-icon-opacity: 0.22;
   --webspring-folder-backdrop-icon-saturation: 0.35;
   opacity: 1;
 }
 
-[data-nse-control="folder-presentation"]:where([data-nse-part="background"])[data-nse-style="fade"]:is([data-nse-presentation="closed"], [data-nse-presentation="closing"]) {
+[data-nse-control="folder-presentation"]:where([data-nse-part="background"])[data-nse-style="fade"]:is([data-nse-presentation="closed"], [data-nse-presentation="closing"]),
+:where(:scope):is([data-nse-control="folder-presentation"]:where([data-nse-part="background"])[data-nse-style="fade"]:is([data-nse-presentation="closed"], [data-nse-presentation="closing"])) {
   opacity: 0;
 }
 

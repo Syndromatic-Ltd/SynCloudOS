@@ -26,7 +26,8 @@
    content), so the bar and its surroundings can never disagree — including the compact breakpoint
    below. */
 
-.nse-app-topbar {
+.nse-app-topbar,
+:where(:scope):is(.nse-app-topbar) {
   position: absolute;
   top: 0;
   left: 0;
@@ -41,7 +42,8 @@
   user-select: none;
 }
 
-.nse-app-topbar::before {
+.nse-app-topbar::before,
+:where(:scope):is(.nse-app-topbar)::before {
   content: "";
   position: absolute;
   left: 0;
@@ -53,13 +55,15 @@
   pointer-events: none;
 }
 
-.nse-app-topbar-content {
+.nse-app-topbar-content,
+:where(:scope):is(.nse-app-topbar-content) {
   position: absolute;
   inset: 0;
 }
 
 /* The glass base shares the blur layer's capsule. */
-.nse-app-topbar-base {
+.nse-app-topbar-base,
+:where(:scope):is(.nse-app-topbar-base) {
   position: absolute;
   z-index: 1;
   /* The same capsule as the blur layer: a bar at the window origin would clip any overhang and its rim. */
@@ -70,7 +74,8 @@
   pointer-events: none;
 }
 
-.nse-app-topbar-base-glass {
+.nse-app-topbar-base-glass,
+:where(:scope):is(.nse-app-topbar-base-glass) {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
@@ -79,14 +84,16 @@
 }
 
 /* The upper half is clipped to the capsule. */
-.nse-app-topbar-base-glass::after {
+.nse-app-topbar-base-glass::after,
+:where(:scope):is(.nse-app-topbar-base-glass)::after {
   content: "";
   position: absolute;
   inset: 1px 1px 50%;
   border-radius: 999px 999px 40% 40% / 999px 999px 18% 18%;
 }
 
-.nse-app-topbar-content {
+.nse-app-topbar-content,
+:where(:scope):is(.nse-app-topbar-content) {
   position: relative;
   z-index: 2;
   display: grid;
@@ -96,25 +103,31 @@
   padding: 0;
 }
 
-.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)) {
+.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)),
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))) {
   height: auto;
 }
 
 .nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))::before,
-.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)) > .nse-app-topbar-base {
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)))::before,
+.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)) > .nse-app-topbar-base,
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-base {
   height: calc(100% - 4px);
   border-radius: calc(var(--nse-topbar-glass-height) / 2);
 }
 
-.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)) > .nse-app-topbar-base > .nse-app-topbar-base-glass {
+.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)) > .nse-app-topbar-base > .nse-app-topbar-base-glass,
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-base > .nse-app-topbar-base-glass {
   border-radius: calc(var(--nse-topbar-glass-height) / 2);
 }
 
-.nse-app-topbar > .nse-window-titlebar-view__bottom:empty {
+.nse-app-topbar > .nse-window-titlebar-view__bottom:empty,
+:where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom:empty) {
   display: none;
 }
 
-.nse-app-topbar > .nse-window-titlebar-view__bottom:not(:empty) {
+.nse-app-topbar > .nse-window-titlebar-view__bottom:not(:empty),
+:where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom:not(:empty)) {
   position: relative;
   z-index: 4;
   grid-column: 1 / -1;
@@ -127,34 +140,41 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nse-app-topbar > .nse-window-titlebar-view__bottom {
+  .nse-app-topbar > .nse-window-titlebar-view__bottom,
+  :where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom) {
     transition: none;
   }
 }
 
-.nse-app-topbar-slot {
+.nse-app-topbar-slot,
+:where(:scope):is(.nse-app-topbar-slot) {
   display: flex;
   align-items: center;
 }
 
-.nse-app-topbar-slot-left {
+.nse-app-topbar-slot-left,
+:where(:scope):is(.nse-app-topbar-slot-left) {
   justify-content: flex-start;
   transform: translateX(-6px);
 }
 
-.nse-app-topbar-slot-right {
+.nse-app-topbar-slot-right,
+:where(:scope):is(.nse-app-topbar-slot-right) {
   justify-content: flex-end;
   transform: translateX(6px);
 }
 
-.webspring-application-navigation-back-slot {
+.webspring-application-navigation-back-slot,
+:where(:scope):is(.webspring-application-navigation-back-slot) {
   display: grid;
   place-items: center;
 }
 
 /* Same 50px circular end-cap geometry as the NSE Preferences Back control, unless bar-matched (#40). */
 .nse-app-topbar-slot-left .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
-.nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+.nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
   position: relative;
   --nse-control-height: 50px;
   --nse-control-minimum-inline-size: 50px;
@@ -168,7 +188,9 @@
 }
 
 .nse-app-topbar-slot-left .webspring-application-navigation-back .nse-control-button-icon,
-.nse-app-topbar-metal-leading .webspring-application-navigation-back .nse-control-button-icon {
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back .nse-control-button-icon,
+.nse-app-topbar-metal-leading .webspring-application-navigation-back .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back .nse-control-button-icon {
   position: absolute;
   inset: 0 calc(var(--nse-control-height, 50px) * -0.5);
   width: auto;
@@ -181,7 +203,9 @@
 
 @media (max-width: 760px) {
   .nse-app-topbar-slot-left .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
-.nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
+  :where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  .nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  :where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
     --nse-control-height: 44px;
     --nse-control-minimum-inline-size: 44px;
     width: 44px;
@@ -193,20 +217,24 @@
 }
 
 .nse-app-topbar-slot-left .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
-.nse-app-topbar-metal-leading .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon {
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+.nse-app-topbar-metal-leading .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon {
   position: static;
   inset: auto;
   display: inline-flex;
 }
 
-.webspring-application-navigation-chrome-balance {
+.webspring-application-navigation-chrome-balance,
+:where(:scope):is(.webspring-application-navigation-chrome-balance) {
   display: block;
   width: 50px;
   height: 50px;
   pointer-events: none;
 }
 
-.webspring-application-navigation-title {
+.webspring-application-navigation-title,
+:where(:scope):is(.webspring-application-navigation-title) {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -214,7 +242,8 @@
   white-space: nowrap;
 }
 
-.nse-app-topbar-title {
+.nse-app-topbar-title,
+:where(:scope):is(.nse-app-topbar-title) {
   align-self: center;
   min-width: 0;
   margin: 0;
@@ -231,7 +260,8 @@
   transform: translateY(-2px);
 }
 
-.nse-app-topbar-title-button {
+.nse-app-topbar-title-button,
+:where(:scope):is(.nse-app-topbar-title-button) {
   position: relative;
   display: inline-grid;
   grid-auto-flow: column;
@@ -246,23 +276,27 @@
   cursor: pointer;
 }
 
-.nse-app-topbar-title-button:disabled {
+.nse-app-topbar-title-button:disabled,
+:where(:scope):is(.nse-app-topbar-title-button:disabled) {
   cursor: default;
 }
 
-.nse-app-topbar-title-button:focus-visible {
+.nse-app-topbar-title-button:focus-visible,
+:where(:scope):is(.nse-app-topbar-title-button:focus-visible) {
   outline-offset: 2px;
   border-radius: 999px;
 }
 
-.nse-app-topbar-title-text {
+.nse-app-topbar-title-text,
+:where(:scope):is(.nse-app-topbar-title-text) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.nse-app-topbar-title-arrow {
+.nse-app-topbar-title-arrow,
+:where(:scope):is(.nse-app-topbar-title-arrow) {
   position: relative;
   display: block;
   width: 24px;
@@ -273,7 +307,8 @@
   transform: translateY(1px);
 }
 
-.nse-app-topbar-title-arrow-glyph {
+.nse-app-topbar-title-arrow-glyph,
+:where(:scope):is(.nse-app-topbar-title-arrow-glyph) {
   position: absolute;
   inset: 0;
   display: block;
@@ -282,30 +317,36 @@
     transform 230ms ease;
 }
 
-.nse-app-topbar-title-arrow-right {
+.nse-app-topbar-title-arrow-right,
+:where(:scope):is(.nse-app-topbar-title-arrow-right) {
   transform: translate3d(0, 0, 0);
 }
 
-.nse-app-topbar-title-arrow-down {
+.nse-app-topbar-title-arrow-down,
+:where(:scope):is(.nse-app-topbar-title-arrow-down) {
   transform: translate3d(0, 7px, 0);
 }
 
-.nse-app-topbar-title-button[data-nse-selected] .nse-app-topbar-title-arrow-right {
+.nse-app-topbar-title-button[data-nse-selected] .nse-app-topbar-title-arrow-right,
+:where(:scope):is(.nse-app-topbar-title-button[data-nse-selected]) .nse-app-topbar-title-arrow-right {
   transform: translate3d(3px, -7px, 0);
 }
 
-.nse-app-topbar-title-button[data-nse-selected] .nse-app-topbar-title-arrow-down {
+.nse-app-topbar-title-button[data-nse-selected] .nse-app-topbar-title-arrow-down,
+:where(:scope):is(.nse-app-topbar-title-button[data-nse-selected]) .nse-app-topbar-title-arrow-down {
   transform: translate3d(0, 0, 0);
 }
 
 /* The mask shape fills its glyph wrapper. */
-.nse-app-topbar-glyph-shape {
+.nse-app-topbar-glyph-shape,
+:where(:scope):is(.nse-app-topbar-glyph-shape) {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.nse-app-topbar-button {
+.nse-app-topbar-button,
+:where(:scope):is(.nse-app-topbar-button) {
   position: relative;
   display: grid;
   width: calc(var(--nse-topbar-glass-height) * 1.74);
@@ -319,17 +360,20 @@
   cursor: pointer;
 }
 
-.nse-app-topbar-button:disabled {
+.nse-app-topbar-button:disabled,
+:where(:scope):is(.nse-app-topbar-button:disabled) {
   cursor: default;
 }
 
-.nse-app-topbar-button:focus-visible {
+.nse-app-topbar-button:focus-visible,
+:where(:scope):is(.nse-app-topbar-button:focus-visible) {
   outline-offset: 2px;
   border-radius: 999px;
 }
 
 /* The inset well follows the glass capsule. */
-.nse-app-topbar-button-well {
+.nse-app-topbar-button-well,
+:where(:scope):is(.nse-app-topbar-button-well) {
   position: absolute;
   /* The slot pulls the button 5px past the glass edge, so the side inset adds that back. */
   top: var(--nse-topbar-well-top, var(--nse-topbar-well-gap));
@@ -344,14 +388,16 @@
   transition: box-shadow 140ms ease, background-color 140ms ease;
 }
 
-.nse-app-topbar-button-well-selected {
+.nse-app-topbar-button-well-selected,
+:where(:scope):is(.nse-app-topbar-button-well-selected) {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   transition: opacity 120ms ease;
 }
 
-.nse-app-topbar-button-icon {
+.nse-app-topbar-button-icon,
+:where(:scope):is(.nse-app-topbar-button-icon) {
   position: relative;
   z-index: 2;
   grid-area: 1 / 1;
@@ -364,54 +410,65 @@
 @media (max-width: 760px) {
   /* Geometry follows the compact bar height; only spacing and type change here. */
 
-  .nse-app-topbar-content {
+  .nse-app-topbar-content,
+:where(:scope):is(.nse-app-topbar-content) {
     grid-template-columns: 90px minmax(0, 1fr) 90px;
   }
 
-  .nse-app-topbar-slot-left {
+  .nse-app-topbar-slot-left,
+:where(:scope):is(.nse-app-topbar-slot-left) {
     transform: translateX(-4px);
   }
 
-  .nse-app-topbar-slot-right {
+  .nse-app-topbar-slot-right,
+:where(:scope):is(.nse-app-topbar-slot-right) {
     transform: translateX(4px);
   }
 
-  .nse-app-topbar-title {
+  .nse-app-topbar-title,
+:where(:scope):is(.nse-app-topbar-title) {
     font-size: clamp(17px, 5.4vw, 21px);
     line-height: 1.08;
   }
 
-  .nse-app-topbar-title-button {
+  .nse-app-topbar-title-button,
+:where(:scope):is(.nse-app-topbar-title-button) {
     min-height: 30px;
   }
 
-  .nse-app-topbar-title-arrow {
+  .nse-app-topbar-title-arrow,
+:where(:scope):is(.nse-app-topbar-title-arrow) {
     width: 18px;
     height: 18px;
     margin-left: 1px;
   }
 
-  .nse-app-topbar-button {
+  .nse-app-topbar-button,
+:where(:scope):is(.nse-app-topbar-button) {
     width: calc(var(--nse-topbar-glass-height) * 1.6);
     /* The compact slot pulls the button 3px past the glass edge rather than 5px. */
     --nse-topbar-well-inline: calc(var(--nse-topbar-well-gap) + 3px);
   }
 
-  .nse-app-topbar-metal-title {
+  .nse-app-topbar-metal-title,
+:where(:scope):is(.nse-app-topbar-metal-title) {
     font-size: 17px;
   }
 }
 
 @media (max-width: 360px) {
-  .nse-app-topbar-title {
+  .nse-app-topbar-title,
+:where(:scope):is(.nse-app-topbar-title) {
     font-size: clamp(14px, 4.4vw, 16px);
   }
 
-  .nse-app-topbar-title-button {
+  .nse-app-topbar-title-button,
+:where(:scope):is(.nse-app-topbar-title-button) {
     padding-inline: 2px;
   }
 
-  .nse-app-topbar-title-arrow {
+  .nse-app-topbar-title-arrow,
+:where(:scope):is(.nse-app-topbar-title-arrow) {
     width: 14px;
     height: 14px;
   }
@@ -424,26 +481,31 @@
    rounded app frame or window) publishes its radius; a themed window frame
    publishes --nse-window-radius; anything else is square. A window's title bar
    owns its top corners, so content below it is square at the top. */
-.nse-smooth-surface {
+.nse-smooth-surface,
+:where(:scope):is(.nse-smooth-surface) {
   --nse-chrome-top-corner-radius: var(--nse-smooth-surface-active-radius, var(--nse-smooth-surface-radius, 0px));
   --nse-chrome-bottom-corner-radius: var(--nse-smooth-surface-active-radius, var(--nse-smooth-surface-radius, 0px));
 }
 
-.nse-window-view:not([data-window-frame="frameless"])>.nse-window__surface:not(.nse-smooth-surface) {
+.nse-window-view:not([data-window-frame="frameless"])>.nse-window__surface:not(.nse-smooth-surface),
+:where(:scope):is(.nse-window-view:not([data-window-frame="frameless"]))>.nse-window__surface:not(.nse-smooth-surface) {
   --nse-chrome-top-corner-radius: var(--nse-window-radius, 8px);
   --nse-chrome-bottom-corner-radius: var(--nse-window-radius, 8px);
 }
 
-.nse-window__surface>:not(:first-child) {
+.nse-window__surface>:not(:first-child),
+:where(:scope):is(.nse-window__surface)>:not(:first-child) {
   --nse-chrome-top-corner-radius: 0px;
 }
 
-.nse-window__surface>:not(:last-child) {
+.nse-window__surface>:not(:last-child),
+:where(:scope):is(.nse-window__surface)>:not(:last-child) {
   --nse-chrome-bottom-corner-radius: 0px;
 }
 
 /* The Metal title bar keeps the rail aligned with the sidebar. */
-.nse-app-topbar-metal {
+.nse-app-topbar-metal,
+:where(:scope):is(.nse-app-topbar-metal) {
   /* Pill button: raised aluminium, and the deep inset press (darker gradient running the
      other way, soft inner shadows, outer lip kept). The glyph is a mask over --nse-metal-glyph-fill. */
 
@@ -467,15 +529,18 @@
   border-top-right-radius: var(--nse-metal-corner);
 }
 
-.nse-app-topbar-metal::before {
+.nse-app-topbar-metal::before,
+:where(:scope):is(.nse-app-topbar-metal)::before {
   content: none;
 }
 
-.nse-app-topbar-metal[data-has-rail="true"] {
+.nse-app-topbar-metal[data-has-rail="true"],
+:where(:scope):is(.nse-app-topbar-metal[data-has-rail="true"]) {
   grid-template-columns: var(--nse-topbar-rail, 264px) minmax(0, 1fr);
 }
 
-.nse-app-topbar-metal-rail {
+.nse-app-topbar-metal-rail,
+:where(:scope):is(.nse-app-topbar-metal-rail) {
   position: relative;
   z-index: 1;
   display: grid;
@@ -484,7 +549,8 @@
   border-top-left-radius: var(--nse-metal-corner);
 }
 
-.nse-app-topbar-metal-main {
+.nse-app-topbar-metal-main,
+:where(:scope):is(.nse-app-topbar-metal-main) {
   position: relative;
   z-index: 2;
   display: flex;
@@ -496,32 +562,39 @@
 }
 
 /* Single bar (no rail): the bar reaches both outer corners. */
-.nse-app-topbar-metal[data-has-rail="false"] .nse-app-topbar-metal-main {
+.nse-app-topbar-metal[data-has-rail="false"] .nse-app-topbar-metal-main,
+:where(:scope):is(.nse-app-topbar-metal[data-has-rail="false"]) .nse-app-topbar-metal-main {
   border-top-left-radius: var(--nse-metal-corner);
 }
 
 /* A labelled unified toolbar or bottom titlebar accessory grows the bar by a row: the metal and its grain span all rows, and the title row keeps the bar's height (#29). */
 .nse-app-topbar-metal[data-toolbar-row="true"],
-.nse-app-topbar-metal:has(> .nse-window-titlebar-view__bottom:not(:empty)) {
+:where(:scope):is(.nse-app-topbar-metal[data-toolbar-row="true"]),
+.nse-app-topbar-metal:has(> .nse-window-titlebar-view__bottom:not(:empty)),
+:where(:scope):is(.nse-app-topbar-metal:has(> .nse-window-titlebar-view__bottom:not(:empty))) {
   height: auto;
   grid-template-rows: var(--nse-topbar-height, var(--nse-topbar-height-metal)) auto;
 }
 
-.nse-app-topbar-metal > .nse-app-topbar-metal-grain-full {
+.nse-app-topbar-metal > .nse-app-topbar-metal-grain-full,
+:where(:scope):is(.nse-app-topbar-metal > .nse-app-topbar-metal-grain-full) {
   display: none;
 }
 
-.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > :is(.nse-app-topbar-metal-main, .nse-app-topbar-metal-rail) > .nse-app-topbar-metal-grain {
+.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > :is(.nse-app-topbar-metal-main, .nse-app-topbar-metal-rail) > .nse-app-topbar-metal-grain,
+:where(:scope):is(.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > :is(.nse-app-topbar-metal-main, .nse-app-topbar-metal-rail) > .nse-app-topbar-metal-grain) {
   display: none;
 }
 
 /* The bar-wide grain sits under the rows, whose content draws above it. */
-.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-metal-grain-full {
+.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-metal-grain-full,
+:where(:scope):is(.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-metal-grain-full) {
   display: block;
   z-index: 1;
 }
 
-.nse-app-topbar-metal-toolbar-row {
+.nse-app-topbar-metal-toolbar-row,
+:where(:scope):is(.nse-app-topbar-metal-toolbar-row) {
   position: relative;
   z-index: 4;
   grid-column: 1 / -1;
@@ -532,11 +605,14 @@
 
 /* The row is the toolbar's own, so it spans the bar and its flexible spaces have room to flex. */
 .nse-app-topbar-metal-toolbar-row > .nse-window-titlebar-view__toolbar,
-.nse-app-topbar-metal-toolbar-row > .nse-window-titlebar-view__toolbar > * {
+.nse-app-topbar-metal-toolbar-row > .nse-window-titlebar-view__toolbar > *,
+:where(:scope):is(.nse-app-topbar-metal-toolbar-row > .nse-window-titlebar-view__toolbar),
+:where(:scope):is(.nse-app-topbar-metal-toolbar-row > .nse-window-titlebar-view__toolbar > *) {
   flex: 1 1 auto;
 }
 
-.nse-app-topbar-metal-grain {
+.nse-app-topbar-metal-grain,
+:where(:scope):is(.nse-app-topbar-metal-grain) {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -545,7 +621,8 @@
   pointer-events: none;
 }
 
-.nse-app-topbar-metal-rail-content {
+.nse-app-topbar-metal-rail-content,
+:where(:scope):is(.nse-app-topbar-metal-rail-content) {
   position: relative;
   z-index: 4;
   display: flex;
@@ -558,7 +635,8 @@
   font-weight: 700;
 }
 
-.nse-app-topbar-metal-title {
+.nse-app-topbar-metal-title,
+:where(:scope):is(.nse-app-topbar-metal-title) {
   position: relative;
   z-index: 4;
   margin: 0;
@@ -574,7 +652,8 @@
   text-align: center;
 }
 
-.nse-app-topbar-metal-cluster {
+.nse-app-topbar-metal-cluster,
+:where(:scope):is(.nse-app-topbar-metal-cluster) {
   position: absolute;
   top: 50%;
   z-index: 5;
@@ -585,19 +664,24 @@
 }
 
 /* Pills sit as far from the bar's ends as from its top and bottom. */
-.nse-app-topbar-metal-leading {
+.nse-app-topbar-metal-leading,
+:where(:scope):is(.nse-app-topbar-metal-leading) {
   left: calc((var(--nse-topbar-height, var(--nse-topbar-height-metal)) - 34px) / 2);
 }
 
-.nse-app-topbar-metal-trailing {
+.nse-app-topbar-metal-trailing,
+:where(:scope):is(.nse-app-topbar-metal-trailing) {
   right: calc((var(--nse-topbar-height, var(--nse-topbar-height-metal)) - 34px) / 2);
 }
 
 /* The bar's own control size: its pills, and the regular controls an app puts in its title bar accessories, as NSWindow's title bar buttons share one metric. */
-.nse-app-topbar-metal { --nse-topbar-control-height: 34px; }
-.nse-app-topbar-metal [data-window-titlebar-row] .nse-window-titlebar-view__accessory { --nse-control-size-regular: var(--nse-topbar-control-height); }
+.nse-app-topbar-metal,
+:where(:scope):is(.nse-app-topbar-metal) { --nse-topbar-control-height: 34px; }
+.nse-app-topbar-metal [data-window-titlebar-row] .nse-window-titlebar-view__accessory,
+:where(:scope):is(.nse-app-topbar-metal [data-window-titlebar-row] .nse-window-titlebar-view__accessory) { --nse-control-size-regular: var(--nse-topbar-control-height); }
 
-.nse-app-topbar-metal-pill {
+.nse-app-topbar-metal-pill,
+:where(:scope):is(.nse-app-topbar-metal-pill) {
   position: relative;
   width: 56px;
   height: var(--nse-topbar-control-height, 34px);
@@ -609,11 +693,13 @@
   appearance: none;
 }
 
-.nse-app-topbar-metal-pill:disabled {
+.nse-app-topbar-metal-pill:disabled,
+:where(:scope):is(.nse-app-topbar-metal-pill:disabled) {
   cursor: default;
 }
 
-.nse-app-topbar-metal-pill-shell {
+.nse-app-topbar-metal-pill-shell,
+:where(:scope):is(.nse-app-topbar-metal-pill-shell) {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
@@ -623,7 +709,8 @@
 }
 
 /* The glyph wrapper positions the mask over the pill. */
-.nse-app-topbar-metal-pill-glyph {
+.nse-app-topbar-metal-pill-glyph,
+:where(:scope):is(.nse-app-topbar-metal-pill-glyph) {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -633,36 +720,43 @@
   pointer-events: none;
 }
 
-.nse-app-topbar-metal-pill:is(:active:not(:disabled),[data-nse-selected]) .nse-app-topbar-metal-pill-glyph {
+.nse-app-topbar-metal-pill:is(:active:not(:disabled),[data-nse-selected]) .nse-app-topbar-metal-pill-glyph,
+:where(:scope):is(.nse-app-topbar-metal-pill:is(:active:not(:disabled),[data-nse-selected])) .nse-app-topbar-metal-pill-glyph {
   transform: translate(-50%, calc(-50% + 1px));
 }
 
-.nse-app-topbar-metal-pill:focus-visible {
+.nse-app-topbar-metal-pill:focus-visible,
+:where(:scope):is(.nse-app-topbar-metal-pill:focus-visible) {
   outline-offset: 2px;
   border-radius: 18px;
 }
 
 @media (max-width: 767px) {
-  .nse-app-topbar-metal[data-has-rail="true"] {
+  .nse-app-topbar-metal[data-has-rail="true"],
+:where(:scope):is(.nse-app-topbar-metal[data-has-rail="true"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .nse-app-topbar-metal[data-has-rail="true"] .nse-app-topbar-metal-rail {
+  .nse-app-topbar-metal[data-has-rail="true"] .nse-app-topbar-metal-rail,
+:where(:scope):is(.nse-app-topbar-metal[data-has-rail="true"]) .nse-app-topbar-metal-rail {
     display: none;
   }
 
-  .nse-app-topbar-metal[data-has-rail="true"] .nse-app-topbar-metal-main {
+  .nse-app-topbar-metal[data-has-rail="true"] .nse-app-topbar-metal-main,
+:where(:scope):is(.nse-app-topbar-metal[data-has-rail="true"]) .nse-app-topbar-metal-main {
     border-top-left-radius: var(--nse-metal-corner);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nse-app-topbar-metal-pill-shell {
+  .nse-app-topbar-metal-pill-shell,
+:where(:scope):is(.nse-app-topbar-metal-pill-shell) {
     transition: none;
   }
 }
 
-.nse-split-view {
+.nse-split-view,
+:where(:scope):is(.nse-split-view) {
   position: relative;
   display: grid;
   grid-template-columns: var(--nse-split-sidebar, 280px) minmax(0, 1fr);
@@ -673,12 +767,15 @@
   overflow: hidden;
 }
 
-.nse-split-view[data-sidebar-position="trailing"] {
+.nse-split-view[data-sidebar-position="trailing"],
+:where(:scope):is(.nse-split-view[data-sidebar-position="trailing"]) {
   grid-template-columns: minmax(0, 1fr) var(--nse-split-sidebar, 280px);
 }
 
 .nse-split-view-sidebar,
-.nse-split-view-main {
+:where(:scope):is(.nse-split-view-sidebar),
+.nse-split-view-main,
+:where(:scope):is(.nse-split-view-main) {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -686,26 +783,31 @@
 
 /* A two-item split view controller's panes fill the split view's grid cells, so their content divides the pane's
    height rather than growing to its own. */
-.nse-split-view-controller-view>:is(.nse-split-view-sidebar,.nse-split-view-main)>[data-nse-part="split-pane"] {
+.nse-split-view-controller-view>:is(.nse-split-view-sidebar,.nse-split-view-main)>[data-nse-part="split-pane"],
+:where(:scope):is(.nse-split-view-controller-view)>:is(.nse-split-view-sidebar,.nse-split-view-main)>[data-nse-part="split-pane"] {
   block-size: 100%;
 }
 
-.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-sidebar {
+.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-sidebar,
+:where(:scope):is(.nse-split-view[data-sidebar-position="trailing"]) .nse-split-view-sidebar {
   grid-column: 2;
   grid-row: 1;
 }
 
-.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-main {
+.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-main,
+:where(:scope):is(.nse-split-view[data-sidebar-position="trailing"]) .nse-split-view-main {
   grid-column: 1;
   grid-row: 1;
 }
 
-.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-resizer {
+.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-resizer,
+:where(:scope):is(.nse-split-view[data-sidebar-position="trailing"]) .nse-split-view-resizer {
   grid-column: 2;
   grid-row: 1;
 }
 
-.nse-split-view-resizer {
+.nse-split-view-resizer,
+:where(:scope):is(.nse-split-view-resizer) {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -719,24 +821,28 @@
   touch-action: none;
 }
 
-.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-resizer {
+.nse-split-view[data-sidebar-position="trailing"] .nse-split-view-resizer,
+:where(:scope):is(.nse-split-view[data-sidebar-position="trailing"]) .nse-split-view-resizer {
   left: auto;
   right: calc(var(--nse-split-sidebar, 280px) - 4px);
 }
 
-.nse-split-view-resizer-grip {
+.nse-split-view-resizer-grip,
+:where(:scope):is(.nse-split-view-resizer-grip) {
   width: 2px;
   height: 100%;
 }
 
-.nse-split-view-resizer:focus-visible {
+.nse-split-view-resizer:focus-visible,
+:where(:scope):is(.nse-split-view-resizer:focus-visible) {
   outline-offset: -2px;
 }
 
 /* An NSESplitViewController with three or more items, or stacked vertically. Item
    thicknesses sum to the split view's measured size, so a
    divider takes no space: its hairline and its 8px hit area overlay the seam. */
-.nse-split-view-controller-view[data-presentation="split"][data-orientation] {
+.nse-split-view-controller-view[data-presentation="split"][data-orientation],
+:where(:scope):is(.nse-split-view-controller-view[data-presentation="split"][data-orientation]) {
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -745,8 +851,11 @@
 }
 
 .nse-split-view-controller-view>[data-nse-part="split-pane"],
+:where(:scope):is(.nse-split-view-controller-view)>[data-nse-part="split-pane"],
 .nse-split-view-controller-view>*>[data-nse-part="split-pane"],
-.nse-split-view-controller-view>:is(.nse-split-view-sidebar,.nse-split-view-main)>[data-nse-part="split-pane"] {
+:where(:scope):is(.nse-split-view-controller-view)>*>[data-nse-part="split-pane"],
+.nse-split-view-controller-view>:is(.nse-split-view-sidebar,.nse-split-view-main)>[data-nse-part="split-pane"],
+:where(:scope):is(.nse-split-view-controller-view)>:is(.nse-split-view-sidebar,.nse-split-view-main)>[data-nse-part="split-pane"] {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -764,7 +873,8 @@
   min-height: 0;
 }
 
-.nse-split-view-controller-view [data-nse-part="split-pane"]>[data-nse-part="split-pane-slot"]>.nse-split-view-pane-host>[data-nse-view-controller] {
+.nse-split-view-controller-view [data-nse-part="split-pane"]>[data-nse-part="split-pane-slot"]>.nse-split-view-pane-host>[data-nse-view-controller],
+:where(:scope):is(.nse-split-view-controller-view) [data-nse-part="split-pane"]>[data-nse-part="split-pane-slot"]>.nse-split-view-pane-host>[data-nse-view-controller] {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -810,24 +920,28 @@
   outline: none;
 }
 
-.nse-metal-surface {
+.nse-metal-surface,
+:where(:scope):is(.nse-metal-surface) {
   min-block-size: 0;
   min-inline-size: 0;
   position: relative;
 }
 
 /* The window content border follows the frame's bottom corners. */
-.nse-window-content-border[data-nse-content-border="large"] {
+.nse-window-content-border[data-nse-content-border="large"],
+:where(:scope):is(.nse-window-content-border[data-nse-content-border="large"]) {
   border-bottom-left-radius: var(--nse-chrome-bottom-corner-radius, 0px);
   border-bottom-right-radius: var(--nse-chrome-bottom-corner-radius, 0px);
 }
 
-.nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"] {
+.nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"],
+:where(:scope):is(.nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"]) {
   display: grid;
   grid-template-columns: var(--nse-topbar-rail, 264px) minmax(0, 1fr);
 }
 
-.nse-window-content-border-rail {
+.nse-window-content-border-rail,
+:where(:scope):is(.nse-window-content-border-rail) {
   position: relative;
   z-index: 1;
   min-width: 0;
@@ -835,7 +949,8 @@
   border-bottom-left-radius: var(--nse-chrome-bottom-corner-radius, 0px);
 }
 
-.nse-window-content-border-main {
+.nse-window-content-border-main,
+:where(:scope):is(.nse-window-content-border-main) {
   position: relative;
   z-index: 2;
   min-width: 0;
@@ -843,62 +958,81 @@
   border-bottom-right-radius: var(--nse-chrome-bottom-corner-radius, 0px);
 }
 
-.nse-window-content-border[data-nse-content-border="large"] .nse-window-content-border-grain {
+.nse-window-content-border[data-nse-content-border="large"] .nse-window-content-border-grain,
+:where(:scope):is(.nse-window-content-border[data-nse-content-border="large"]) .nse-window-content-border-grain {
   position: absolute;
   inset: 0;
 }
 
 @media (max-width: 767px) {
-  .nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"] {
+  .nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"],
+  :where(:scope):is(.nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"] > .nse-window-content-border-rail {
+  .nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"] > .nse-window-content-border-rail,
+  :where(:scope):is(.nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"]) > .nse-window-content-border-rail {
     display: none;
   }
 
-  .nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"] > .nse-window-content-border-main {
+  .nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"] > .nse-window-content-border-main,
+  :where(:scope):is(.nse-window-content-border[data-nse-content-border="large"][data-has-rail="true"]) > .nse-window-content-border-main {
     border-bottom-left-radius: var(--nse-chrome-bottom-corner-radius, 0px);
   }
 }
 
-.nse-window-content-border-edge[data-nse-content-border="large"] {
+.nse-window-content-border-edge[data-nse-content-border="large"],
+:where(:scope):is(.nse-window-content-border-edge[data-nse-content-border="large"]) {
   border-bottom-left-radius: var(--nse-chrome-bottom-corner-radius, 0px);
   border-bottom-right-radius: var(--nse-chrome-bottom-corner-radius, 0px);
 }
 
-.nse-window-content-border[data-nse-content-border="small"] {
+.nse-window-content-border[data-nse-content-border="small"],
+:where(:scope):is(.nse-window-content-border[data-nse-content-border="small"]) {
   border-top: 1px solid transparent;
 }
 
 /* Fixed chrome deliberately ellipsizes from the end; provider-owned help
    reveals the complete caption without moving or replacing the action. */
-.nse-app-topbar .nse-control-button { grid-auto-columns: minmax(0, max-content); }
+.nse-app-topbar .nse-control-button,
+:where(:scope):is(.nse-app-topbar) .nse-control-button { grid-auto-columns: minmax(0, max-content); }
 
 /* A centred metal title clips its label; keep keyboard focus inside that clip. */
-.nse-app-topbar-metal-title .nse-app-topbar-title-button:focus-visible {
+.nse-app-topbar-metal-title .nse-app-topbar-title-button:focus-visible,
+:where(:scope):is(.nse-app-topbar-metal-title) .nse-app-topbar-title-button:focus-visible {
   outline-offset: -3px;
 }
 
 /* Region placement is geometry, independent of Atmo material and motion.
    Physical CSS coordinates remain physical in RTL; child text stays inherited. */
-.nse-split-view[data-book-regions="true"] {
+.nse-split-view[data-book-regions="true"],
+:where(:scope):is(.nse-split-view[data-book-regions="true"]) {
   grid-template-columns: var(--nse-book-left) var(--nse-book-left-width) var(--nse-book-gap) var(--nse-book-right-width) minmax(0, 1fr);
   grid-template-rows: var(--nse-book-top) var(--nse-book-height) minmax(0, 1fr);
 }
-.nse-split-view[data-book-regions="true"]>:is(.nse-split-view-sidebar,.nse-split-view-main) { grid-row: 2; }
+.nse-split-view[data-book-regions="true"]>:is(.nse-split-view-sidebar,.nse-split-view-main),
+:where(:scope):is(.nse-split-view[data-book-regions="true"])>:is(.nse-split-view-sidebar,.nse-split-view-main) { grid-row: 2; }
 .nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]>.nse-split-view-sidebar,
-.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]>.nse-split-view-main { grid-column: 2; }
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"])>.nse-split-view-sidebar,
+.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]>.nse-split-view-main,
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"])>.nse-split-view-main { grid-column: 2; }
 .nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]>.nse-split-view-sidebar,
-.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]>.nse-split-view-main { grid-column: 4; }
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"])>.nse-split-view-sidebar,
+.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]>.nse-split-view-main,
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"])>.nse-split-view-main { grid-column: 4; }
 /* CSS grid line numbers follow direction; reverse physical tracks for RTL. */
-.nse-split-view[data-book-regions="true"]:dir(rtl) {
+.nse-split-view[data-book-regions="true"]:dir(rtl),
+:where(:scope):is(.nse-split-view[data-book-regions="true"]:dir(rtl)) {
   grid-template-columns: minmax(0, 1fr) var(--nse-book-right-width) var(--nse-book-gap) var(--nse-book-left-width) var(--nse-book-left);
 }
 .nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]:dir(rtl)>.nse-split-view-sidebar,
-.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]:dir(rtl)>.nse-split-view-main { grid-column: 4; }
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]:dir(rtl))>.nse-split-view-sidebar,
+.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]:dir(rtl)>.nse-split-view-main,
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]:dir(rtl))>.nse-split-view-main { grid-column: 4; }
 .nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]:dir(rtl)>.nse-split-view-sidebar,
-.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]:dir(rtl)>.nse-split-view-main { grid-column: 2; }
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="right"]:dir(rtl))>.nse-split-view-sidebar,
+.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]:dir(rtl)>.nse-split-view-main,
+:where(:scope):is(.nse-split-view[data-book-regions="true"][data-book-sidebar-side="left"]:dir(rtl))>.nse-split-view-main { grid-column: 2; }
 
 }
 

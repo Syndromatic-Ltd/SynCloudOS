@@ -22,9 +22,12 @@
  */
 
 /* AppearanceAuthority review: well and wheel CSS are behavioural geometry, not source authority. */
-[data-nse-control="colour-well"]>button { min-inline-size: 92px; block-size: 28px; border-width: 1px; border-style: solid; border-radius: 10px; padding: 3px 6px; display: inline-flex; align-items: center; gap: 6px; }
-[data-nse-control="colour-well"] [data-nse-part="colour-sample"] { inline-size: 32px; block-size: 18px; border-width: 1px; border-style: solid; border-radius: 6px; }
-[data-nse-control="colour-well"] [data-nse-part="colour-value"] { font: 11px/1.2 ui-monospace, monospace; }
+[data-nse-control="colour-well"]>button,
+:where(:scope):is([data-nse-control="colour-well"])>button { min-inline-size: 92px; block-size: 28px; border-width: 1px; border-style: solid; border-radius: 10px; padding: 3px 6px; display: inline-flex; align-items: center; gap: 6px; }
+[data-nse-control="colour-well"] [data-nse-part="colour-sample"],
+:where(:scope):is([data-nse-control="colour-well"]) [data-nse-part="colour-sample"] { inline-size: 32px; block-size: 18px; border-width: 1px; border-style: solid; border-radius: 6px; }
+[data-nse-control="colour-well"] [data-nse-part="colour-value"],
+:where(:scope):is([data-nse-control="colour-well"]) [data-nse-part="colour-value"] { font: 11px/1.2 ui-monospace, monospace; }
 [data-nse-control="colour-wheel"]>[role="slider"],
 :where(:scope):is([data-nse-control="colour-wheel"])>[role="slider"] { position: relative; inline-size: 132px; block-size: 132px; border-width: 1px; border-style: solid; border-radius: 50%; touch-action: none; }
 [data-nse-control="colour-wheel"] [data-nse-part="wheel-surface"],
@@ -45,7 +48,8 @@
 :where(:scope):is([data-nse-control="colour-panel"]) [data-nse-part="css-entry"] input { box-sizing: border-box; inline-size: 100%; }
 [data-nse-control="colour-panel"] [data-nse-part="recent-colours"],
 :where(:scope):is([data-nse-control="colour-panel"]) [data-nse-part="recent-colours"] { margin-block-start: 6px; }
-[data-nse-control="colour-panel"] [data-nse-part="actions"] { position: sticky; z-index: 1; inset-block-end: 0; display: flex; justify-content: end; gap: 8px; padding-block-start: 6px; }
+[data-nse-control="colour-panel"] [data-nse-part="actions"],
+:where(:scope):is([data-nse-control="colour-panel"]) [data-nse-part="actions"] { position: sticky; z-index: 1; inset-block-end: 0; display: flex; justify-content: end; gap: 8px; padding-block-start: 6px; }
 
 [data-nse-control="colour-panel"] :is([data-nse-part="rows"],[data-nse-part="recent-colours"]),
 :where(:scope):is([data-nse-control="colour-panel"]) :is([data-nse-part="rows"],[data-nse-part="recent-colours"]) { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 6px 8px; }

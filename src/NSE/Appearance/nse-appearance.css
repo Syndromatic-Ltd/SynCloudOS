@@ -21,7 +21,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-.nse-appearance-provider {
+.nse-appearance-provider,
+:where(:scope):is(.nse-appearance-provider) {
   min-width: 0;
 }
 
@@ -139,7 +140,8 @@
   --nse-colour-system-grey: #808080;
 }
 
-.nse-control-visually-hidden {
+.nse-control-visually-hidden,
+:where(:scope):is(.nse-control-visually-hidden) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -149,24 +151,30 @@
   white-space: nowrap;
 }
 
-.nse-smooth-surface {
+.nse-smooth-surface,
+:where(:scope):is(.nse-smooth-surface) {
   border-radius: var(--nse-smooth-surface-radius, 8px);
 }
 
 @media (max-width: 760px) {
-  .nse-smooth-surface {
+  .nse-smooth-surface,
+:where(:scope):is(.nse-smooth-surface) {
     --nse-smooth-surface-active-radius: var(--nse-smooth-surface-mobile-radius, var(--nse-smooth-surface-radius, 6px));
   }
 }
 
 .nse-smooth-surface-scroll-contained,
+:where(:scope):is(.nse-smooth-surface-scroll-contained),
 .nse-smooth-surface-scroll-momentum,
-.nse-smooth-surface-scroll-panel {
+:where(:scope):is(.nse-smooth-surface-scroll-momentum),
+.nse-smooth-surface-scroll-panel,
+:where(:scope):is(.nse-smooth-surface-scroll-panel) {
   overscroll-behavior: contain;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nse-smooth-surface-performance-transform {
+  .nse-smooth-surface-performance-transform,
+:where(:scope):is(.nse-smooth-surface-performance-transform) {
     transform: none !important;
     will-change: auto !important;
   }

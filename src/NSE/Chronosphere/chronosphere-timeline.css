@@ -23,7 +23,8 @@
 
 /* The legacy class remains exclusively for the stage's entrance choreography.
    Specificity keeps this ruler independent of chronosphere.css import order. */
-.chronosphere-rail.chronosphere-timeline {
+.chronosphere-rail.chronosphere-timeline,
+:where(:scope):is(.chronosphere-rail.chronosphere-timeline) {
   position: absolute;
   top: max(4%, var(--nse-screen-safe-area-inset-top, 0px));
   bottom: calc(clamp(76px, 14%, 112px) + var(--nse-screen-safe-area-inset-bottom, 0px));
@@ -36,9 +37,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.chronosphere-timeline[inert] { pointer-events: none; }
+.chronosphere-timeline[inert],
+:where(:scope):is(.chronosphere-timeline[inert]) { pointer-events: none; }
 
-.chronosphere-timeline-viewport {
+.chronosphere-timeline-viewport,
+:where(:scope):is(.chronosphere-timeline-viewport) {
   position: absolute;
   inset: 0;
   overflow-x: hidden;
@@ -51,7 +54,8 @@
   scroll-behavior: auto;
 }
 
-.chronosphere-timeline-track {
+.chronosphere-timeline-track,
+:where(:scope):is(.chronosphere-timeline-track) {
   position: relative;
   box-sizing: border-box;
   width: 100%;
@@ -60,7 +64,8 @@
   list-style: none;
 }
 
-.chronosphere-timeline-fillers {
+.chronosphere-timeline-fillers,
+:where(:scope):is(.chronosphere-timeline-fillers) {
   position: absolute;
   top: 0;
   left: 0;
@@ -68,7 +73,8 @@
   pointer-events: none;
 }
 
-.chronosphere-timeline-filler {
+.chronosphere-timeline-filler,
+:where(:scope):is(.chronosphere-timeline-filler) {
   position: absolute;
   right: 6px;
   width: calc(10px + var(--timeline-magnify, 0) * 16px);
@@ -78,7 +84,8 @@
   pointer-events: none;
 }
 
-.chronosphere-timeline-tick {
+.chronosphere-timeline-tick,
+:where(:scope):is(.chronosphere-timeline-tick) {
   position: absolute;
   left: 3px;
   right: 3px;
@@ -87,7 +94,8 @@
   padding: 0;
 }
 
-.chronosphere-timeline-hit {
+.chronosphere-timeline-hit,
+:where(:scope):is(.chronosphere-timeline-hit) {
   position: absolute;
   right: 0;
   top: 0;
@@ -107,7 +115,8 @@
   transform: translateY(-50%);
 }
 
-.chronosphere-timeline-label {
+.chronosphere-timeline-label,
+:where(:scope):is(.chronosphere-timeline-label) {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -122,36 +131,44 @@
   pointer-events: none;
 }
 
-.chronosphere-timeline-mark {
+.chronosphere-timeline-mark,
+:where(:scope):is(.chronosphere-timeline-mark) {
   flex: 0 0 auto;
   width: calc(12px + var(--timeline-magnify, 0) * 19px);
   height: 1px;
   pointer-events: none;
 }
-.chronosphere-timeline-tick[data-nse-revealed="true"] .chronosphere-timeline-mark { width: calc(20px + var(--timeline-magnify, 0) * 19px); }
+.chronosphere-timeline-tick[data-nse-revealed="true"] .chronosphere-timeline-mark,
+:where(:scope):is(.chronosphere-timeline-tick[data-nse-revealed="true"]) .chronosphere-timeline-mark { width: calc(20px + var(--timeline-magnify, 0) * 19px); }
 
-.chronosphere-timeline-tick[data-nse-selected] .chronosphere-timeline-mark {
+.chronosphere-timeline-tick[data-nse-selected] .chronosphere-timeline-mark,
+:where(:scope):is(.chronosphere-timeline-tick[data-nse-selected]) .chronosphere-timeline-mark {
   width: calc(32px + var(--timeline-magnify, 0) * 14px);
   height: 2px;
 }
 
-.chronosphere-timeline-hit:focus-visible {
+.chronosphere-timeline-hit:focus-visible,
+:where(:scope):is(.chronosphere-timeline-hit:focus-visible) {
   outline-offset: -2px;
 }
 
 @media (max-width: 759px) {
   /* On a phone the paper occupies the ruler's label column. Keep the marks,
      and reveal dates only for the selected or directly explored version. */
-  .chronosphere-timeline-label { border-radius:3px; padding:1px 3px; }
+  .chronosphere-timeline-label,
+:where(:scope):is(.chronosphere-timeline-label) { border-radius:3px; padding:1px 3px; }
 }
 
 @media (max-width: 480px) {
-  .chronosphere-rail.chronosphere-timeline { width: 128px; }
-  .chronosphere-timeline-label { font-size: 10px; }
+  .chronosphere-rail.chronosphere-timeline,
+:where(:scope):is(.chronosphere-rail.chronosphere-timeline) { width: 128px; }
+  .chronosphere-timeline-label,
+:where(:scope):is(.chronosphere-timeline-label) { font-size: 10px; }
 }
 
 @media (max-height: 420px) {
-  .chronosphere-rail.chronosphere-timeline {
+  .chronosphere-rail.chronosphere-timeline,
+:where(:scope):is(.chronosphere-rail.chronosphere-timeline) {
     top: max(4px, var(--nse-screen-safe-area-inset-top, 0px));
     bottom: calc(56px + var(--nse-screen-safe-area-inset-bottom, 0px));
   }

@@ -55,6 +55,7 @@
    layer is a plain multiply at full strength. Regressed against the mockup's own
    pixels, it leaves 2.36 levels of residual where bare metal alone leaves 8.66. */
 .nse-login-window,
+:where(:scope):is(.nse-login-window),
 :where(:scope).nse-login-window {
   --login-plate-aspect: 833 / 869;
   --login-plate-radius: 8.1cqw;

@@ -68,7 +68,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-nse-part="decoration"]:where([data-nse-material="metal"])::before,
-[data-nse-part="decoration"][data-nse-material="metal"] > [data-nse-part="highlight"] {
+  [data-nse-part="decoration"][data-nse-material="metal"] > [data-nse-part="highlight"] {
     transform: none;
   }
 }

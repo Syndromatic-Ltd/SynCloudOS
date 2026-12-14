@@ -21,17 +21,21 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-[data-nse-control="search-field"] { display: inline-flex; min-block-size: var(--nse-control-height, 50px); }
-[data-nse-control="search-field"][data-size] { min-block-size: var(--nse-control-height, 26px); }
+[data-nse-control="search-field"],
+:where(:scope):is([data-nse-control="search-field"]) { display: inline-flex; min-block-size: var(--nse-control-height, 50px); }
+[data-nse-control="search-field"][data-size],
+:where(:scope):is([data-nse-control="search-field"][data-size]) { min-block-size: var(--nse-control-height, 26px); }
 [data-nse-control="secure-text-field"],
 :where(:scope):is([data-nse-control="secure-text-field"]) { display: inline-flex; min-block-size: 29px; }
 
 /* Search-field structure is control mechanics. Appearance themes paint the frame. */
-.nse-control-search-field {
+.nse-control-search-field,
+:where(:scope):is(.nse-control-search-field) {
   min-width: 0;
 }
 
-.nse-control-search-frame {
+.nse-control-search-frame,
+:where(:scope):is(.nse-control-search-frame) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -39,11 +43,13 @@
   box-sizing: border-box;
 }
 
-.nse-control-search-frame[data-affordance="hidden"] {
+.nse-control-search-frame[data-affordance="hidden"],
+:where(:scope):is(.nse-control-search-frame[data-affordance="hidden"]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.nse-control-search-frame input[type="search"] {
+.nse-control-search-frame input[type="search"],
+:where(:scope):is(.nse-control-search-frame) input[type="search"] {
   width: 100%;
   min-width: 0;
   border: 0;
@@ -56,23 +62,29 @@
 }
 
 .nse-control-search-frame input[type="search"]::-webkit-search-decoration,
-.nse-control-search-frame input[type="search"]::-webkit-search-cancel-button {
+:where(:scope):is(.nse-control-search-frame) input[type="search"]::-webkit-search-decoration,
+.nse-control-search-frame input[type="search"]::-webkit-search-cancel-button,
+:where(:scope):is(.nse-control-search-frame) input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
 }
 
 /* A search field's focus layers fade in and out with focus; reduced motion cancels it globally. */
 [data-nse-control="search-field"] > [data-nse-part="bezel"]::before,
-[data-nse-control="search-field"] > [data-nse-part="bezel"]::after {
+[data-nse-control="search-field"] > [data-nse-part="bezel"]::after,
+:where(:scope):is([data-nse-control="search-field"]) > [data-nse-part="bezel"]::before,
+:where(:scope):is([data-nse-control="search-field"]) > [data-nse-part="bezel"]::after {
   transition: opacity 180ms ease;
 }
 
 /* The field draws its own clear button, so WebKit's is removed rather than just unstyled. */
-[data-nse-control="search-field"] input[type="search"]::-webkit-search-cancel-button {
+[data-nse-control="search-field"] input[type="search"]::-webkit-search-cancel-button,
+:where(:scope):is([data-nse-control="search-field"]) input[type="search"]::-webkit-search-cancel-button {
   display: none;
 }
 
-.nse-control-search-affordance {
+.nse-control-search-affordance,
+:where(:scope):is(.nse-control-search-affordance) {
   display: block;
   width: 24px;
   height: 24px;
@@ -85,7 +97,8 @@
 
 /* Checkbox structure belongs to the control, independent of the selected
    appearance. Themes only paint the art surface and state-specific visuals. */
-.nse-control-checkbox {
+.nse-control-checkbox,
+:where(:scope):is(.nse-control-checkbox) {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -94,11 +107,13 @@
   user-select: none;
 }
 
-.nse-control-checkbox.is-disabled {
+.nse-control-checkbox.is-disabled,
+:where(:scope):is(.nse-control-checkbox.is-disabled) {
   cursor: default;
 }
 
-.nse-control-checkbox-control {
+.nse-control-checkbox-control,
+:where(:scope):is(.nse-control-checkbox-control) {
   position: relative;
   display: inline-grid;
   width: 33px;
@@ -107,19 +122,22 @@
   place-items: center;
 }
 
-.nse-control-checkbox input {
+.nse-control-checkbox input,
+:where(:scope):is(.nse-control-checkbox) input {
   position: absolute;
   inset: 0;
   margin: 0;
   cursor: inherit;
 }
 
-.nse-control-checkbox-art {
+.nse-control-checkbox-art,
+:where(:scope):is(.nse-control-checkbox-art) {
   width: 33px;
   height: 28px;
 }
 
-.nse-control-checkbox-label {
+.nse-control-checkbox-label,
+:where(:scope):is(.nse-control-checkbox-label) {
   overflow: hidden;
   text-overflow: ellipsis;
 }

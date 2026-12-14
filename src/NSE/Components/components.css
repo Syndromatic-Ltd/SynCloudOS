@@ -37,6 +37,7 @@
 
 
 .nse-icon-well,
+:where(:scope):is(.nse-icon-well),
 :where(:scope).nse-icon-well {
   position: relative;
   display: grid;
@@ -47,6 +48,7 @@
 }
 
 .nse-icon-well::before,
+:where(:scope):is(.nse-icon-well)::before,
 :where(:scope).nse-icon-well::before {
   content: "";
   position: absolute;
@@ -55,7 +57,8 @@
   transition: opacity 180ms ease;
 }
 
-.nse-icon-well>img {
+.nse-icon-well>img,
+:where(:scope):is(.nse-icon-well)>img {
   width: 72px;
   height: 72px;
   object-fit: contain;
@@ -65,6 +68,7 @@
 }
 
 .nse-loading-spinner,
+:where(:scope):is(.nse-loading-spinner),
 :where(:scope).nse-loading-spinner {
   position: relative;
   display: grid;
@@ -72,7 +76,8 @@
   background: transparent;
 }
 
-.nse-icon-well .nse-loading-spinner {
+.nse-icon-well .nse-loading-spinner,
+:where(:scope):is(.nse-icon-well) .nse-loading-spinner {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -80,6 +85,7 @@
 }
 
 .nse-loading-spinner-sprite,
+:where(:scope):is(.nse-loading-spinner-sprite),
 :where(:scope).nse-loading-spinner-sprite {
   display: block;
   flex: 0 0 auto;
@@ -89,6 +95,7 @@
 }
 
 .nse-loading-spinner--dark,
+:where(:scope):is(.nse-loading-spinner--dark),
 :where(:scope).nse-loading-spinner--dark {
   --nse-loading-spinner-frame-width: 42px;
   --nse-loading-spinner-frame-height: 42px;
@@ -96,6 +103,7 @@
 }
 
 .nse-loading-spinner--light,
+:where(:scope):is(.nse-loading-spinner--light),
 :where(:scope).nse-loading-spinner--light {
   --nse-loading-spinner-frame-width: 35px;
   --nse-loading-spinner-frame-height: 35px;
@@ -112,17 +120,22 @@
   to { --nse-keyboard-toolbar-opacity: 1; }
 }
 
-[data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"] {
+[data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"],
+:where(:scope):is([data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"]),
+:where(:scope)[data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"] {
   animation: nse-component-fade-in 0.18s ease both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"] {
+  [data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"],
+:where(:scope):is([data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"]),
+:where(:scope)[data-nse-control="toolbar"][data-nse-part="background"][data-nse-presentation="keyboard"] {
     animation: none;
   }
 }
 
 .nse-badge,
+:where(:scope):is(.nse-badge),
 :where(:scope).nse-badge {
   position: absolute;
   top: 7px;
@@ -137,6 +150,7 @@
 }
 
 .nse-control-alert-backdrop,
+:where(:scope):is(.nse-control-alert-backdrop),
 :where(:scope).nse-control-alert-backdrop {
   position: fixed;
   inset: 0;
@@ -148,6 +162,7 @@
 }
 
 .nse-control-alert,
+:where(:scope):is(.nse-control-alert),
 :where(:scope).nse-control-alert {
   position: relative;
   z-index: 1;
@@ -161,12 +176,14 @@
 }
 
 .nse-system-alert-content,
+:where(:scope):is(.nse-system-alert-content),
 :where(:scope).nse-system-alert-content {
   grid-template-columns: 116px minmax(0, 1fr);
   gap: 8px;
 }
 
 .nse-alert-actions,
+:where(:scope):is(.nse-alert-actions),
 :where(:scope).nse-alert-actions {
   width: 100%;
   margin: 18px -2px 0;
@@ -175,6 +192,7 @@
 /* The backdrop still covers both halves. Its content box is the selected
    region; no wrapper/reparenting or second focus trap is introduced. */
 .nse-control-alert-backdrop[data-nse-overlay-region="true"],
+:where(:scope):is(.nse-control-alert-backdrop[data-nse-overlay-region="true"]),
 :where(:scope).nse-control-alert-backdrop[data-nse-overlay-region="true"] {
   padding-top: calc(var(--nse-overlay-region-top) + max(clamp(10px, 4vw, 22px), var(--nse-screen-safe-area-inset-top, 0px)));
   padding-right: calc(var(--nse-overlay-region-right) + max(clamp(10px, 4vw, 22px), var(--nse-screen-safe-area-inset-right, 0px)));
@@ -200,12 +218,14 @@
 
 @media (max-width: 680px) {
   .nse-alert-actions,
+:where(:scope):is(.nse-alert-actions),
 :where(:scope).nse-alert-actions {
     margin-right: 0;
     margin-left: 0;
   }
 
   .nse-system-alert-content,
+:where(:scope):is(.nse-system-alert-content),
 :where(:scope).nse-system-alert-content {
     grid-template-columns: 1fr;
   }
@@ -213,6 +233,7 @@
 
 @media (max-height: 560px) {
   .nse-system-alert-content,
+:where(:scope):is(.nse-system-alert-content),
 :where(:scope).nse-system-alert-content {
     grid-template-columns: 84px minmax(0, 1fr);
     gap: 8px;
@@ -220,6 +241,7 @@
 }
 
 .nse-control-alert-backdrop,
+:where(:scope):is(.nse-control-alert-backdrop),
 :where(:scope).nse-control-alert-backdrop {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -229,6 +251,7 @@
 }
 
 .nse-control-alert,
+:where(:scope):is(.nse-control-alert),
 :where(:scope).nse-control-alert {
   box-sizing: border-box;
   display: flex;
@@ -246,6 +269,7 @@
 }
 
 .nse-system-alert-content,
+:where(:scope):is(.nse-system-alert-content),
 :where(:scope).nse-system-alert-content {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -260,6 +284,7 @@
 }
 
 .nse-system-alert-icon-frame,
+:where(:scope):is(.nse-system-alert-icon-frame),
 :where(:scope).nse-system-alert-icon-frame {
   display: grid;
   width: 116px;
@@ -271,6 +296,7 @@
 }
 
 .nse-system-alert-icon,
+:where(:scope):is(.nse-system-alert-icon),
 :where(:scope).nse-system-alert-icon {
   box-sizing: border-box;
   display: block;
@@ -284,6 +310,7 @@
 }
 
 .nse-system-alert-icon--webspring,
+:where(:scope):is(.nse-system-alert-icon--webspring),
 :where(:scope).nse-system-alert-icon--webspring {
   width: 104px;
   height: 138px;
@@ -291,6 +318,7 @@
 }
 
 .nse-system-alert-icon--syncloudos,
+:where(:scope):is(.nse-system-alert-icon--syncloudos),
 :where(:scope).nse-system-alert-icon--syncloudos {
   width: 92px;
   height: 122px;
@@ -298,6 +326,7 @@
 }
 
 .nse-system-alert-copy,
+:where(:scope):is(.nse-system-alert-copy),
 :where(:scope).nse-system-alert-copy {
   align-self: stretch;
   min-width: 0;
@@ -307,7 +336,8 @@
   overscroll-behavior: contain;
 }
 
-.nse-system-alert-copy h2 {
+.nse-system-alert-copy h2,
+:where(:scope):is(.nse-system-alert-copy) h2 {
   margin: 0;
   font-family: inherit;
   font-weight: 700;
@@ -316,7 +346,8 @@
   overflow-wrap: anywhere;
 }
 
-.nse-system-alert-copy p {
+.nse-system-alert-copy p,
+:where(:scope):is(.nse-system-alert-copy) p {
   margin: 7px 0 9px;
   font-family: inherit;
   font-weight: 500;
@@ -326,6 +357,7 @@
 }
 
 .nse-alert-disclosure,
+:where(:scope):is(.nse-alert-disclosure),
 :where(:scope).nse-alert-disclosure {
   display: inline-flex;
   max-width: 100%;
@@ -340,6 +372,7 @@
 }
 
 .nse-alert-details,
+:where(:scope):is(.nse-alert-details),
 :where(:scope).nse-alert-details {
   box-sizing: border-box;
   width: 100%;
@@ -358,12 +391,14 @@
 
 /* WebKit/Blink equivalent of the thin overlay scrollbar (transparent track, faint translucent thumb). */
 .nse-alert-details::-webkit-scrollbar,
+:where(:scope):is(.nse-alert-details)::-webkit-scrollbar,
 :where(:scope).nse-alert-details::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 .nse-alert-details::-webkit-scrollbar-thumb,
+:where(:scope):is(.nse-alert-details)::-webkit-scrollbar-thumb,
 :where(:scope).nse-alert-details::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 8px;
@@ -372,6 +407,7 @@
 /* The single child the rubber-band provider translates; carries the text styling + padding (so the
    bounce moves the padded text, and the rounded box clips cleanly). */
 .nse-alert-details-text,
+:where(:scope):is(.nse-alert-details-text),
 :where(:scope).nse-alert-details-text {
   margin: 0;
   padding: 9px;
@@ -382,6 +418,7 @@
 }
 
 .nse-alert-actions,
+:where(:scope):is(.nse-alert-actions),
 :where(:scope).nse-alert-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr));
@@ -391,7 +428,8 @@
   flex: 0 0 auto;
 }
 
-.nse-alert-actions .nse-system-alert-action-button.nse-control-button {
+.nse-alert-actions .nse-system-alert-action-button.nse-control-button,
+:where(:scope):is(.nse-alert-actions) .nse-system-alert-action-button.nse-control-button {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -400,17 +438,20 @@
   line-height: 1.12;
 }
 
-.nse-alert-actions .nse-system-alert-action-button.nse-control-button:first-child {
+.nse-alert-actions .nse-system-alert-action-button.nse-control-button:first-child,
+:where(:scope):is(.nse-alert-actions) .nse-system-alert-action-button.nse-control-button:first-child {
   width: 100%;
 }
 
-.nse-alert-actions .nse-system-alert-action-button .nse-control-button-label {
+.nse-alert-actions .nse-system-alert-action-button .nse-control-button-label,
+:where(:scope):is(.nse-alert-actions) .nse-system-alert-action-button .nse-control-button-label {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
 @media (max-width: 680px) {
   .nse-control-alert,
+:where(:scope):is(.nse-control-alert),
 :where(:scope).nse-control-alert {
     width: min(100%, calc(100vw - 18px));
     max-block-size: 100%;
@@ -418,11 +459,13 @@
   }
 
   .nse-alert-actions,
+:where(:scope):is(.nse-alert-actions),
 :where(:scope).nse-alert-actions {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .nse-system-alert-content,
+:where(:scope):is(.nse-system-alert-content),
 :where(:scope).nse-system-alert-content {
     justify-items: center;
     text-align: center;
@@ -430,12 +473,14 @@
   }
 
   .nse-system-alert-icon-frame,
+:where(:scope):is(.nse-system-alert-icon-frame),
 :where(:scope).nse-system-alert-icon-frame {
     width: 104px;
     min-height: 112px;
   }
 
   .nse-system-alert-icon,
+:where(:scope):is(.nse-system-alert-icon),
 :where(:scope).nse-system-alert-icon {
     width: 84px;
     height: 112px;
@@ -443,15 +488,18 @@
     transform: none;
   }
 
-  .nse-alert-actions .nse-system-alert-action-button.nse-control-button {
+  .nse-alert-actions .nse-system-alert-action-button.nse-control-button,
+:where(:scope):is(.nse-alert-actions) .nse-system-alert-action-button.nse-control-button {
     width: 100%;
   }
 
-  .nse-alert-actions .nse-system-alert-action-button.nse-control-button:first-child {
+  .nse-alert-actions .nse-system-alert-action-button.nse-control-button:first-child,
+:where(:scope):is(.nse-alert-actions) .nse-system-alert-action-button.nse-control-button:first-child {
     width: 100%;
   }
 
   .nse-alert-details,
+:where(:scope):is(.nse-alert-details),
 :where(:scope).nse-alert-details {
     max-height: 132px;
   }
@@ -459,23 +507,27 @@
 
 @media (max-height: 560px) {
   .nse-control-alert,
+:where(:scope):is(.nse-control-alert),
 :where(:scope).nse-control-alert {
     min-height: 0;
     border-width: 26px;
   }
 
   .nse-system-alert-content,
+:where(:scope):is(.nse-system-alert-content),
 :where(:scope).nse-system-alert-content {
     margin: 0;
   }
 
   .nse-system-alert-icon-frame,
+:where(:scope):is(.nse-system-alert-icon-frame),
 :where(:scope).nse-system-alert-icon-frame {
     width: 84px;
     min-height: 88px;
   }
 
   .nse-system-alert-icon,
+:where(:scope):is(.nse-system-alert-icon),
 :where(:scope).nse-system-alert-icon {
     width: 66px;
     height: 88px;
@@ -483,28 +535,33 @@
     transform: none;
   }
 
-  .nse-system-alert-copy h2 {
+  .nse-system-alert-copy h2,
+:where(:scope):is(.nse-system-alert-copy) h2 {
     font-size: 21px;
   }
 
-  .nse-system-alert-copy p {
+  .nse-system-alert-copy p,
+:where(:scope):is(.nse-system-alert-copy) p {
     margin: 5px 0 7px;
     font-size: 14px;
   }
 
   .nse-alert-details,
+:where(:scope):is(.nse-alert-details),
 :where(:scope).nse-alert-details {
     max-height: 76px;
   }
 
   .nse-alert-actions,
+:where(:scope):is(.nse-alert-actions),
 :where(:scope).nse-alert-actions {
     gap: 8px;
     margin-top: 12px;
   }
 }
 
-.nse-control-alert-backdrop[data-nse-overlay-region="true"]>.nse-control-alert {
+.nse-control-alert-backdrop[data-nse-overlay-region="true"]>.nse-control-alert,
+:where(:scope):is(.nse-control-alert-backdrop[data-nse-overlay-region="true"])>.nse-control-alert {
   min-block-size: 0;
   max-inline-size: 100%;
   max-block-size: 100%;
@@ -513,6 +570,7 @@
 
 /* A view controller presented as a sheet (presentAsSheet) draws its title above its view. */
 .nse-sheet-title,
+:where(:scope):is(.nse-sheet-title),
 :where(:scope).nse-sheet-title {
   margin: 0 0 12px;
   font-size: 15px;

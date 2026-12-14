@@ -26,7 +26,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-.nse-outline-view:not([data-style="source-list"]) [data-nse-part="row"] {
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="row"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="row"] {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -36,7 +37,8 @@
 }
 
 /* Regular-style (non-source-list) outline view group rows, disclosure triangles & stacked cell text (#39). */
-.nse-outline-view:not([data-style="source-list"]) [data-nse-part="group-row"] {
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="group-row"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="group-row"] {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -49,7 +51,8 @@
   border-block-end: 1px solid;
 }
 
-.nse-outline-view:not([data-style="source-list"]) [data-nse-part="disclosure"] {
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="disclosure"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="disclosure"] {
   inline-size: 24px;
   block-size: 24px;
   min-inline-size: 24px;
@@ -63,7 +66,8 @@
   touch-action: manipulation;
 }
 
-.nse-outline-view:not([data-style="source-list"]) [data-nse-part="label"] {
+.nse-outline-view:not([data-style="source-list"]) [data-nse-part="label"],
+:where(:scope):is(.nse-outline-view:not([data-style="source-list"])) [data-nse-part="label"] {
   flex: 1 1 auto;
   min-inline-size: 0;
   display: flex;
@@ -71,7 +75,8 @@
 }
 
 /* Stacked NSETableCellView text and constrained 22px icons in both regular and source-list outlines (#11, #39). */
-.nse-outline-view [data-nse-part="cell-content"] {
+.nse-outline-view [data-nse-part="cell-content"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -80,7 +85,9 @@
 }
 
 .nse-outline-view [data-nse-part="cell-content"] > [data-nse-part="image"],
-.nse-outline-view [data-nse-part="leading"] > [data-nse-part="image"] {
+.nse-outline-view [data-nse-part="leading"] > [data-nse-part="image"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] > [data-nse-part="image"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="leading"] > [data-nse-part="image"] {
   flex: 0 0 auto;
   inline-size: 22px;
   block-size: 22px;
@@ -89,7 +96,8 @@
   object-fit: contain;
 }
 
-.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="text-content"] {
+.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="text-content"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="text-content"] {
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
@@ -97,28 +105,34 @@
 }
 
 .nse-outline-view [data-nse-part="cell-content"] [data-nse-part="primary-text"],
-.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="primary-text"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+.nse-outline-view [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
+:where(:scope):is(.nse-outline-view) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
   font-size: 0.85em;
 }
 
 /* Pane-less mode (`drawsBackground={false}`): drops sidebar pane fill, grain & inset seam shadow (#41). */
-.nse-outline-container[data-nse-draws-background="false"]::after {
+.nse-outline-container[data-nse-draws-background="false"]::after,
+:where(:scope):is(.nse-outline-container[data-nse-draws-background="false"])::after {
   display: none;
 }
 
-.nse-outline-view[data-nse-draws-background="false"] {
+.nse-outline-view[data-nse-draws-background="false"],
+:where(:scope):is(.nse-outline-view[data-nse-draws-background="false"]) {
   background: transparent !important;
   box-shadow: none !important;
   padding-block: 0;
 }
 
-.nse-outline-status {
+.nse-outline-status,
+:where(:scope):is(.nse-outline-status) {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -127,7 +141,8 @@
 }
 
 @media (forced-colors: active) {
-  .nse-outline-view [aria-selected="true"] { outline: 1px solid; }
+  .nse-outline-view [aria-selected="true"],
+:where(:scope):is(.nse-outline-view) [aria-selected="true"] { outline: 1px solid; }
 }
 
 /* =============================================================================================
@@ -138,18 +153,21 @@
    data-mode chooses light or dark.
    ============================================================================================= */
 
-.nse-outline-container[data-fill] {
+.nse-outline-container[data-fill],
+:where(:scope):is(.nse-outline-container[data-fill]) {
   flex: 1 1 0;
   block-size: 100%;
   min-block-size: 0;
 }
 
-.nse-outline-container[data-style="source-list"] {
+.nse-outline-container[data-style="source-list"],
+:where(:scope):is(.nse-outline-container[data-style="source-list"]) {
   position: relative;
 }
 
 /* The raised content beside the rail casts a soft shadow back over it along the seam. */
-.nse-outline-container[data-style="source-list"]::after {
+.nse-outline-container[data-style="source-list"]::after,
+:where(:scope):is(.nse-outline-container[data-style="source-list"])::after {
   content: "";
   position: absolute;
   inset: 0 0 0 auto;
@@ -158,47 +176,55 @@
   pointer-events: none;
 }
 
-.nse-outline-view {
+.nse-outline-view,
+:where(:scope):is(.nse-outline-view) {
   box-sizing: border-box;
   padding-block-start: var(--nse-safe-area-inset-top, 0px);
 }
 
-.nse-outline-view[data-style="source-list"] {
+.nse-outline-view[data-style="source-list"],
+:where(:scope):is(.nse-outline-view[data-style="source-list"]) {
   padding-block-start: calc(var(--nse-safe-area-inset-top, 0px) + 12px);
   padding-block-end: calc(var(--nse-safe-area-inset-bottom, 0px) + 16px);
   scrollbar-width: none;
 }
 
-.nse-outline-view[data-style="source-list"]::-webkit-scrollbar {
+.nse-outline-view[data-style="source-list"]::-webkit-scrollbar,
+:where(:scope):is(.nse-outline-view[data-style="source-list"])::-webkit-scrollbar {
   inline-size: 0;
   block-size: 0;
 }
 
-.nse-outline-view[data-style="source-list"]:focus-visible {
+.nse-outline-view[data-style="source-list"]:focus-visible,
+:where(:scope):is(.nse-outline-view[data-style="source-list"]:focus-visible) {
   outline: none;
 }
 
 /* Floating subviews share the rail's material; rows pass beneath them. */
-.nse-outline-floating-subviews {
+.nse-outline-floating-subviews,
+:where(:scope):is(.nse-outline-floating-subviews) {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
   padding: 4px 13px 18px;
 }
 
-.nse-outline-source-list>.nse-outline-node[data-group]+.nse-outline-node[data-group] {
+.nse-outline-source-list>.nse-outline-node[data-group]+.nse-outline-node[data-group],
+:where(:scope):is(.nse-outline-source-list)>.nse-outline-node[data-group]+.nse-outline-node[data-group] {
   margin-block-start: 10px;
 }
 
 /* Group row: label -> line -> arrow knob -> line to the edge. */
-.nse-outline-group-row {
+.nse-outline-group-row,
+:where(:scope):is(.nse-outline-group-row) {
   display: flex;
   align-items: center;
   min-block-size: 26px;
   padding-inline-start: 18px;
 }
 
-.nse-outline-group-label {
+.nse-outline-group-label,
+:where(:scope):is(.nse-outline-group-label) {
   flex: 0 1 auto;
   min-inline-size: 0;
   overflow: hidden;
@@ -212,24 +238,29 @@
 }
 
 .nse-outline-group-row::after,
-.nse-outline-group-line {
+:where(:scope):is(.nse-outline-group-row)::after,
+.nse-outline-group-line,
+:where(:scope):is(.nse-outline-group-line) {
   align-self: center;
   block-size: var(--nse-atmo-divider-arrow-line);
   min-inline-size: 4px;
 }
 
 /* The line takes all the room between label and arrow; a short fixed tail pins the arrow near the edge. */
-.nse-outline-group-line {
+.nse-outline-group-line,
+:where(:scope):is(.nse-outline-group-line) {
   flex: 1 1 0;
 }
 
-.nse-outline-group-row::after {
+.nse-outline-group-row::after,
+:where(:scope):is(.nse-outline-group-row)::after {
   content: "";
   flex: 0 0 var(--nse-outline-group-tail, 12px);
   min-inline-size: 0;
 }
 
-.nse-outline-group-toggle.nse-control-divider[data-variant="arrow"] {
+.nse-outline-group-toggle.nse-control-divider[data-variant="arrow"],
+:where(:scope):is(.nse-outline-group-toggle.nse-control-divider[data-variant="arrow"]) {
   flex: 0 0 auto;
   inline-size: var(--nse-atmo-divider-arrow-width);
   min-inline-size: var(--nse-atmo-divider-arrow-width);
@@ -239,80 +270,94 @@
 
 /* Collapse slides: the children region is one grid row animating 1fr -> 0fr while the inner
    wrapper clips. Collapsed children are inert, so they cannot take focus mid-transition. */
-.nse-outline-view[data-style="source-list"] .nse-outline-children {
+.nse-outline-view[data-style="source-list"] .nse-outline-children,
+:where(:scope):is(.nse-outline-view[data-style="source-list"]) .nse-outline-children {
   display: grid;
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-.nse-outline-view[data-style="source-list"] .nse-outline-children[data-collapsed="true"] {
+.nse-outline-view[data-style="source-list"] .nse-outline-children[data-collapsed="true"],
+:where(:scope):is(.nse-outline-view[data-style="source-list"]) .nse-outline-children[data-collapsed="true"] {
   grid-template-rows: 0fr;
 }
 
-.nse-outline-children-inner {
+.nse-outline-children-inner,
+:where(:scope):is(.nse-outline-children-inner) {
   min-block-size: 0;
   overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nse-outline-view[data-style="source-list"] .nse-outline-children {
+  .nse-outline-view[data-style="source-list"] .nse-outline-children,
+:where(:scope):is(.nse-outline-view[data-style="source-list"]) .nse-outline-children {
     transition: none;
   }
 }
 
-.nse-outline-view[data-style="source-list"] .nse-outline-source-row.nse-control-list-item {
+.nse-outline-view[data-style="source-list"] .nse-outline-source-row.nse-control-list-item,
+:where(:scope):is(.nse-outline-view[data-style="source-list"]) .nse-outline-source-row.nse-control-list-item {
   margin: 0;
   --nse-outline-row-padding-inline: calc(18px + var(--nse-outline-level, 0) * 12px) 18px;
   padding-inline: var(--nse-outline-row-padding-inline);
   cursor: pointer;
 }
 
-.nse-outline-view[data-style="source-list"] .nse-outline-source-row.nse-control-list-item:focus-visible {
+.nse-outline-view[data-style="source-list"] .nse-outline-source-row.nse-control-list-item:focus-visible,
+:where(:scope):is(.nse-outline-view[data-style="source-list"]) .nse-outline-source-row.nse-control-list-item:focus-visible {
   outline: 2px solid;
   outline-offset: 1px;
 }
 
-.nse-outline-source-row [data-nse-part="disclosure"] {
+.nse-outline-source-row [data-nse-part="disclosure"],
+:where(:scope):is(.nse-outline-source-row) [data-nse-part="disclosure"] {
   inline-size: 16px;
   block-size: 16px;
 }
 
 /* One hairline per seam: only the top border paints, so seams never double. */
-.nse-outline-children-inner>.nse-outline-node:not(:first-child)>.nse-outline-source-row.nse-control-list-item {
+.nse-outline-children-inner>.nse-outline-node:not(:first-child)>.nse-outline-source-row.nse-control-list-item,
+:where(:scope):is(.nse-outline-children-inner)>.nse-outline-node:not(:first-child)>.nse-outline-source-row.nse-control-list-item {
   border-block-start: 1px solid;
 }
 
 /* A table cell view in a source-list row lays out as the row's icon, title, detail and badge. */
-.nse-outline-source-row [data-nse-part="cell-content"] {
+.nse-outline-source-row [data-nse-part="cell-content"],
+:where(:scope):is(.nse-outline-source-row) [data-nse-part="cell-content"] {
   display: flex;
   align-items: center;
   gap: 8px;
   min-inline-size: 0;
 }
 
-.nse-outline-source-row [data-nse-part="cell-content"]>[data-nse-part="image"] {
+.nse-outline-source-row [data-nse-part="cell-content"]>[data-nse-part="image"],
+:where(:scope):is(.nse-outline-source-row) [data-nse-part="cell-content"]>[data-nse-part="image"] {
   flex: 0 0 auto;
   inline-size: 24px;
   block-size: 24px;
   object-fit: contain;
 }
 
-.nse-outline-source-row [data-nse-part="text-content"] {
+.nse-outline-source-row [data-nse-part="text-content"],
+:where(:scope):is(.nse-outline-source-row) [data-nse-part="text-content"] {
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
 }
 
-.nse-outline-source-row [data-nse-part="secondary-text"] {
+.nse-outline-source-row [data-nse-part="secondary-text"],
+:where(:scope):is(.nse-outline-source-row) [data-nse-part="secondary-text"] {
   font-size: 11px;
   font-weight: 400;
 }
 
-.nse-outline-source-row [data-nse-part="badge"] {
+.nse-outline-source-row [data-nse-part="badge"],
+:where(:scope):is(.nse-outline-source-row) [data-nse-part="badge"] {
   margin-inline-start: auto;
 }
 
-[data-nse-control="outline-view"][data-nse-part="sidebar"]:where([data-nse-material="metal"] *) {
+[data-nse-control="outline-view"][data-nse-part="sidebar"]:where([data-nse-material="metal"] *),
+:where(:scope):is([data-nse-control="outline-view"][data-nse-part="sidebar"]:where([data-nse-material="metal"] *)) {
   border-inline-end: 1px solid;
 }
 
