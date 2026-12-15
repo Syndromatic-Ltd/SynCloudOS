@@ -26,6 +26,7 @@ import { TitlebarGlyphButton } from "../../src/NSE/Windows/TitlebarGlyphButton";
 import { nseTopBarGlyphs } from "../../src/NSE/Windows/Chrome/topBarAssets";
 import { ApplicationNavigationBackButton } from "../../src/Webspring/ApplicationNavigationBackButton";
 import { WSStageContentView, WSStageWindowFrame, WSStageWindowSurface } from "../../src/Webspring/WSStageWindowHost";
+import { Presence, useNSEPresenceExit } from "../../src/NSE/Animation/NSEPresentation";
 import { WindowContentBorder } from "../../src/SynCloudOS/AppHosting/windowAccessories";
 import { WindowPresentationContent } from "../../src/Webspring/WindowPresentationContent";
 import { WindowLayer, createApplicationWindowContentRendererRegistry } from "../../src/Webspring/WindowLayer";
@@ -1030,6 +1031,21 @@ it.each([["incoming", "system", true], ["outgoing", "none", false]] as const)(
     collect();
   },
 );
+
+it("renders an app plane held for its exit", () => {
+  // A participant that never settles keeps the closed window's frame drawn, exiting.
+  function HoldExit() { useNSEPresenceExit(() => undefined); return null; }
+  const frame = (shown: boolean) => <Host><Presence>{shown ? <WSStageWindowFrame key="app" zIndex={1}>
+    <HoldExit />
+    <WSStageWindowSurface material="metal" hasTitlebar>
+      <WSStageContentView smoothSurface={false} background="system"><p>App content</p></WSStageContentView>
+    </WSStageWindowSurface>
+  </WSStageWindowFrame> : null}</Presence></Host>;
+  const view = render(frame(true));
+  view.rerender(frame(false));
+  expect(view.container.querySelector('[data-nse-control="window"][data-nse-presentation="stage"][data-nse-exiting="true"]')).not.toBeNull();
+  collect();
+});
 
 it("renders the widget shelf material overlay and its loading status", async () => {
   const runtime = createTestRuntime({ id: "theme-contract-widget" });

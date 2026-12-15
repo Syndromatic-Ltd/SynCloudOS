@@ -2250,6 +2250,9 @@
           "inline-start",
           "minY"
         ],
+        "exiting": [
+          "true"
+        ],
         "focus-style": [
           "ring"
         ],

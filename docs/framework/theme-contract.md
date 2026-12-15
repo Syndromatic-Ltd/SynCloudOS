@@ -679,6 +679,7 @@ Contract version 1: 73 controls, 48 colours.
   - `data-nse-chrome`: `hud`, `metal`, `standard`
   - `data-nse-content-border`: `large`, `small`
   - `data-nse-edge`: `block-end`, `block-end-inline-end`, `block-end-inline-start`, `block-start`, `block-start-inline-end`, `block-start-inline-start`, `inline-end`, `inline-start`, `minY`
+  - `data-nse-exiting`: `true`
   - `data-nse-focus-style`: `ring`
   - `data-nse-material`: `cumulus`, `metal`
   - `data-nse-presentation`: `attached`, `floating`, `stage`
