@@ -31,7 +31,8 @@ import { createBrowserFileSystemAccessPanelPort } from "./BrowserFileSystemAcces
 import { createBrowserDownloadFilePanelPort } from "./BrowserDownloadFilePanelPort";
 import { BrowserAudioCaptureAdapter, createBrowserAudioCapturePlatform } from "./BrowserAudioCaptureAdapter";
 import { BrowserVideoCaptureAdapter, createBrowserVideoCapturePlatform } from "./BrowserVideoCaptureAdapter";
-import { BrowserWorkerVideoDecoder, registerBrowserWebMWorkerDemuxer } from "./BrowserWorkerVideoDecoder";
+import { BrowserVideoDecoder } from "./BrowserVideoDecoder";
+import { registerBrowserWebMDemuxThread } from "./BrowserWebMDemuxThread";
 import { BrowserVideoEncoder } from "./BrowserVideoEncoder";
 import { createBrowserDecodeDeviceProfile } from "./BrowserDecodeDeviceProfile";
 import { createBrowserVideoWorkerTransport } from "../VideoFX/platformAdapterVideoWorker";
@@ -759,8 +760,8 @@ export function createBrowserRuntimeEnvironment(options: { readonly cursorImages
     speechSynthesis: createBrowserSpeechSynthesisAdapter(browserWindow),
     videoDecoder: {
       createBackend: (options) => {
-        registerBrowserWebMWorkerDemuxer();
-        return new BrowserWorkerVideoDecoder(options);
+        registerBrowserWebMDemuxThread();
+        return new BrowserVideoDecoder(options);
       },
       deviceProfile: () => createBrowserDecodeDeviceProfile(browserNavigator),
     },
