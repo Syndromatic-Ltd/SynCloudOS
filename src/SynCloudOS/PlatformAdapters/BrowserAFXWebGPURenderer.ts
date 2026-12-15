@@ -215,6 +215,13 @@ interface TextureRecord {
   readonly width: number;
   readonly height: number;
   readonly bytes: number;
+  /** Bind groups that only reference this texture, kept with it as Metal
+   * keeps argument buffers with their resources: rebuilding them for every
+   * draw cost an S23 Ultra half a second across one escape. */
+  content?: unknown;
+  particleImage?: unknown;
+  maskGroups?: Map<string, unknown>;
+  particleRun?: { buffer: unknown; group: unknown };
 }
 
 interface RenderGroup {
@@ -546,7 +553,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
         useExternal = true;
       } else {
         const record = this.#textureFor(group.content);
-        contentBindGroup = this.#device.createBindGroup({
+        contentBindGroup = record.content ??= this.#device.createBindGroup({
           layout: this.#texture2dBindGroupLayout,
           entries: [{ binding: 0, resource: record.view }],
         });
@@ -554,7 +561,8 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
 
       const maskRecord = group.mask ? this.#textureFor(group.mask) : this.#whiteMaskTexture;
       const commonKey = `${group.nearest ? "n" : "l"}:${group.mask ? "m" : "w"}:${maskRecord.width}x${maskRecord.height}`;
-      let commonBindGroup = group.mask ? undefined : commonBindGroups.get(commonKey);
+      const maskGroups = group.mask ? maskRecord.maskGroups ??= new Map() : commonBindGroups;
+      let commonBindGroup = maskGroups.get(commonKey);
       if (!commonBindGroup) {
         commonBindGroup = this.#device.createBindGroup({
           layout: this.#commonBindGroupLayout,
@@ -564,7 +572,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
             { binding: 2, resource: maskRecord.view },
           ],
         });
-        if (!group.mask) commonBindGroups.set(commonKey, commonBindGroup);
+        maskGroups.set(commonKey, commonBindGroup);
       }
 
       const depthTest: 0 | 1 = group.depthContext !== 0 ? 1 : 0;
@@ -709,13 +717,17 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       this.#particlePipelines.set(key, pipeline);
     }
     const mask = run.batch.mask ? this.#textureFor(run.batch.mask.content) : this.#whiteMaskTexture;
-    const runGroup = this.#device.createBindGroup({ layout: this.#particleRunLayout, entries: [
-      { binding: 0, resource: { buffer: this.#particleUniformBuffer, size: particleRunStride } },
-      { binding: 1, resource: this.#linearSampler },
-      { binding: 2, resource: mask.view },
-    ] });
-    const imageGroup = this.#device.createBindGroup({ layout: this.#particleImageLayout,
-      entries: [{ binding: 0, resource: this.#textureFor(run.image).view }] });
+    // The uniform buffer grows by replacement, so its group is cached per buffer.
+    if (mask.particleRun?.buffer !== this.#particleUniformBuffer) mask.particleRun = { buffer: this.#particleUniformBuffer,
+      group: this.#device.createBindGroup({ layout: this.#particleRunLayout, entries: [
+        { binding: 0, resource: { buffer: this.#particleUniformBuffer, size: particleRunStride } },
+        { binding: 1, resource: this.#linearSampler },
+        { binding: 2, resource: mask.view },
+      ] }) };
+    const runGroup = mask.particleRun.group;
+    const image = this.#textureFor(run.image);
+    const imageGroup = image.particleImage ??= this.#device.createBindGroup({ layout: this.#particleImageLayout,
+      entries: [{ binding: 0, resource: image.view }] });
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, runGroup, [run.uniformOffset]);
     pass.setBindGroup(1, imageGroup);
