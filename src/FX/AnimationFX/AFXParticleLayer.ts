@@ -61,14 +61,15 @@ export class AFXParticleLayer extends AFXLayer {
     if (!(values instanceof Float32Array) || values.length < count * stride || !(imageIndices instanceof Uint8Array) || imageIndices.length < count)
       throw new RangeError('Packed particle arrays are shorter than their count.');
     const ownedValues = values.slice(0, count * stride), ownedIndices = imageIndices.slice(0, count);
-    for (let i = 0; i < ownedValues.length; i++) if (!Number.isFinite(ownedValues[i]!))
-      throw new RangeError('Particle geometry and colour must be finite.');
-    for (let i = 0; i < count; i++) {
-      if (ownedIndices[i]! >= images.length) throw new RangeError('Particle image index is out of range.');
-      const at = i * stride;
-      for (let channel = 5; channel < 9; channel++) {
+    // One pass a frame over every value: x − x is 0 exactly when x is finite.
+    const imageCount = images.length;
+    for (let i = 0, at = 0; i < count; i++, at += stride) {
+      if (ownedIndices[i]! >= imageCount) throw new RangeError('Particle image index is out of range.');
+      for (let channel = 0; channel < stride; channel++) {
         const value = ownedValues[at + channel]!;
-        if (value < 0 || value > 1) throw new RangeError('Particle colour components must be within 0–1.');
+        if (value - value !== 0) throw new RangeError('Particle geometry and colour must be finite.');
+        if (channel >= 5 && channel < 9 && (value < 0 || value > 1))
+          throw new RangeError('Particle colour components must be within 0–1.');
       }
     }
     const packed: AFXPackedParticles = Object.freeze({ images: Object.freeze([...images]), count, values: ownedValues, imageIndices: ownedIndices });
