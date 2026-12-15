@@ -110,12 +110,17 @@ struct VertexOutput {
   @location(4) mask_uv: vec2f,
 };
 
+// The quad's transform space, as clip-to-clip: identity outside a space. A
+// moving camera changes this one matrix, not the vertices under it.
+@group(2) @binding(0) var<uniform> u_space: mat4x4f;
+
 @vertex
 fn vs_main(in: VertexInput) -> VertexOutput {
   var out: VertexOutput;
+  let clip = u_space * in.clip;
   // Convert WebGL NDC Z [-1, 1] to WebGPU clip Z [0, w].
-  let z_webgpu = (in.clip.z + in.clip.w) * 0.5;
-  out.position = vec4f(in.clip.x, in.clip.y, z_webgpu, in.clip.w);
+  let z_webgpu = (clip.z + clip.w) * 0.5;
+  out.position = vec4f(clip.x, clip.y, z_webgpu, clip.w);
   out.uv = in.uv;
   out.opacity = in.opacity;
   out.colour_scale = in.colour_scale;
@@ -231,10 +236,32 @@ interface RenderGroup {
   addition: boolean;
   depthContext: number;
   nearest: boolean;
+  space: number;
   start: number;
   end: number;
   first: number;
   count: number;
+}
+
+const spaceSlotBytes = 256, spaceSlotFloats = spaceSlotBytes / 4;
+
+/** Writes C · S · C⁻¹ (column-major), where C maps the packer's pixel-space
+ * homogeneous position to clip space exactly as packQuadVertices does. */
+export function writeClipSpaceMatrix(out: Float32Array, offset: number, s: readonly number[], width: number, height: number): void {
+  // C: x' = 2x/W - w, y' = w - 2y/H, z' = -z/16384, w' = w. C⁻¹ is its inverse.
+  const c = [2 / width, 0, 0, 0, 0, -2 / height, 0, 0, 0, 0, -1 / 16384, 0, -1, 1, 0, 1];
+  const inverse = [width / 2, 0, 0, 0, 0, -height / 2, 0, 0, 0, 0, -16384, 0, width / 2, height / 2, 0, 1];
+  const multiply = (a: readonly number[], b: readonly number[]) => {
+    const r = new Array<number>(16);
+    for (let column = 0; column < 4; column++) for (let row = 0; row < 4; row++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum += a[k * 4 + row]! * b[column * 4 + k]!;
+      r[column * 4 + row] = sum;
+    }
+    return r;
+  };
+  const m = multiply(multiply(c, s), inverse);
+  for (let index = 0; index < 16; index++) out[offset + index] = m[index]!;
 }
 
 type PipelineKey = `${"ext" | "tex2d"}:${"alpha" | "add"}:${0 | 1}:${0 | 1}:${1 | 4}`;
@@ -245,6 +272,7 @@ type PipelineKey = `${"ext" | "tex2d"}:${"alpha" | "add"}:${0 | 1}:${0 | 1}:${1 
  */
 export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
   readonly supportsParticleBatches = true;
+  readonly supportsTransformSpaces = true;
   readonly #canvas: HTMLCanvasElement;
   readonly #cssLayout: boolean;
   readonly #device: WGPUDevice;
@@ -255,6 +283,11 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
   readonly #commonBindGroupLayout: unknown;
   readonly #externalBindGroupLayout: unknown;
   readonly #texture2dBindGroupLayout: unknown;
+  readonly #spaceBindGroupLayout: unknown;
+  // One 256-byte uniform slot per space a frame uses; slot 0 is the identity.
+  #spaceValues = new Float32Array(64);
+  #spaceBuffer: WGPUBuffer | null = null;
+  #spaceBindGroup: unknown = null;
   readonly #externalPipelineLayout: unknown;
   readonly #texture2dPipelineLayout: unknown;
   readonly #pipelines = new Map<PipelineKey, unknown>();
@@ -312,11 +345,14 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     this.#texture2dBindGroupLayout = this.#device.createBindGroupLayout({
       entries: [{ binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: "float" } }],
     });
+    this.#spaceBindGroupLayout = this.#device.createBindGroupLayout({
+      entries: [{ binding: 0, visibility: GPU_SHADER_STAGE_VERTEX, buffer: { type: "uniform", hasDynamicOffset: true } }],
+    });
     this.#externalPipelineLayout = this.#device.createPipelineLayout({
-      bindGroupLayouts: [this.#commonBindGroupLayout, this.#externalBindGroupLayout],
+      bindGroupLayouts: [this.#commonBindGroupLayout, this.#externalBindGroupLayout, this.#spaceBindGroupLayout],
     });
     this.#texture2dPipelineLayout = this.#device.createPipelineLayout({
-      bindGroupLayouts: [this.#commonBindGroupLayout, this.#texture2dBindGroupLayout],
+      bindGroupLayouts: [this.#commonBindGroupLayout, this.#texture2dBindGroupLayout, this.#spaceBindGroupLayout],
     });
 
     this.#linearSampler = this.#device.createSampler({
@@ -402,6 +438,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       const opaque = quad.opacity === 1 && !addition;
       const depthContext = quad.depthContext ?? 0;
       const nearest = quad.minificationFilter === "nearest" || quad.magnificationFilter === "nearest";
+      const space = quad.space ?? 0;
       retainedContent.add(content);
       if (mask) retainedContent.add(mask);
       const prev = groupCount > 0 ? groups[groupCount - 1]! : null;
@@ -409,12 +446,12 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       while (nextBreak < batches.length && batches[nextBreak]!.beforeQuad < i) nextBreak++;
       const breaks = nextBreak < batches.length && batches[nextBreak]!.beforeQuad === i;
       if (!prev || breaks || prev.content !== content || prev.mask !== mask || prev.opaque !== opaque ||
-        prev.addition !== addition || prev.depthContext !== depthContext || prev.nearest !== nearest) {
+        prev.addition !== addition || prev.depthContext !== depthContext || prev.nearest !== nearest || prev.space !== space) {
         const next = groups[groupCount] ??= {
-          content, mask, opaque, addition, depthContext, nearest, start: i, end: i + 1, first: 0, count: 0,
+          content, mask, opaque, addition, depthContext, nearest, space, start: i, end: i + 1, first: 0, count: 0,
         };
         next.content = content; next.mask = mask; next.opaque = opaque;
-        next.addition = addition; next.depthContext = depthContext; next.nearest = nearest;
+        next.addition = addition; next.depthContext = depthContext; next.nearest = nearest; next.space = space;
         next.start = i; next.end = i + 1;
         groupCount++;
       } else {
@@ -440,6 +477,8 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       group.count = vertices.length / ordinaryVertexStride;
       length += vertices.length;
     }
+
+    const spaceSlots = this.#uploadSpaces(scene);
 
     const byteLength = Math.max(4, length * Float32Array.BYTES_PER_ELEMENT);
     if (length > 0) {
@@ -582,6 +621,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       pass!.setPipeline(pipeline);
       pass!.setBindGroup(0, commonBindGroup);
       pass!.setBindGroup(1, contentBindGroup);
+      pass!.setBindGroup(2, this.#spaceBindGroup, [(spaceSlots.get(group.space) ?? 0) * spaceSlotBytes]);
       pass!.draw(group.count, 1, group.first, 0);
     }
     drawParticlesBefore(Number.POSITIVE_INFINITY);
@@ -605,7 +645,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     if (this.#vertexBuffer) {
       yield { key: this.#vertexBuffer, bytes: this.#vertexBuffer.size, state: "active" };
     }
-    for (const buffer of [this.#particleInstanceBuffer, this.#particleUniformBuffer])
+    for (const buffer of [this.#particleInstanceBuffer, this.#particleUniformBuffer, this.#spaceBuffer])
       if (buffer) yield { key: buffer, bytes: buffer.size, state: "active" };
   }
 
@@ -631,8 +671,39 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     this.#particleInstanceBuffer = null;
     this.#particleUniformBuffer?.destroy();
     this.#particleUniformBuffer = null;
+    this.#spaceBuffer?.destroy();
+    this.#spaceBuffer = null;
+    this.#spaceBindGroup = null;
     try { this.#context.unconfigure?.(); } catch { /* best-effort */ }
     this.#invalidationListeners.clear();
+  }
+
+  /** Uploads one clip-to-clip matrix per space: clip of the space-relative
+   * geometry back to pixels, through the space's transform, then to clip. */
+  #uploadSpaces(scene: AFXRendererScene): ReadonlyMap<number, number> {
+    const spaces = scene.spaces ?? [];
+    const slots = new Map<number, number>();
+    const floats = (spaces.length + 1) * spaceSlotFloats;
+    if (this.#spaceValues.length < floats) this.#spaceValues = new Float32Array(floats);
+    const values = this.#spaceValues;
+    values.fill(0, 0, spaceSlotFloats);
+    values[0] = values[5] = values[10] = values[15] = 1;
+    const w = scene.width, h = scene.height;
+    spaces.forEach((space, index) => {
+      const slot = index + 1;
+      slots.set(space.id, slot);
+      writeClipSpaceMatrix(values, slot * spaceSlotFloats, space.transform.values, w, h);
+    });
+    const bytes = floats * Float32Array.BYTES_PER_ELEMENT;
+    if (!this.#spaceBuffer || this.#spaceBuffer.size < bytes) {
+      this.#spaceBuffer?.destroy();
+      this.#spaceBuffer = this.#device.createBuffer({ size: Math.max(bytes, spaceSlotBytes * 4),
+        usage: GPU_BUFFER_USAGE_UNIFORM | GPU_BUFFER_USAGE_COPY_DST });
+      this.#spaceBindGroup = this.#device.createBindGroup({ layout: this.#spaceBindGroupLayout,
+        entries: [{ binding: 0, resource: { buffer: this.#spaceBuffer, size: 64 } }] });
+    }
+    this.#device.queue.writeBuffer(this.#spaceBuffer, 0, values, 0, floats);
+    return slots;
   }
 
   #ensureAttachments(width: number, height: number, samples: 1 | 4): void {
