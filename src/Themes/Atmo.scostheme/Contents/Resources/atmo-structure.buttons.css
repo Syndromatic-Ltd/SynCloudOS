@@ -78,6 +78,9 @@
   width:24px;
   height:24px;
   margin:0 6px;
+  /* Like an NSButton cell, draw an image larger than the 24px slot at its own
+     size, centred on the slot, rather than growing from its top-left corner. */
+  place-content:center;
 }
 
 :where(:scope) [data-nse-part="title"]:where([data-nse-control="button"]:not([data-nse-button-type="switch"],[data-nse-button-type="radio"])>*,[data-nse-control="route-picker-view"]>*),
