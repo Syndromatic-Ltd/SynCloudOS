@@ -758,17 +758,16 @@ export function createBrowserRuntimeEnvironment(options: { readonly cursorImages
     videoCapture: new BrowserVideoCaptureAdapter(browserNavigator ? createBrowserVideoCapturePlatform(browserNavigator) : null, videoPresentation),
     videoPresentation,
     speechSynthesis: createBrowserSpeechSynthesisAdapter(browserWindow),
-    videoDecoder: ((decodeProfile: ReturnType<typeof createBrowserDecodeDeviceProfile> | null = null) => ({
+    videoDecoder: {
       createBackend: (options?: Readonly<{ outputStorage?: "pixels" | "video-surface" }>) => {
         registerBrowserWebMDemuxThread();
-        // Phones have a handful of hardware decoders: keep them for streams
-        // larger than 360p, which software would struggle with.
-        decodeProfile ??= createBrowserDecodeDeviceProfile(browserNavigator);
-        return new BrowserVideoDecoder({ ...options, ...(decodeProfile.mobile ? { softwareAtOrBelowPixels: 640 * 360 } : {}) });
+        // Small streams stay on the platform's choice: on an S23 Ultra, moving
+        // 512x288 previews to software cut the wall from 60 to 9 fps.
+        return new BrowserVideoDecoder(options);
       },
       deviceProfile: () => createBrowserDecodeDeviceProfile(browserNavigator),
       subscribeHardwareLimit: subscribeBrowserHardwareDecoderLimit,
-    }))(),
+    },
     videoEncoder: { createBackend: () => new BrowserVideoEncoder() },
     videoProcessing: { createBackend: ownerId => createBrowserVideoWorkerTransport(ownerId) },
     location: browserWindow && browserNavigator ? new BrowserLocationAdapter(browserWindow, browserNavigator) : undefined,
