@@ -53,13 +53,21 @@ const hardwareLedger = {
   learnedLimitPixels: null as number | null,
 };
 
+const hardwareLimitListeners = new Set<() => void>();
+
+/** Called when the page learns, or lowers, its hardware decoder limit. */
+export function subscribeBrowserHardwareDecoderLimit(listener: () => void): () => void {
+  hardwareLimitListeners.add(listener);
+  return () => hardwareLimitListeners.delete(listener);
+}
+
 /** Test hook: forget what the page learned about its hardware decoders. */
 export function resetBrowserHardwareDecoderLedger(): void {
   hardwareLedger.live.clear();
   hardwareLedger.learnedLimitPixels = null;
 }
 
-/** Inputs kept to replay into a software decoder before the first frame. */
+/** Inputs since the last keyframe, kept to replay into a software decoder. */
 const MAXIMUM_REPLAY_CHUNKS = 120;
 
 function unavailableError(): DOMException {
@@ -126,13 +134,24 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
   #config: VFXDecoderConfig | null = null;
   #callbacks: VFXDecoderBackendCallbacks | null = null;
   #software = false;
-  #produced = false;
   #replay: EncodedVideoChunk[] | null = null;
+  /** Timestamps delivered since the last keyframe; a replay does not repeat them. */
+  readonly #delivered = new Set<number>();
+  #suppress: Set<number> | null = null;
   /** Pixels per frame this session holds of the device's hardware decoders. */
   hardwarePixels = 0;
   readonly #pendingConversions = new Set<Promise<void>>();
 
-  constructor(private readonly options: Readonly<{ outputStorage?: "pixels" | "video-surface" }> = {}) {}
+  constructor(private readonly options: Readonly<{
+    outputStorage?: "pixels" | "video-surface";
+    /**
+     * Streams at or below this many pixels a frame decode in software when the
+     * caller left the choice open, keeping the device's few hardware decoders
+     * for the streams that need them. Phones set it; a small VP9 stream costs
+     * their CPU little.
+     */
+    softwareAtOrBelowPixels?: number;
+  }> = {}) {}
 
   get decodeQueueSize(): number {
     return this.#decoder?.decodeQueueSize ?? 0;
@@ -174,13 +193,16 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
     this.#closeNativeDecoder();
     this.#config = config;
     this.#callbacks = callbacks;
-    this.#produced = false;
     this.#replay = [];
+    this.#delivered.clear();
+    this.#suppress = null;
     const pixels = config.codedWidth * config.codedHeight;
     const limit = hardwareLedger.learnedLimitPixels;
     // Only a caller that left the choice open is moved to software.
+    const open = config.hardwareAcceleration !== "prefer-hardware";
     this.#software = config.hardwareAcceleration === "prefer-software" ||
-      (config.hardwareAcceleration !== "prefer-hardware" && limit !== null && hardwareLedger.pixels() + pixels > limit);
+      (open && pixels <= (this.options.softwareAtOrBelowPixels ?? 0)) ||
+      (open && limit !== null && hardwareLedger.pixels() + pixels > limit);
     this.#open(Constructor);
   }
 
@@ -190,7 +212,10 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
     this.hardwarePixels = this.#software ? 0 : config.codedWidth * config.codedHeight;
     const decoder = new Constructor({
       output: (nativeFrame) => {
-        if (generation === this.#generation) { this.#produced = true; this.#replay = null; }
+        if (generation === this.#generation) {
+          if (this.#suppress?.has(nativeFrame.timestamp)) { nativeFrame.close(); return; }
+          this.#delivered.add(nativeFrame.timestamp);
+        }
         this.#receiveNativeFrame(nativeFrame, callbacks, generation);
       },
       error: (error) => {
@@ -211,21 +236,25 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
   }
 
   /**
-   * A hardware session that fails before its first frame ran out of device
-   * decoders: learn the limit and replay its inputs into a software session.
+   * A hardware session that fails ran out of device decoders, at start or
+   * when the system reclaimed one: learn the limit and replay its inputs since
+   * the last keyframe into a software session, without repeating frames.
    */
   #recoverInSoftware(error: unknown): boolean {
     const replay = this.#replay;
-    if (this.#software || this.#produced || !replay || this.#config?.hardwareAcceleration === "prefer-hardware") return false;
+    if (this.#software || !replay || replay.length === 0 || this.#config?.hardwareAcceleration === "prefer-hardware") return false;
     if (!(error instanceof DOMException) || (error.name !== "EncodingError" && error.name !== "OperationError")) return false;
     const Constructor = decoderConstructor();
     if (!Constructor) return false;
     hardwareLedger.live.delete(this);
     const others = hardwareLedger.pixels();
     hardwareLedger.learnedLimitPixels = Math.min(hardwareLedger.learnedLimitPixels ?? Infinity, Math.max(others, 1));
+    // Software keeps this stream; capacity tells apps to ask for fewer.
+    for (const listener of [...hardwareLimitListeners]) { try { listener(); } catch { /* listeners are advisory */ } }
     this.#closeNativeDecoder();
     this.#software = true;
     this.#replay = [];
+    this.#suppress = new Set(this.#delivered);
     try {
       this.#open(Constructor);
       for (const chunk of replay) this.#submit(chunk);
@@ -236,6 +265,7 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
   }
 
   #submit(chunk: EncodedVideoChunk): void {
+    if (chunk.type === "key") { this.#replay = []; this.#delivered.clear(); }
     const replay = this.#replay;
     if (replay) {
       if (replay.length >= MAXIMUM_REPLAY_CHUNKS) this.#replay = null;
@@ -283,7 +313,9 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
     const decoder = this.#decoder;
     if (decoder && decoder.state !== "closed") decoder.reset();
     // Inputs after a reset start again from a keyframe.
-    if (!this.#produced) this.#replay = [];
+    this.#replay = [];
+    this.#delivered.clear();
+    this.#suppress = null;
   }
 
   dispose(): void {

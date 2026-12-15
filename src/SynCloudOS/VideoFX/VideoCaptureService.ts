@@ -60,6 +60,11 @@ export interface VideoDecoderBackendHost {
   createBackend(options?: Pick<VFXMountedDecoderOptions, "outputStorage">): VFXDecoderBackend & VFXCodecCapabilityProbe;
   /** The device facts the platform's decode capacity starts from. */
   deviceProfile?(): VFXDecodeDeviceProfile;
+  /**
+   * Notifies when the device's hardware decoders run out. The platform moves
+   * that stream to software itself; capacity then lowers what apps ask for.
+   */
+  subscribeHardwareLimit?(listener: () => void): () => void;
 }
 
 export interface VideoEncoderBackendHost {
@@ -155,7 +160,11 @@ export class VideoCaptureService {
   ) {
     this.#capacity = new VFXDecodeCapacityTracker(decoderHost?.deviceProfile?.()
       ?? { logicalCores: null, memoryGiB: null, mobile: false });
+    this.#releaseHardwareLimit = decoderHost?.subscribeHardwareLimit?.(
+      () => this.#capacity.recordResourceFailure(this.#decoders.size)) ?? null;
   }
+
+  readonly #releaseHardwareLimit: (() => void) | null;
 
   /** What this device decodes in real time, shared by every app. */
   decodeCapacity(): VFXDecodeCapacity { return this.#capacity.snapshot(); }
@@ -418,6 +427,7 @@ export class VideoCaptureService {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#releaseHardwareLimit?.();
     for (const record of [...this.#sessions]) record.dispose();
     this.#sessions.clear();
     for (const record of [...this.#decoders]) record.dispose();

@@ -31,7 +31,7 @@ import { createBrowserFileSystemAccessPanelPort } from "./BrowserFileSystemAcces
 import { createBrowserDownloadFilePanelPort } from "./BrowserDownloadFilePanelPort";
 import { BrowserAudioCaptureAdapter, createBrowserAudioCapturePlatform } from "./BrowserAudioCaptureAdapter";
 import { BrowserVideoCaptureAdapter, createBrowserVideoCapturePlatform } from "./BrowserVideoCaptureAdapter";
-import { BrowserVideoDecoder } from "./BrowserVideoDecoder";
+import { BrowserVideoDecoder, subscribeBrowserHardwareDecoderLimit } from "./BrowserVideoDecoder";
 import { registerBrowserWebMDemuxThread } from "./BrowserWebMDemuxThread";
 import { BrowserVideoEncoder } from "./BrowserVideoEncoder";
 import { createBrowserDecodeDeviceProfile } from "./BrowserDecodeDeviceProfile";
@@ -758,13 +758,17 @@ export function createBrowserRuntimeEnvironment(options: { readonly cursorImages
     videoCapture: new BrowserVideoCaptureAdapter(browserNavigator ? createBrowserVideoCapturePlatform(browserNavigator) : null, videoPresentation),
     videoPresentation,
     speechSynthesis: createBrowserSpeechSynthesisAdapter(browserWindow),
-    videoDecoder: {
-      createBackend: (options) => {
+    videoDecoder: ((decodeProfile: ReturnType<typeof createBrowserDecodeDeviceProfile> | null = null) => ({
+      createBackend: (options?: Readonly<{ outputStorage?: "pixels" | "video-surface" }>) => {
         registerBrowserWebMDemuxThread();
-        return new BrowserVideoDecoder(options);
+        // Phones have a handful of hardware decoders: keep them for streams
+        // larger than 360p, which software would struggle with.
+        decodeProfile ??= createBrowserDecodeDeviceProfile(browserNavigator);
+        return new BrowserVideoDecoder({ ...options, ...(decodeProfile.mobile ? { softwareAtOrBelowPixels: 640 * 360 } : {}) });
       },
       deviceProfile: () => createBrowserDecodeDeviceProfile(browserNavigator),
-    },
+      subscribeHardwareLimit: subscribeBrowserHardwareDecoderLimit,
+    }))(),
     videoEncoder: { createBackend: () => new BrowserVideoEncoder() },
     videoProcessing: { createBackend: ownerId => createBrowserVideoWorkerTransport(ownerId) },
     location: browserWindow && browserNavigator ? new BrowserLocationAdapter(browserWindow, browserNavigator) : undefined,

@@ -19,7 +19,7 @@
  */
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { BrowserVideoDecoder, resetBrowserHardwareDecoderLedger } from "../../../src/SynCloudOS/PlatformAdapters/BrowserVideoDecoder";
+import { BrowserVideoDecoder, resetBrowserHardwareDecoderLedger, subscribeBrowserHardwareDecoderLimit } from "../../../src/SynCloudOS/PlatformAdapters/BrowserVideoDecoder";
 import { VFXEncodedChunk } from "../../../src/FX/VideoFX/VFXEncodedChunk";
 import { MEFXSampleTimingInfo } from "../../../src/FX/MediaFX/MEFXSampleTimingInfo";
 import { MEFXTime } from "../../../src/FX/MediaFX/MEFXTime";
@@ -53,7 +53,7 @@ function installDevice(slots: number) {
     close() { this.state = "closed"; }
   }
   vi.stubGlobal("VideoDecoder", FakeDecoder);
-  vi.stubGlobal("EncodedVideoChunk", class { timestamp: number; constructor(init: { timestamp: number }) { this.timestamp = init.timestamp; } });
+  vi.stubGlobal("EncodedVideoChunk", class { timestamp: number; type: string; constructor(init: { timestamp: number; type: string }) { this.timestamp = init.timestamp; this.type = init.type; } });
   return sessions;
 }
 
@@ -100,4 +100,43 @@ it("reports the error to a caller that insisted on hardware", async () => {
   decoder.decode(chunk(0));
   await expect(decoder.flush()).rejects.toThrow();
   expect(errors).toHaveLength(1);
+});
+
+it("restarts a reclaimed session in software from its keyframe without repeating frames", async () => {
+  const sessions = installDevice(10);
+  const delivered: number[] = [];
+  let notified = 0;
+  const release = subscribeBrowserHardwareDecoderLimit(() => { notified++; });
+  const decoder = new BrowserVideoDecoder({ outputStorage: "video-surface" });
+  decoder.configure(config(), { output(frame) { delivered.push(Number(frame.timing.presentationTime.toSeconds() * 1e6)); frame.close(); },
+    error(error) { throw error; } });
+  const frame = (timestamp: number) => ({ timestamp, duration: null, codedWidth: 16, codedHeight: 8,
+    clone() { return { ...this }; }, close() {} }) as unknown as VideoFrame;
+  for (let i = 0; i < 3; i++) decoder.decode(chunk(i));
+  const hardware = sessions[0]!;
+  hardware.init.output(frame(0));
+  hardware.init.output(frame(41_667));
+  // The system reclaims the hardware decoder mid-stream.
+  hardware.state = "closed";
+  hardware.init.error(new DOMException("Decoding error.", "EncodingError"));
+  const software = sessions[1]!;
+  expect(software.hardware).toBe(false);
+  expect(software.decoded).toEqual([0, 41_667, 83_334]);
+  for (const t of [0, 41_667, 83_334]) software.init.output(frame(t));
+  expect(delivered).toEqual([0, 41_667, 83_334]);
+  expect(notified).toBe(1);
+  release();
+  decoder.dispose();
+});
+
+it("keeps a phone's hardware decoders for streams larger than its software threshold", () => {
+  const sessions = installDevice(10);
+  const small = new BrowserVideoDecoder({ softwareAtOrBelowPixels: 640 * 360 });
+  small.configure({ ...config(), codedWidth: 512, codedHeight: 288 } as VFXDecoderConfig, { output() {}, error(error) { throw error; } });
+  const large = new BrowserVideoDecoder({ softwareAtOrBelowPixels: 640 * 360 });
+  large.configure(config(), { output() {}, error(error) { throw error; } });
+  const insisted = new BrowserVideoDecoder({ softwareAtOrBelowPixels: 640 * 360 });
+  insisted.configure({ ...config("prefer-hardware"), codedWidth: 512, codedHeight: 288 } as VFXDecoderConfig, { output() {}, error(error) { throw error; } });
+  expect(sessions.map(s => s.hardware)).toEqual([false, true, true]);
+  for (const d of [small, large, insisted]) d.dispose();
 });
