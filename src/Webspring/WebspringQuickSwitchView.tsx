@@ -359,6 +359,8 @@ export function WebspringQuickSwitchView({
                           minInlineSize: "var(--webspring-quickswitch-home-diameter)",
                           maxInlineSize: "var(--webspring-quickswitch-home-diameter)",
                           padding: 0,
+                          // The caps are its borders, so a circle has no padding box left: let the glyph show.
+                          overflow: "visible",
                         } as CSSProperties}
                         tabIndex={-1}
                         aria-hidden="true"

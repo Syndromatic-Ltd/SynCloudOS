@@ -208,10 +208,11 @@
 }
 
 /* The running app's slot: a textured rounded tool button drawn as a perfect
-   circle (its size is set inline from the diameter below). The default
-   matches a circular app icon, whose circle spans 90.2% of the 68px artwork. */
+   circle (its size is set inline from the diameter below). Its visible disc
+   matches a circular app icon's, whose circle spans 90.2% of the 68px
+   artwork; Atmo's capsule draws its body across 84% of the button's box. */
 .webspring-quickswitch-home {
-  --webspring-quickswitch-home-diameter: calc(68px * 0.902);
+  --webspring-quickswitch-home-diameter: calc(68px * 0.902 / 0.84);
 }
 .webspring-quickswitch-home-button {
   position: relative;
@@ -219,8 +220,8 @@
 }
 .webspring-quickswitch-home-glyph {
   display: block;
-  width: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
-  height: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
+  width: calc(var(--webspring-quickswitch-home-diameter) * 0.36);
+  height: calc(var(--webspring-quickswitch-home-diameter) * 0.36);
   background-color: currentColor;
   -webkit-mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
   mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
