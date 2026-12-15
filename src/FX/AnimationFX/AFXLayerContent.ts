@@ -26,6 +26,7 @@ import type { GFXImage } from "../GraphicsFX/GFXImage";
 import type { GFXPoint, GFXRect } from "../GraphicsFX/GFXGeometry";
 import type { VFXFrame } from "../VideoFX/VFXFrame";
 import type { IFXShader } from '../ImageFX/IFXShader';
+import type { AFXVideoSurface } from './AFXVideoSurface';
 export interface AFXShaderContent {
   readonly kind: 'shader';
   readonly shader: IFXShader;
@@ -56,6 +57,11 @@ export interface AFXImageContent {
 export interface AFXVideoLayerContent {
   readonly kind: "video";
   readonly video: VFXFrame;
+}
+/** A video surface: its current frame is resolved when the layer is drawn. */
+export interface AFXVideoSurfaceContent {
+  readonly kind: "surface";
+  readonly surface: AFXVideoSurface;
 }
 export interface AFXTextContent {
   readonly kind: "text";
@@ -109,6 +115,7 @@ export type AFXLayerContent =
   | AFXGradientContent
   | AFXImageContent
   | AFXVideoLayerContent
+  | AFXVideoSurfaceContent
   | AFXTextContent
   | AFXEmitterContent
   | AFXTiledContent;

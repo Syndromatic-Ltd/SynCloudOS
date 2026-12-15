@@ -34,6 +34,7 @@ import { AFXTransform3D } from "./AFXTransform3D";
 import { VFXFrame } from "../VideoFX/VFXFrame";
 import { batchAFXFrameScheduler } from './AFXFrameBatch';
 import type { AFXEmitterParticle, AFXPackedParticles } from './AFXLayerContent';
+import type { AFXVideoSurface } from './AFXVideoSurface';
 import type { IFXShader } from '../ImageFX/IFXShader';
 import type { IFXFilter } from '../ImageFX/IFXFilterRegistry';
 
@@ -169,7 +170,7 @@ class RendererLayerSurface implements AFXLayerSurface {
   constructor(private readonly invalidate: () => void) {}
   #snapshot: AFXLayerSnapshot | null = null;
   readonly supportedProperties = Object.freeze(["frame", "opacity", "transform", "sublayerTransform"]);
-  readonly supportedContentKinds = Object.freeze(["video", "image", "emitter", 'shader'] as const);
+  readonly supportedContentKinds = Object.freeze(["video", "surface", "image", "emitter", 'shader'] as const);
   readonly supportsFilters = true;
   readonly supportsReplication = true;
   get snapshot(): AFXLayerSnapshot | null { return this.#snapshot; }
@@ -222,6 +223,8 @@ export class AFXRenderer {
   #ready = false;
   #disposed = false;
   #lastScene: AFXRendererScene | null = null;
+  /** Video surfaces the last scene drew: a presentation on one schedules a frame. */
+  #observedSurfaces = new Map<AFXVideoSurface, () => void>();
   #spaceIds = 0;
   readonly #pickable = new Set<AFXLayer>();
   readonly #ownedLayers = new Set<AFXLayer>();
@@ -452,6 +455,7 @@ export class AFXRenderer {
     const spaces: AFXRendererSpace[] = [];
     // A group's nested scene carries complete transforms: it is composited as one texture.
     let usesSpaces = this.#renderer.supportsTransformSpaces === true;
+    const surfaces = new Set<AFXVideoSurface>();
     // Siblings draw in zPosition order, as in Core Animation; equal positions keep their sublayer order.
     // A wall of thousands of tiles re-sorted, allocating, every frame; like Core
     // Animation, keep the order until the sublayers or their zPositions change.
@@ -586,7 +590,9 @@ export class AFXRenderer {
         }
       }
       // A transform layer is a space for its sublayers; it draws no contents of its own.
-      if (!(layer instanceof AFXTransformLayer) && (p.content?.kind === "video" || p.content?.kind === "image" || p.content?.kind === 'shader')) {
+      if (p.content?.kind === "surface" && !(layer instanceof AFXTransformLayer)) surfaces.add(p.content.surface);
+      if (!(layer instanceof AFXTransformLayer) && (p.content?.kind === "video" || p.content?.kind === "image" || p.content?.kind === 'shader' ||
+        p.content?.kind === "surface" && p.content.surface.frame)) {
         if (p.contentsGravity !== "resize")
           throw new DOMException("Layer renderer content gravity is unsupported.", "NotSupportedError");
         if (p.contentsCenter.x !== 0 || p.contentsCenter.y !== 0 ||
@@ -594,7 +600,9 @@ export class AFXRenderer {
           throw new DOMException("Layer renderer nine-slice content is unsupported.", "NotSupportedError");
         if (p.clipsToBounds)
           throw new DOMException("Layer renderer layer clipping is unsupported.", "NotSupportedError");
-        const content = p.content.kind === "video" ? p.content.video : p.content.kind === 'shader' ? p.content.shader : p.content.image;
+        // A surface is resolved to its current frame here, so targets only ever see frames.
+        const content = p.content.kind === "video" ? p.content.video : p.content.kind === "surface" ? p.content.surface.frame!
+          : p.content.kind === 'shader' ? p.content.shader : p.content.image;
         if (!(content instanceof VFXFrame) || !content.closed) {
           admit();
           const pickable = this.#pickable.has(layer), mask = isolatedRoot ? undefined : maskFor(layer, record);
@@ -674,14 +682,28 @@ export class AFXRenderer {
       }
     };
     visit(this.layer, identity, 1, identityModulation);
+    this.#observeSurfaces(surfaces);
     return Object.freeze({ width: this.#width, height: this.#height, pixelRatio: this.#pixelRatio, quads: Object.freeze(quads),
       ...(particleBatches.length ? { particleBatches: Object.freeze(particleBatches) } : {}),
       ...(spaces.length ? { spaces: Object.freeze(spaces) } : {}) });
   }
 
+  #observeSurfaces(drawn: ReadonlySet<AFXVideoSurface>): void {
+    const observed = this.#observedSurfaces;
+    if (drawn.size === observed.size) {
+      let same = true;
+      for (const surface of drawn) if (!observed.has(surface)) { same = false; break; }
+      if (same) return;
+    }
+    for (const [surface, stop] of observed) if (!drawn.has(surface)) { stop(); observed.delete(surface); }
+    for (const surface of drawn) if (!observed.has(surface)) observed.set(surface, surface.observe(() => this.#invalidate()));
+  }
+
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    for (const stop of this.#observedSurfaces.values()) stop();
+    this.#observedSurfaces.clear();
     this.#signal?.removeEventListener("abort", this.#abort);
     this.#unsubscribeTarget?.();
     this.#cancelRender?.();

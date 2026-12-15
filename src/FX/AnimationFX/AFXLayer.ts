@@ -41,6 +41,7 @@ import type { GFXColour } from "../GraphicsFX/GFXColour";
 import { GFXImage } from "../GraphicsFX/GFXImage";
 import { AFXCompositionSnapshot } from "./AFXCompositionSnapshot";
 import { VFXFrame } from "../VideoFX/VFXFrame";
+import { AFXVideoSurface } from "./AFXVideoSurface";
 import { IFXShader } from '../ImageFX/IFXShader';
 import { IFXFilter } from '../ImageFX/IFXFilterRegistry';
 import { GFXGradient } from "../GraphicsFX/GFXGradient";
@@ -363,7 +364,7 @@ const detachedSurface: AFXLayerSurface = Object.freeze({
   supportsFilters: true,
   supportsReplication: true,
   supportedProperties: Object.freeze([] as string[]),
-  supportedContentKinds: Object.freeze(["shader", "shape", "gradient", "image", "video", "text", "emitter", "tiled"] as const),
+  supportedContentKinds: Object.freeze(["shader", "shape", "gradient", "image", "video", "surface", "text", "emitter", "tiled"] as const),
   apply() {},
   attach() {},
   detach() {},
@@ -934,15 +935,21 @@ export class AFXLayer {
     this.#clip = value;
     this.#display();
   }
-  get contents(): GFXImage | VFXFrame | IFXShader | null {
+  get contents(): GFXImage | VFXFrame | IFXShader | AFXVideoSurface | null {
     return this.#content?.kind === "image" ? this.#content.image
       : this.#content?.kind === "video" ? this.#content.video
+      : this.#content?.kind === "surface" ? this.#content.surface
       : this.#content?.kind === 'shader' ? this.#content.shader : null;
   }
-  set contents(value: GFXImage | VFXFrame | IFXShader | null) {
+  set contents(value: GFXImage | VFXFrame | IFXShader | AFXVideoSurface | null) {
     this.#assertLive("contents", "set");
+    if (value instanceof AFXVideoSurface) {
+      if (this.#content?.kind === "surface" && this.#content.surface === value) return;
+      this.setLayerContent("contents", Object.freeze({ kind: "surface", surface: value }));
+      return;
+    }
     if (value !== null && !(value instanceof GFXImage) && !(value instanceof VFXFrame) && !(value instanceof IFXShader))
-      throw new TypeError('Layer contents require a GFXImage, VFXFrame or IFXShader.');
+      throw new TypeError('Layer contents require a GFXImage, VFXFrame, IFXShader or AFXVideoSurface.');
     if (value instanceof VFXFrame && value.closed)
       throw new DOMException("Layer contents require a live VFXFrame.", "InvalidStateError");
     this.setLayerContent("contents", value instanceof IFXShader ? Object.freeze({ kind: 'shader', shader: value }) : value instanceof VFXFrame
