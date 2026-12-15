@@ -124,6 +124,25 @@ describe("Webspring QuickSwitch model", () => {
 });
 
 describe("WebspringQuickSwitchView", () => {
+  it("returns to Webspring from the running app's slot", async () => {
+    const apps = [app("com.example.about", "About"), app("com.example.studio", "Studio")];
+    const onClose = vi.fn();
+    const runtime = createTestRuntime();
+    const dispatch = vi.spyOn(runtime.commands, "dispatch");
+    render(React.createElement(SynCloudOSProvider, { runtime }, React.createElement(WebspringQuickSwitchView, {
+      open: true, apps,
+      lifecycle: { "com.example.about": "registered", "com.example.studio": "active" },
+      windows: [], openAppIds: ["com.example.studio"], activeAppId: "com.example.studio", selectedAppId: null, onClose
+    })));
+    const home = screen.getByRole("option", { name: /Return to Webspring/i });
+    expect(home.getAttribute("aria-selected")).toBe("true");
+    expect(home.querySelector("[data-bezel-style='texturedRounded']")).not.toBeNull();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Enter" });
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith("workspace.returnToWebspring", undefined, expect.anything()));
+    expect(dispatch).not.toHaveBeenCalledWith("workspace.openApp", expect.anything(), expect.anything());
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("selects by mnemonic and opens only after Enter", async () => {
     const apps = [
       app("com.example.about", "About"),
@@ -145,7 +164,8 @@ describe("WebspringQuickSwitchView", () => {
       onClose
     })));
 
-    expect(screen.getByRole("option", { name: /Studio, opened, S shortcut/i }).getAttribute("aria-selected")).toBe("true");
+    // The running app's slot is the way home.
+    expect(screen.getByRole("option", { name: /Return to Webspring/i }).getAttribute("aria-selected")).toBe("true");
 
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "A" });
     await waitFor(() => {
