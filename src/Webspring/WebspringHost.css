@@ -218,16 +218,15 @@
   position: relative;
   z-index: 3;
 }
-/* NSE's image box is 24px and grows its grid track from the top-left, so a
-   larger glyph spilled right and down. Size the box to the glyph; the button
-   already centres the box. */
-.webspring-quickswitch-home-button .nse-control-button-icon.nse-control-button-icon,
-.webspring-quickswitch-home-glyph {
-  width: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
-  height: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
-}
 .webspring-quickswitch-home-glyph {
   display: block;
+  width: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
+  height: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
+  /* The theme sizes NSE's image box at 24px (from a layer this one can't
+     outrank), and its grid track grows from the top-left, so the larger glyph
+     spilled right and down. Negative half-size margins collapse the track so
+     the box's centring places the glyph's centre on its own. */
+  margin: calc(var(--webspring-quickswitch-home-diameter) * -0.21);
   background-color: currentColor;
   -webkit-mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
   mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
