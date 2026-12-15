@@ -223,8 +223,8 @@
   /* NSE's image box is 24px; centre the larger glyph on it rather than letting
      it spill to the right and below. */
   place-self: center;
-  width: calc(var(--webspring-quickswitch-home-diameter) * 0.36);
-  height: calc(var(--webspring-quickswitch-home-diameter) * 0.36);
+  width: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
+  height: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
   background-color: currentColor;
   -webkit-mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
   mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
