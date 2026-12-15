@@ -132,6 +132,7 @@ it("accounts configured decoder pixel workload as the mount's active video-frame
   const { createMountedVideoClient } = await import("../../../src/SynCloudOS/AppSDK/mountedVideoClient");
   const decoders: Array<{ disposed: boolean }> = [];
   const service = {
+  decodeCapacity: () => ({ sessions: 256, pixelsPerSecond: 768e6, configuredBytes: 192 * 1024 * 1024, tier: "high", hardwareDecode: null, measured: false }),
     createDecoder: () => {
       const decoder = { state: "unconfigured", generation: 0, pendingOutputCount: 0, disposed: false,
         configure() {}, decode() {}, flush: async () => {}, reset() {}, dispose() { decoder.disposed = true; } };

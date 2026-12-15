@@ -81,11 +81,19 @@ export function createMountedVideoClient(
   // Host admission accounts for configured pixel workload independently of
   // stream count. Many small previews must not cost the same as as many 4K
   // streams. Consumers still own and bound their retained output windows.
-  const decoderScope = createMountedResourceScope(mountSignal, {
-    maxResources: limits.maximumDecoderSessions ?? 256,
-    budgets: { sessions: limits.maximumDecoderSessions ?? 256,
-      bytes: limits.maximumConfiguredFrameBytes ?? 192 * 1024 * 1024 },
-  });
+  // The defaults are this device's decode capacity, not one machine's. It is
+  // read at the first decoder, after the platform's hardware probe has had
+  // its chance to refine the estimate.
+  let decoderScopeInstance: ReturnType<typeof createMountedResourceScope> | null = null;
+  const decoderScope = () => {
+    if (decoderScopeInstance) return decoderScopeInstance;
+    const capacity = service.decodeCapacity();
+    return decoderScopeInstance = createMountedResourceScope(mountSignal, {
+      maxResources: limits.maximumDecoderSessions ?? capacity.sessions,
+      budgets: { sessions: limits.maximumDecoderSessions ?? capacity.sessions,
+        bytes: limits.maximumConfiguredFrameBytes ?? capacity.configuredBytes },
+    });
+  };
   // Configured decoder pixel workload is also the mount's active
   // video-frame residency in runtime.resources; it is never reclaimable.
   const configuredDecoders = new Set<{ bytes: number }>();
@@ -141,14 +149,24 @@ export function createMountedVideoClient(
       signal?.throwIfAborted();
       return service.queryDecoder(input, signal);
     },
+    decodeCapacity() {
+      mountSignal.throwIfAborted();
+      return service.decodeCapacity();
+    },
+    subscribeDecodeCapacity(listener: () => void) {
+      mountSignal.throwIfAborted();
+      const unsubscribe = service.subscribeDecodeCapacity(listener);
+      mountSignal.addEventListener("abort", unsubscribe, { once: true });
+      return unsubscribe;
+    },
     createDecoder(
       options: Parameters<VFXVideoClient["createDecoder"]>[0],
       signal: Parameters<VFXVideoClient["createDecoder"]>[1],
     ): VFXDecoderSession {
       mountSignal.throwIfAborted();
       signal?.throwIfAborted();
-      return decoderScope.acquire(signal, (lease, release) => {
-        const pixelReservation = decoderScope.reserve();
+      return decoderScope().acquire(signal, (lease, release) => {
+        const pixelReservation = decoderScope().reserve();
         const decoder = service.createDecoder(options, { signal: lease, appId });
         let disposed = false;
         let configuredBytes = 0;

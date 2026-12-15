@@ -36,6 +36,12 @@ import type {
 import { VFXCodecCapabilities, type VFXCodecCapabilityProbe, type VFXDecoderCapability, type VFXDecoderConfigInput } from "../../FX/VideoFX/VFXCodecCapabilities";
 import { VFXDecoder, type VFXDecoderBackend } from "../../FX/VideoFX/VFXDecoder";
 import {
+  VFXDecodeCapacityTracker,
+  isVFXDecoderResourceFailure,
+  type VFXDecodeCapacity,
+  type VFXDecodeDeviceProfile,
+} from "../../FX/VideoFX/VFXDecodeCapacity";
+import {
   VFXEncoder,
   VFXEncoderCapabilities,
   type VFXEncoderBackend,
@@ -52,6 +58,8 @@ export interface VideoCaptureSessionHost {
 
 export interface VideoDecoderBackendHost {
   createBackend(options?: Pick<VFXMountedDecoderOptions, "outputStorage">): VFXDecoderBackend & VFXCodecCapabilityProbe;
+  /** The device facts the platform's decode capacity starts from. */
+  deviceProfile?(): VFXDecodeDeviceProfile;
 }
 
 export interface VideoEncoderBackendHost {
@@ -134,6 +142,9 @@ export class VideoCaptureService {
   readonly #encoders = new Set<OwnedEncoder>();
   readonly #processors = new Set<OwnedFrameProcessor>();
   readonly #closedOwners = new Set<string>();
+  readonly #capacity: VFXDecodeCapacityTracker;
+  /** Decoders with work queued behind them; the device is saturated while any are. */
+  readonly #backlogged = new Set<object>();
   #disposed = false;
 
   constructor(
@@ -141,7 +152,15 @@ export class VideoCaptureService {
     private readonly decoderHost?: VideoDecoderBackendHost,
     private readonly encoderHost?: VideoEncoderBackendHost,
     private readonly processorHost?: VideoFrameProcessorBackendHost,
-  ) {}
+  ) {
+    this.#capacity = new VFXDecodeCapacityTracker(decoderHost?.deviceProfile?.()
+      ?? { logicalCores: null, memoryGiB: null, mobile: false });
+  }
+
+  /** What this device decodes in real time, shared by every app. */
+  decodeCapacity(): VFXDecodeCapacity { return this.#capacity.snapshot(); }
+
+  subscribeDecodeCapacity(listener: () => void): () => void { return this.#capacity.subscribe(listener); }
 
   async queryDecoder(input: VFXDecoderConfigInput, signal?: AbortSignal): Promise<VFXDecoderCapability> {
     if (this.#disposed) throw new Error("Video capture service is disposed.");
@@ -191,13 +210,37 @@ export class VideoCaptureService {
       throw new DOMException("Video decoder owner is closed.", "AbortError");
     const backend = this.decoderHost?.createBackend({ outputStorage: options.outputStorage });
     if (!backend) throw new DOMException("Video decoding is unavailable on this host.", "NotSupportedError");
-    const raw = new VFXDecoder({ backend, ...options });
+    // Measure what the decoders deliver, and which ones the device refuses,
+    // so every app's working set follows this device rather than a constant.
+    const token = {};
+    let pixels = 0, outstanding = 0;
+    const settle = () => {
+      const backlogged = outstanding >= 2;
+      if (backlogged === this.#backlogged.has(token)) return;
+      if (backlogged) this.#backlogged.add(token); else this.#backlogged.delete(token);
+      this.#capacity.setBacklogged(this.#backlogged.size > 0);
+    };
+    const raw = new VFXDecoder({
+      backend,
+      ...options,
+      output: (frame) => {
+        outstanding = Math.max(0, outstanding - 1);
+        settle();
+        this.#capacity.recordOutput(pixels);
+        return options.output(frame);
+      },
+      error: (error) => {
+        if (isVFXDecoderResourceFailure(error)) this.#capacity.recordResourceFailure(this.#decoders.size);
+        options.error?.(error);
+      },
+    });
     let disposed = false;
     let record!: OwnedDecoder;
     const dispose = () => {
       if (disposed) return;
       disposed = true;
       ownership.signal?.removeEventListener("abort", dispose);
+      outstanding = 0; settle();
       try { raw.dispose(); } finally { this.#decoders.delete(record); }
     };
     ownership.signal?.addEventListener("abort", dispose, { once: true });
@@ -205,10 +248,18 @@ export class VideoCaptureService {
       get state() { return raw.state; },
       get generation() { return raw.generation; },
       get pendingOutputCount() { return raw.pendingOutputCount; },
-      configure: (input) => raw.configure(input),
-      decode: (chunk) => raw.decode(chunk),
+      configure: (input) => {
+        try { raw.configure(input); }
+        catch (error) {
+          if (isVFXDecoderResourceFailure(error)) this.#capacity.recordResourceFailure(this.#decoders.size);
+          throw error;
+        }
+        pixels = input.codedWidth * input.codedHeight;
+        outstanding = 0; settle();
+      },
+      decode: (chunk) => { raw.decode(chunk); outstanding += 1; settle(); },
       flush: () => raw.flush(),
-      reset: () => raw.reset(),
+      reset: () => { raw.reset(); outstanding = 0; settle(); },
       dispose,
     });
     record = { appId: ownership.appId ?? null, decoder, dispose };
@@ -393,6 +444,8 @@ export function createVideoCaptureClient(
     ) {
       return service.queryDecoder(input, signal);
     },
+    decodeCapacity: () => service.decodeCapacity(),
+    subscribeDecodeCapacity: (listener: () => void) => service.subscribeDecodeCapacity(listener),
     createDecoder(
       decoderOptions: Parameters<VFXVideoClient["createDecoder"]>[0],
       signal: Parameters<VFXVideoClient["createDecoder"]>[1],

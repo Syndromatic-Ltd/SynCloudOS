@@ -128,6 +128,7 @@ describe("silent mounted video presentation", () => {
     const mount = new AbortController();
     const decoderDispose = vi.fn();
     const service = {
+    decodeCapacity: () => ({ sessions: 256, pixelsPerSecond: 768e6, configuredBytes: 192 * 1024 * 1024, tier: "high", hardwareDecode: null, measured: false }),
       createDecoder: () => ({
         state: "configured", generation: 0, pendingOutputCount: 0,
         configure() {}, decode() {}, async flush() {}, reset() {}, dispose: decoderDispose,

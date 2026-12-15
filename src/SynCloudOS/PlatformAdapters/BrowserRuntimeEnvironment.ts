@@ -33,6 +33,7 @@ import { BrowserAudioCaptureAdapter, createBrowserAudioCapturePlatform } from ".
 import { BrowserVideoCaptureAdapter, createBrowserVideoCapturePlatform } from "./BrowserVideoCaptureAdapter";
 import { BrowserWorkerVideoDecoder, registerBrowserWebMWorkerDemuxer } from "./BrowserWorkerVideoDecoder";
 import { BrowserVideoEncoder } from "./BrowserVideoEncoder";
+import { createBrowserDecodeDeviceProfile } from "./BrowserDecodeDeviceProfile";
 import { createBrowserVideoWorkerTransport } from "../VideoFX/platformAdapterVideoWorker";
 import { BrowserMotionAdapter } from "./BrowserMotionAdapter";
 import { BrowserBluetoothAdapter, type BrowserBluetoothOptions } from "./BrowserBluetoothAdapter";
@@ -761,6 +762,7 @@ export function createBrowserRuntimeEnvironment(options: { readonly cursorImages
         registerBrowserWebMWorkerDemuxer();
         return new BrowserWorkerVideoDecoder(options);
       },
+      deviceProfile: () => createBrowserDecodeDeviceProfile(browserNavigator),
     },
     videoEncoder: { createBackend: () => new BrowserVideoEncoder() },
     videoProcessing: { createBackend: ownerId => createBrowserVideoWorkerTransport(ownerId) },

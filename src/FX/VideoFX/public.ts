@@ -88,6 +88,8 @@ export type {
   VFXContainerSeekPoint,
 } from "./VFXContainerReader";
 export { VFXCodecCapabilities } from "./VFXCodecCapabilities";
+export { VFXDecodeCapacityTracker, estimateVFXDecodeCapacity, isVFXDecoderResourceFailure } from "./VFXDecodeCapacity";
+export type { VFXDecodeCapacity, VFXDecodeDeviceProfile } from "./VFXDecodeCapacity";
 export type {
   VFXCodecCapabilityProbe,
   VFXDecoderCapability,
