@@ -8,7 +8,7 @@ import { getNSETaskLifetime,subscribeNSEActivity } from './viewActivity';
 import { getNSEAuthoringContext } from './authoringContext';
 
 export interface ManagedAnimationHost {
-  readonly client:{createRenderer(target:object,options?:Pick<AFXRendererOptions,'maximumQuads'|'onRenderError'> & Readonly<{layout?:'css'}>,signal?:AbortSignal):AFXRenderer};
+  readonly client:{createRenderer(target:object,options?:Pick<AFXRendererOptions,'maximumQuads'|'onRenderError'> & Readonly<{layout?:'css';backend?:'webgpu'|'webgl'}>,signal?:AbortSignal):AFXRenderer};
   readonly frames:AFXFrameScheduler|null;
 }
 /**
@@ -30,6 +30,8 @@ export interface NSEManagedAFXDisplayLinkOptions {
 }
 export interface NSEManagedAFXRendererOptions extends NSEManagedAFXDisplayLinkOptions {
   readonly maximumQuads?:AFXRendererOptions['maximumQuads'];
+  /** The GPU API to draw with; WebGL when omitted. WebGPU suits scenes of image, video and particle quads only. */
+  readonly backend?:'webgl'|'webgpu';
 }
 export interface NSEManagedAFXRendererSnapshot {
   readonly revision:number;readonly active:boolean;readonly reducedMotion:boolean;
@@ -160,7 +162,7 @@ class ManagedRenderer extends NSEObject<NSEManagedAFXRendererSnapshot> implement
         // setViewport can supply CSS dimensions, including after a zero-size view.
         if(this.#canvas.width===0)this.#canvas.width=Math.max(1,Math.round(width*pixelRatio));
         if(this.#canvas.height===0)this.#canvas.height=Math.max(1,Math.round(height*pixelRatio));
-        const renderer=this.host.client.createRenderer(this.#canvas,{...(this.options.maximumQuads===undefined?{}:{maximumQuads:this.options.maximumQuads}),layout:'css',onRenderError:error=>this.#error(error)},this.#abort.signal);
+        const renderer=this.host.client.createRenderer(this.#canvas,{...(this.options.maximumQuads===undefined?{}:{maximumQuads:this.options.maximumQuads}),...(this.options.backend===undefined?{}:{backend:this.options.backend}),layout:'css',onRenderError:error=>this.#error(error)},this.#abort.signal);
         if(this.#disposed){renderer.dispose();throw new DOMException('The renderer mount ended during acquisition.','AbortError');}
         this.#renderer=renderer;
       }

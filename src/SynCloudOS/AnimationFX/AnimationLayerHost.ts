@@ -26,6 +26,13 @@ import type { AFXReplicatorLayer } from "../../FX/AnimationFX/AFXReplicatorLayer
 import type { AFXEmitterLayer } from "../../FX/AnimationFX/AFXEmitterLayer";
 import type { AFXTiledLayer } from "../../FX/AnimationFX/AFXTiledLayer";
 import type { AFXRenderer, AFXRendererOptions } from "../../FX/AnimationFX/AFXRenderer";
+/**
+ * The GPU API a renderer draws with. WebGL is the default and supports every
+ * layer feature, including IFXShader filters and groups. WebGPU is opt-in for
+ * scenes made only of image, video and particle quads (a video wall); a canvas
+ * cannot change API once drawn to, so a scene that later adds a filter fails.
+ */
+export type AnimationRendererBackend = "webgl" | "webgpu";
 export interface AnimationLayerKinds { layer: AFXLayer; shape: AFXShapeLayer; gradient: AFXGradientLayer; text: AFXTextLayer; replicator: AFXReplicatorLayer; emitter: AFXEmitterLayer; tiled: AFXTiledLayer; }
 /** GPU storage a host renderer holds, reported for runtime resource
  * accounting. Byte counts are estimates from allocated dimensions. */
@@ -40,6 +47,6 @@ export interface AnimationLayerHost {
   bind<K extends keyof AnimationLayerKinds>(kind: K, target: object, signal: AbortSignal,
     options?: Readonly<{ layout: "css" }>): AnimationLayerKinds[K];
   /** CSS layout preserves authored canvas sizing; `residency` reports GPU storage once acquired. */
-  createRenderer(target: object, options: Pick<AFXRendererOptions, "maximumQuads" | "onRenderError"> & Readonly<{ layout?: "css" }>, signal: AbortSignal,
+  createRenderer(target: object, options: Pick<AFXRendererOptions, "maximumQuads" | "onRenderError"> & Readonly<{ layout?: "css"; backend?: AnimationRendererBackend }>, signal: AbortSignal,
     residency?: (report: AnimationRendererResidency) => void): AFXRenderer;
 }

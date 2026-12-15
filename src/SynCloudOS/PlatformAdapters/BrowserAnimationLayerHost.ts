@@ -53,8 +53,11 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
       };
       let renderer: ManagedAFXRenderer | null = null;
       try {
-        const { layout, ...rendererOptions } = options;
-        const webgpuState = getReadyBrowserAFXWebGPU();
+        const { layout, backend, ...rendererOptions } = options;
+        // WebGPU is opt-in: it draws image, video and particle quads only, and a
+        // canvas cannot fall back to WebGL once drawn to. Everything else, such as
+        // the Chronosphere vortex with its IFXShader filters, keeps WebGL.
+        const webgpuState = backend === "webgpu" ? getReadyBrowserAFXWebGPU() : null;
         if (webgpuState) {
           try {
             renderer = new BrowserAFXWebGPURenderer(target, webgpuState, { layout });
