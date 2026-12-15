@@ -66,6 +66,7 @@ type WebspringPersistencePort = Pick<
 interface WebspringStateDependencies {
   persistence?: WebspringPersistencePort;
   completeLaunchStage?: WebspringLaunchStageCompletion;
+  holdLaunchStages?: () => () => void;
   completeLaunchCover?: WebspringLaunchCoverCompletion;
   completeReturnRole?: WebspringReturnRoleCompletion;
 }
@@ -574,6 +575,9 @@ const webspringState = {
 
   completeLaunchStage(launchTransitionId: string, appId?: string | null) {
     return dependencies.completeLaunchStage?.(launchTransitionId, appId, "frame") ?? false;
+  },
+  holdLaunchStages() {
+    return dependencies.holdLaunchStages?.() ?? (() => {});
   },
 
   completeLaunchCover(launchTransitionId: string, appId?: string | null) {

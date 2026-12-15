@@ -76,7 +76,9 @@ describe("Webspring window host", () => {
         frame: { material: "standard", topBar: "standard", smoothSurface: "off" },
       })],
     }));
-    await runtime.boot({ initialPathname: "/diagnostics" });
+    // The board is built from the shell's home; an application opened by address alone has none behind it.
+    await runtime.boot({ initialPathname: "/" });
+    void runtime.routes.openRoute("/diagnostics");
 
     let connectedActions: WebspringActions | null = null;
     const orderedView = (testId: string) => createTestLauncher(({ model, actions }) => {

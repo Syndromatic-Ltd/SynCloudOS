@@ -183,9 +183,30 @@ function armLaunchCoverFallback(launchTransitionId: string, appId: string) {
   launchCoverFallbackTimers.set(launchTransitionId, timer);
 }
 
+// While held (the boot screen covers the stage), a staged launch waits: its painted
+// window is recorded as prepared, and it launches when the last hold is released.
+let launchStageHolds = 0;
+
+function holdLaunchStages(): () => void {
+  launchStageHolds++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--launchStageHolds > 0 || launchServicesDisposed) return;
+    const { webspring, application } = RuntimeStore.getSnapshot();
+    const id = webspring.launchTransitionId, appId = webspring.launchingAppId ?? application.activeAppId;
+    if (webspring.launchPhase !== "staging" || !id || !appId) return;
+    if (webspring.launchStagePrepared === id) completeLaunchStageTransition(id, appId, "frame");
+    else beginLaunchStage(id, appId);
+  };
+}
+
 function beginLaunchStage(launchTransitionId: string, appId: string) {
   if (launchServicesDisposed) return;
   clearLaunchTimers(launchTransitionId);
+  // The fallback is armed when the hold is released.
+  if (launchStageHolds > 0) return;
   const timer = runtime.environment.setTimeout(() => {
     launchStageFallbackTimers.delete(launchTransitionId);
     completeLaunchStageTransition(launchTransitionId, appId, "fallback");
@@ -207,6 +228,11 @@ function completeLaunchStageTransition(
     snapshot.webspring.launchPhase !== "staging" ||
     snapshot.application.activeAppId !== targetAppId
   ) return false;
+  if (launchStageHolds > 0) {
+    if (completionSource === "frame" && snapshot.webspring.launchStagePrepared !== launchTransitionId)
+      RuntimeStore.mutate((draft) => { draft.webspring.launchStagePrepared = launchTransitionId; });
+    return false;
+  }
 
   clearLaunchTimers(launchTransitionId);
   if (runtime.apps.getApp(targetAppId)?.frame.presentationMotion === "content") {
@@ -1650,6 +1676,8 @@ const launchServices = {
     deferredLaunches.splice(0, deferredLaunches.length);
     activeLaunchRequest = null;
   },
+
+  holdLaunchStages,
 
   completeLaunchStage(
     launchTransitionId: string,

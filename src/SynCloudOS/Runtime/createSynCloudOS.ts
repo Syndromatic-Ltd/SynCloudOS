@@ -690,6 +690,7 @@ export function createSynCloudOS(config: SynCloudOSRuntimeConfig): SynCloudOSRun
   webspring = createWebspringState(runtime, {
     persistence,
     completeLaunchStage: (launchTransitionId, appId) => launchServices.completeLaunchStage(launchTransitionId, appId, "frame"),
+    holdLaunchStages: () => launchServices.holdLaunchStages(),
     completeLaunchCover: (launchTransitionId, appId) => launchServices.completeLaunchCover(launchTransitionId, appId, "animation"),
     completeReturnRole: (returnTransitionId, role) => webspringChoreography.completeReturnRole(returnTransitionId, role),
   });
@@ -1567,6 +1568,7 @@ export function createSynCloudOS(config: SynCloudOSRuntimeConfig): SynCloudOSRun
     if (bootPromise) return bootPromise;
     if (disposalState !== "running") return Promise.reject(new Error(`Runtime ${runtimeId} is not available for boot.`));
     const initialPathname = requestedPathname;
+    store.mutate((draft) => { draft.bootPathname = initialPathname; });
     bootController = new AbortController();
     const abortBoot = (reason: unknown) => {
       if (!bootController?.signal.aborted) bootController?.abort(reason);

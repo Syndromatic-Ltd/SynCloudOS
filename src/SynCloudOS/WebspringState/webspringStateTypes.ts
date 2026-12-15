@@ -66,6 +66,8 @@ export interface SynCloudOSWebspringState {
   focusedAppId: string | null;
   launchingAppId: string | null;
   launchTransitionId: string | null;
+  /** A staged launch whose window has painted while launch stages were held (the boot screen). */
+  launchStagePrepared?: string | null;
   presentationSettlementId: string | null;
   launchPhase: "idle" | "staging" | "launching" | "covered" | "returning";
   returningAppId: string | null;

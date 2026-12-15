@@ -83,6 +83,13 @@ function equalHostSnapshot(left: RuntimeSnapshot, right: RuntimeSnapshot) {
     left.webspring === right.webspring;
 }
 
+/** How long the boot screen waits for a directly addressed application's first paint. */
+const bootLaunchWaitMs = 6000;
+
+function selectBootPathname(snapshot: RuntimeSnapshot) {
+  return snapshot.bootPathname;
+}
+
 function selectRuntimePresentationReady(snapshot: RuntimeSnapshot) {
   return snapshot.booted || snapshot.statechart.currentState !== "booting";
 }
@@ -211,13 +218,39 @@ export function WebspringHost({
   const stagingAppId = snapshot.webspring.launchPhase === "staging" ? snapshot.webspring.launchingAppId : null;
   const feedback = useNSEFeedback();
   const { reducedMotion } = useNSEAnimationEnvironment();
-  const presentationReady = useRuntimeSelector(selectRuntimePresentationReady);
+  const runtimeReady = useRuntimeSelector(selectRuntimePresentationReady);
+  // A direct application address launches from the boot screen: the screen stays while
+  // the application's window loads and paints behind it, then leaves as the launch plays.
+  const { launchPhase, launchTransitionId, launchStagePrepared } = snapshot.webspring;
+  const launchLoading = launchPhase === "staging" && launchTransitionId !== null && launchStagePrepared !== launchTransitionId;
+  const [launchWaitExpired, setLaunchWaitExpired] = useState(false);
+  useEffect(() => {
+    if (!runtimeReady || !launchLoading || launchWaitExpired) return;
+    const handle = runtime.environment.setTimeout(() => setLaunchWaitExpired(true), bootLaunchWaitMs);
+    return () => runtime.environment.clearTimeout(handle);
+  }, [launchLoading, launchWaitExpired, runtime, runtimeReady]);
+  const presentationReady = runtimeReady && (!launchLoading || launchWaitExpired);
   const [derivedStartupPhase, setStartupPhase] = useState<SystemStartupPhase>("booting");
   useEffect(() => {
     if (startupPhase !== undefined) return;
     setStartupPhase((current) => nextState(systemStartupPhaseMachine.definition, current, presentationReady ? "presentationReady" : "presentationPending") ?? current);
   }, [presentationReady, startupPhase]);
   const phase = startupPhase ?? derivedStartupPhase;
+  const startupCovering = phase !== "complete";
+  useLayoutEffect(() => startupCovering ? runtime.webspring.holdLaunchStages() : undefined, [runtime, startupCovering]);
+  // The launcher is built when the shell is first wanted: booting to its home, at its
+  // home, or returning to it. An application opened by address never lays out a board
+  // behind itself; the board is built when Home is pressed.
+  const bootPathname = useRuntimeSelector(selectBootPathname);
+  const bootPath = bootPathname?.split(/[?#]/, 1)[0];
+  const state = snapshot.statechart.currentState;
+  const shellWanted = state.startsWith("active.webspring") || state.startsWith("locked") || launchPhase === "returning" ||
+    (state === "booting" && !snapshot.webspring.launchingAppId && (bootPath === undefined || bootPath === shell.info.homeRoute));
+  // Kept once wanted after boot. While booting it follows the request, so a render before
+  // boot records its address never leaves a board behind a directly opened application.
+  const [shellShown, setShellShown] = useState(false);
+  if (shellWanted && state !== "booting" && !shellShown) setShellShown(true);
+  const launcherWanted = shellShown || shellWanted;
   const authenticationPolicy = typeof authentication === "object" ? authentication.policy : authentication;
   const handleLogOut = useCallback(async () => {
     const result = await runtime.commands.dispatch("session.logOut", undefined, { source: "system" });
@@ -330,7 +363,7 @@ export function WebspringHost({
       onFallback={() => setFallback({ shell, presentation })}
     >
       <FocusPortProvider port={viewFocusPort}>
-        {application && launcher ? <HostedLauncher
+        {application && launcher && launcherWanted ? <HostedLauncher
           launcher={launcher}
           state={{ application, model, actions: viewActions, folderPresentation: shell.folderPresentation }}
         /> : null}
