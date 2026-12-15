@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { WGSL_PARTICLE_SHADER, WebGPUParticlePacker, particleInstanceStride, particleRunStride, type ParticleRun } from "./BrowserAFXWebGPUParticlePipeline";
 import type { AFXRendererQuad, AFXRendererScene, AFXRendererTarget, AFXRendererViewport } from "../../FX/AnimationFX/AFXRenderer";
 import { GFXImage } from "../../FX/GraphicsFX/GFXImage";
 import { IFXShader } from "../../FX/ImageFX/IFXShader";
@@ -64,7 +65,7 @@ interface WGPUCommandEncoder {
 }
 interface WGPURenderPassEncoder {
   setPipeline(pipeline: unknown): void;
-  setBindGroup(index: number, bindGroup: unknown): void;
+  setBindGroup(index: number, bindGroup: unknown, dynamicOffsets?: readonly number[]): void;
   setVertexBuffer(slot: number, buffer: WGPUBuffer): void;
   draw(vertexCount: number, instanceCount?: number, firstVertex?: number, firstInstance?: number): void;
   end(): void;
@@ -81,6 +82,8 @@ interface WGPU {
 }
 
 const GPU_BUFFER_USAGE_VERTEX = 0x0020;
+const GPU_BUFFER_USAGE_UNIFORM = 0x0040;
+const GPU_SHADER_STAGE_VERTEX = 0x1;
 const GPU_BUFFER_USAGE_COPY_DST = 0x0008;
 const GPU_TEXTURE_USAGE_COPY_DST = 0x0002;
 const GPU_TEXTURE_USAGE_TEXTURE_BINDING = 0x0004;
@@ -233,7 +236,7 @@ type PipelineKey = `${"ext" | "tex2d"}:${"alpha" | "add"}:${0 | 1}:${0 | 1}:${1 
  * `device.importExternalTexture({ source: videoFrame })` and hardware 4x MSAA.
  */
 export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
-  readonly supportsParticleBatches = false;
+  readonly supportsParticleBatches = true;
   readonly #canvas: HTMLCanvasElement;
   readonly #cssLayout: boolean;
   readonly #device: WGPUDevice;
@@ -255,6 +258,15 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
   readonly #invalidationListeners = new Set<() => void>();
   #geometry = new Float32Array(0);
   #vertexBuffer: WGPUBuffer | null = null;
+  // Particle batches: one instanced draw per run, instances and run uniforms uploaded once a frame.
+  readonly #particles = new WebGPUParticlePacker();
+  #particleModule: unknown = null;
+  #particleRunLayout: unknown = null;
+  #particleImageLayout: unknown = null;
+  #particlePipelineLayout: unknown = null;
+  readonly #particlePipelines = new Map<string, unknown>();
+  #particleInstanceBuffer: WGPUBuffer | null = null;
+  #particleUniformBuffer: WGPUBuffer | null = null;
   #msaaTexture: WGPUTexture | null = null;
   #msaaView: unknown = null;
   #depthTexture: WGPUTexture | null = null;
@@ -366,6 +378,12 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     const groups = this.#groups;
     let groupCount = 0;
     const retainedContent = new Set<VFXFrame | GFXImage>();
+    const batches = scene.particleBatches ?? [];
+    for (const batch of batches) {
+      for (const particle of batch.particles) retainedContent.add(particle.contents);
+      if (batch.mask) retainedContent.add(batch.mask.content);
+    }
+    let nextBreak = 0;
 
     for (let i = 0; i < quads.length; i++) {
       const quad = quads[i]!;
@@ -379,7 +397,10 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       retainedContent.add(content);
       if (mask) retainedContent.add(mask);
       const prev = groupCount > 0 ? groups[groupCount - 1]! : null;
-      if (!prev || prev.content !== content || prev.mask !== mask || prev.opaque !== opaque ||
+      // A particle batch drawn between two quads ends the run, keeping painter order.
+      while (nextBreak < batches.length && batches[nextBreak]!.beforeQuad < i) nextBreak++;
+      const breaks = nextBreak < batches.length && batches[nextBreak]!.beforeQuad === i;
+      if (!prev || breaks || prev.content !== content || prev.mask !== mask || prev.opaque !== opaque ||
         prev.addition !== addition || prev.depthContext !== depthContext || prev.nearest !== nearest) {
         const next = groups[groupCount] ??= {
           content, mask, opaque, addition, depthContext, nearest, start: i, end: i + 1, first: 0, count: 0,
@@ -441,7 +462,10 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
           }
     );
 
-    if (groupCount === 0 || length === 0) {
+    this.#particles.pack(batches, scene.width, scene.height);
+    if (this.#particles.runs.length) this.#uploadParticles();
+
+    if ((groupCount === 0 || length === 0) && this.#particles.runs.length === 0) {
       const pass = encoder.beginRenderPass({
         colorAttachments: [makeColourAttachment(true)],
         depthStencilAttachment: {
@@ -478,12 +502,26 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
         },
       });
       isFirstPass = false;
-      pass.setVertexBuffer(0, this.#vertexBuffer!);
+      if (this.#vertexBuffer) pass.setVertexBuffer(0, this.#vertexBuffer);
+    };
+
+    const runs = this.#particles.runs;
+    let nextRun = 0;
+    const drawParticlesBefore = (index: number) => {
+      while (nextRun < runs.length && runs[nextRun]!.batch.beforeQuad <= index) {
+        const run = runs[nextRun++]!;
+        const depthContext = run.batch.depthContext ?? 0;
+        openPassForContext(depthContext);
+        this.#drawParticleRun(pass!, run, depthContext, samples);
+        // Quads share slot 0 with the particle instances; restore it.
+        if (this.#vertexBuffer) pass!.setVertexBuffer(0, this.#vertexBuffer);
+      }
     };
 
     for (let i = 0; i < groupCount; i++) {
       const group = groups[i]!;
       if (group.count === 0) continue;
+      drawParticlesBefore(group.start);
       openPassForContext(group.depthContext);
 
       const isVideoSurface = !(group.content instanceof GFXImage) && group.content.storageKind === "video-surface";
@@ -537,6 +575,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       pass!.setBindGroup(1, contentBindGroup);
       pass!.draw(group.count, 1, group.first, 0);
     }
+    drawParticlesBefore(Number.POSITIVE_INFINITY);
 
     if (pass) (pass as WGPURenderPassEncoder).end();
     this.#device.queue.submit([encoder.finish()]);
@@ -557,6 +596,8 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     if (this.#vertexBuffer) {
       yield { key: this.#vertexBuffer, bytes: this.#vertexBuffer.size, state: "active" };
     }
+    for (const buffer of [this.#particleInstanceBuffer, this.#particleUniformBuffer])
+      if (buffer) yield { key: buffer, bytes: buffer.size, state: "active" };
   }
 
   releaseIdle(_targetBytes: number): number {
@@ -577,6 +618,10 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     this.#depthView = null;
     this.#vertexBuffer?.destroy();
     this.#vertexBuffer = null;
+    this.#particleInstanceBuffer?.destroy();
+    this.#particleInstanceBuffer = null;
+    this.#particleUniformBuffer?.destroy();
+    this.#particleUniformBuffer = null;
     try { this.#context.unconfigure?.(); } catch { /* best-effort */ }
     this.#invalidationListeners.clear();
   }
@@ -611,6 +656,70 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     this.#targetWidth = width;
     this.#targetHeight = height;
     this.#targetSamples = samples;
+  }
+
+  #uploadParticles(): void {
+    const packer = this.#particles;
+    const grow = (buffer: WGPUBuffer | null, bytes: number, usage: number) => {
+      if (buffer && buffer.size >= bytes) return buffer;
+      buffer?.destroy();
+      return this.#device.createBuffer({ size: Math.ceil(bytes * 1.5 / 256) * 256, usage: usage | GPU_BUFFER_USAGE_COPY_DST });
+    };
+    this.#particleInstanceBuffer = grow(this.#particleInstanceBuffer, Math.max(4, packer.instanceLength * 4), GPU_BUFFER_USAGE_VERTEX);
+    this.#particleUniformBuffer = grow(this.#particleUniformBuffer, packer.uniformLength * 4, GPU_BUFFER_USAGE_UNIFORM);
+    if (packer.instanceLength) this.#device.queue.writeBuffer(this.#particleInstanceBuffer, 0, packer.instances, 0, packer.instanceLength);
+    this.#device.queue.writeBuffer(this.#particleUniformBuffer, 0, packer.uniforms, 0, packer.uniformLength);
+  }
+
+  #drawParticleRun(pass: WGPURenderPassEncoder, run: ParticleRun, depthContext: number, samples: 1 | 4): void {
+    if (!this.#particleModule) {
+      this.#particleModule = this.#device.createShaderModule({ code: WGSL_PARTICLE_SHADER });
+      this.#particleRunLayout = this.#device.createBindGroupLayout({ entries: [
+        { binding: 0, visibility: GPU_SHADER_STAGE_VERTEX | GPU_SHADER_STAGE_FRAGMENT, buffer: { type: "uniform", hasDynamicOffset: true } },
+        { binding: 1, visibility: GPU_SHADER_STAGE_FRAGMENT, sampler: { type: "filtering" } },
+        { binding: 2, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: "float" } },
+      ] });
+      this.#particleImageLayout = this.#device.createBindGroupLayout({ entries: [
+        { binding: 0, visibility: GPU_SHADER_STAGE_FRAGMENT, texture: { sampleType: "float" } },
+      ] });
+      this.#particlePipelineLayout = this.#device.createPipelineLayout({ bindGroupLayouts: [this.#particleRunLayout, this.#particleImageLayout] });
+    }
+    const depthTest = depthContext !== 0, depthWrite = depthTest && run.opaque;
+    const key = `${run.addition ? "add" : "alpha"}:${depthTest ? 1 : 0}:${depthWrite ? 1 : 0}:${samples}`;
+    let pipeline = this.#particlePipelines.get(key);
+    if (!pipeline) {
+      const blend = run.addition
+        ? { color: { srcFactor: "src-alpha", dstFactor: "one", operation: "add" }, alpha: { srcFactor: "src-alpha", dstFactor: "one", operation: "add" } }
+        : { color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" } };
+      pipeline = this.#device.createRenderPipeline({
+        layout: this.#particlePipelineLayout,
+        vertex: { module: this.#particleModule, entryPoint: "vs_particle", buffers: [{
+          arrayStride: particleInstanceStride * 4, stepMode: "instance",
+          attributes: [
+            { shaderLocation: 0, offset: 0, format: "float32x3" },
+            { shaderLocation: 1, offset: 12, format: "float32x2" },
+            { shaderLocation: 2, offset: 20, format: "float32x4" },
+          ] }] },
+        fragment: { module: this.#particleModule, entryPoint: "fs_particle", targets: [{ format: this.#format, blend }] },
+        primitive: { topology: "triangle-list", cullMode: "none" },
+        depthStencil: { format: "depth24plus", depthWriteEnabled: depthWrite, depthCompare: depthTest ? "less-equal" : "always" },
+        multisample: { count: samples },
+      });
+      this.#particlePipelines.set(key, pipeline);
+    }
+    const mask = run.batch.mask ? this.#textureFor(run.batch.mask.content) : this.#whiteMaskTexture;
+    const runGroup = this.#device.createBindGroup({ layout: this.#particleRunLayout, entries: [
+      { binding: 0, resource: { buffer: this.#particleUniformBuffer, size: particleRunStride } },
+      { binding: 1, resource: this.#linearSampler },
+      { binding: 2, resource: mask.view },
+    ] });
+    const imageGroup = this.#device.createBindGroup({ layout: this.#particleImageLayout,
+      entries: [{ binding: 0, resource: this.#textureFor(run.image).view }] });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, runGroup, [run.uniformOffset]);
+    pass.setBindGroup(1, imageGroup);
+    pass.setVertexBuffer(0, this.#particleInstanceBuffer!);
+    pass.draw(6, run.instanceCount, 0, run.firstInstance);
   }
 
   #ensureVertexBuffer(requiredBytes: number): void {
