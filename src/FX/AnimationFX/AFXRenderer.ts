@@ -34,7 +34,7 @@ import { AFXTransform3D } from "./AFXTransform3D";
 import { VFXFrame } from "../VideoFX/VFXFrame";
 import { batchAFXFrameScheduler } from './AFXFrameBatch';
 import type { AFXEmitterParticle, AFXPackedParticles } from './AFXLayerContent';
-import type { AFXVideoSurface } from './AFXVideoSurface';
+import type { VFXSampleBufferVideoRenderer } from '../VideoFX/VFXSampleBufferVideoRenderer';
 import type { IFXShader } from '../ImageFX/IFXShader';
 import type { IFXFilter } from '../ImageFX/IFXFilterRegistry';
 
@@ -170,7 +170,7 @@ class RendererLayerSurface implements AFXLayerSurface {
   constructor(private readonly invalidate: () => void) {}
   #snapshot: AFXLayerSnapshot | null = null;
   readonly supportedProperties = Object.freeze(["frame", "opacity", "transform", "sublayerTransform"]);
-  readonly supportedContentKinds = Object.freeze(["video", "surface", "image", "emitter", 'shader'] as const);
+  readonly supportedContentKinds = Object.freeze(["video", "videoRenderer", "image", "emitter", 'shader'] as const);
   readonly supportsFilters = true;
   readonly supportsReplication = true;
   get snapshot(): AFXLayerSnapshot | null { return this.#snapshot; }
@@ -224,7 +224,7 @@ export class AFXRenderer {
   #disposed = false;
   #lastScene: AFXRendererScene | null = null;
   /** Video surfaces the last scene drew: a presentation on one schedules a frame. */
-  #observedSurfaces = new Map<AFXVideoSurface, () => void>();
+  #observedSurfaces = new Map<VFXSampleBufferVideoRenderer, () => void>();
   #spaceIds = 0;
   readonly #pickable = new Set<AFXLayer>();
   readonly #ownedLayers = new Set<AFXLayer>();
@@ -455,7 +455,7 @@ export class AFXRenderer {
     const spaces: AFXRendererSpace[] = [];
     // A group's nested scene carries complete transforms: it is composited as one texture.
     let usesSpaces = this.#renderer.supportsTransformSpaces === true;
-    const surfaces = new Set<AFXVideoSurface>();
+    const surfaces = new Set<VFXSampleBufferVideoRenderer>();
     // Siblings draw in zPosition order, as in Core Animation; equal positions keep their sublayer order.
     // A wall of thousands of tiles re-sorted, allocating, every frame; like Core
     // Animation, keep the order until the sublayers or their zPositions change.
@@ -590,9 +590,9 @@ export class AFXRenderer {
         }
       }
       // A transform layer is a space for its sublayers; it draws no contents of its own.
-      if (p.content?.kind === "surface" && !(layer instanceof AFXTransformLayer)) surfaces.add(p.content.surface);
+      if (p.content?.kind === "videoRenderer" && !(layer instanceof AFXTransformLayer)) surfaces.add(p.content.renderer);
       if (!(layer instanceof AFXTransformLayer) && (p.content?.kind === "video" || p.content?.kind === "image" || p.content?.kind === 'shader' ||
-        p.content?.kind === "surface" && p.content.surface.frame)) {
+        p.content?.kind === "videoRenderer" && p.content.renderer.frame)) {
         if (p.contentsGravity !== "resize")
           throw new DOMException("Layer renderer content gravity is unsupported.", "NotSupportedError");
         if (p.contentsCenter.x !== 0 || p.contentsCenter.y !== 0 ||
@@ -601,7 +601,7 @@ export class AFXRenderer {
         if (p.clipsToBounds)
           throw new DOMException("Layer renderer layer clipping is unsupported.", "NotSupportedError");
         // A surface is resolved to its current frame here, so targets only ever see frames.
-        const content = p.content.kind === "video" ? p.content.video : p.content.kind === "surface" ? p.content.surface.frame!
+        const content = p.content.kind === "video" ? p.content.video : p.content.kind === "videoRenderer" ? p.content.renderer.frame!
           : p.content.kind === 'shader' ? p.content.shader : p.content.image;
         if (!(content instanceof VFXFrame) || !content.closed) {
           admit();
@@ -688,7 +688,7 @@ export class AFXRenderer {
       ...(spaces.length ? { spaces: Object.freeze(spaces) } : {}) });
   }
 
-  #observeSurfaces(drawn: ReadonlySet<AFXVideoSurface>): void {
+  #observeSurfaces(drawn: ReadonlySet<VFXSampleBufferVideoRenderer>): void {
     const observed = this.#observedSurfaces;
     if (drawn.size === observed.size) {
       let same = true;

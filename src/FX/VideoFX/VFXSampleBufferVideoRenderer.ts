@@ -18,15 +18,16 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { VFXFrame } from "../VideoFX/VFXFrame";
+import { VFXFrame } from "./VFXFrame";
 
 /**
- * A video surface whose frame is replaced in place, as an IOSurface behind
- * AVPlayerLayer is: layers show it through `contents` once, and each decoded
- * frame is one `present` rather than a contents change on every layer that
- * shows it. A renderer drawing the surface redraws when it presents.
+ * Receives decoded frames for display, after AVSampleBufferVideoRenderer: a
+ * layer shows it by setting `contents` once, and each frame is one `enqueue`
+ * rather than a contents change on every layer that shows it. Unlike AVFoundation's,
+ * one renderer may be shown by many layers, each through its own `contentsRect`,
+ * which is how a wall of tiles shares one atlas stream.
  */
-export class AFXVideoSurface {
+export class VFXSampleBufferVideoRenderer {
   #frame: VFXFrame | null = null;
   readonly #observers = new Set<() => void>();
 
@@ -36,17 +37,23 @@ export class AFXVideoSurface {
     return frame && !frame.closed ? frame : null;
   }
 
-  /** Shows a new frame on every layer whose contents is this surface. The caller keeps the frame alive until it presents the next. */
-  present(frame: VFXFrame | null): void {
-    if (frame !== null && !(frame instanceof VFXFrame))
-      throw new TypeError("A video surface presents a VFXFrame or null.");
-    if (frame?.closed) throw new DOMException("A video surface requires a live VFXFrame.", "InvalidStateError");
+  /** Shows a frame on every layer whose contents is this renderer. The caller keeps the frame alive until it enqueues the next. */
+  enqueue(frame: VFXFrame): void {
+    if (!(frame instanceof VFXFrame)) throw new TypeError("A video renderer enqueues a VFXFrame.");
+    if (frame.closed) throw new DOMException("A video renderer requires a live VFXFrame.", "InvalidStateError");
     if (frame === this.#frame) return;
     this.#frame = frame;
     for (const observer of [...this.#observers]) observer();
   }
 
-  /** @internal Renderers observe presentation to schedule a frame. */
+  /** Removes the displayed frame: layers showing the renderer draw nothing until the next enqueue. */
+  flush(): void {
+    if (this.#frame === null) return;
+    this.#frame = null;
+    for (const observer of [...this.#observers]) observer();
+  }
+
+  /** @internal A layer renderer observes enqueued frames to schedule a frame. */
   observe(observer: () => void): () => void {
     this.#observers.add(observer);
     return () => { this.#observers.delete(observer); };

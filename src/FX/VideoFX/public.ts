@@ -130,3 +130,4 @@ export type {
 export { VFXContentFilter } from "./VFXContentFilter";
 export type { VFXPictureInPictureController, VFXVideoPresentationClient, VFXVideoPresentationCapabilities, VFXPresentationAuthorizationStatus } from "./VFXPictureInPictureController";
 export type { VFXRouteDetector, VFXRouteConnectionState } from "./VFXRouteDetector";
+export { VFXSampleBufferVideoRenderer } from "./VFXSampleBufferVideoRenderer";

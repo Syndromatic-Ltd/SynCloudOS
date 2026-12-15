@@ -19,10 +19,10 @@
  */
 
 import { expect, it } from "vitest";
-import { AFXRenderer, AFXVideoSurface } from "../../../src/FX/AnimationFX/public";
+import { AFXRenderer } from "../../../src/FX/AnimationFX/public";
 import type { AFXRendererScene } from "../../../src/FX/AnimationFX/AFXRenderer";
 import { MEFXSampleTimingInfo, MEFXTime } from "../../../src/FX/MediaFX/public";
-import { VFXFrame, VFXPixelBuffer, VFXVideoFormat } from "../../../src/FX/VideoFX/public";
+import { VFXFrame, VFXPixelBuffer, VFXSampleBufferVideoRenderer, VFXVideoFormat } from "../../../src/FX/VideoFX/public";
 
 function frames(count: number) {
   const pixels = new VFXPixelBuffer(new VFXVideoFormat({ codedWidth: 4, codedHeight: 4,
@@ -39,7 +39,7 @@ function wall() {
   const renderer = new AFXRenderer({ width: 100, height: 100,
     scheduler: { now: () => 0, reducedMotion: false, suspended: false, requestFrame: (callback) => { pending = callback; return () => { pending = null; }; } },
     target: { render(next) { scenes.push(next); }, dispose() {} } });
-  const surface = new AFXVideoSurface();
+  const surface = new VFXSampleBufferVideoRenderer();
   const tiles = [0, 1, 2, 3].map(index => {
     const tile = renderer.makeLayer();
     tile.frame = { x: index * 20, y: 0, width: 16, height: 16 };
@@ -51,17 +51,17 @@ function wall() {
   return { renderer, surface, tiles, scenes, flush, pending: () => pending !== null };
 }
 
-it("draws every layer showing a surface from the surface's current frame", () => {
+it("draws every layer showing a video renderer from the renderer's latest frame", () => {
   const { renderer, surface, tiles, scenes, flush } = wall();
   const [first, second] = frames(2);
   renderer.render();
   expect(scenes.at(-1)!.quads.length).toBe(0);
   expect(tiles[0]!.contents).toBe(surface);
-  surface.present(first!);
+  surface.enqueue(first!);
   flush();
   expect(scenes.at(-1)!.quads.map(quad => quad.content)).toEqual([first, first, first, first]);
   expect(scenes.at(-1)!.quads.map(quad => quad.uv.x)).toEqual([0, .25, .5, .75]);
-  surface.present(second!);
+  surface.enqueue(second!);
   flush();
   expect(scenes.at(-1)!.quads.every(quad => quad.content === second)).toBe(true);
 });
@@ -69,33 +69,44 @@ it("draws every layer showing a surface from the surface's current frame", () =>
 it("presents a frame without changing any layer", () => {
   const { renderer, surface, tiles, flush, pending } = wall();
   const [first, second] = frames(2);
-  surface.present(first!);
+  surface.enqueue(first!);
   renderer.render();
   const before = tiles.map(tile => tile.presentation);
-  surface.present(second!);
+  surface.enqueue(second!);
   expect(pending()).toBe(true);
   flush();
   expect(tiles.map(tile => tile.presentation)).toEqual(before);
 });
 
-it("stops observing a surface no layer draws, and on dispose", () => {
+it("stops observing a video renderer no layer draws, and on dispose", () => {
   const { renderer, surface, tiles, flush, pending } = wall();
   const [first, second, third] = frames(3);
-  surface.present(first!);
+  surface.enqueue(first!);
   renderer.render();
   for (const tile of tiles) tile.contents = null;
   flush();
-  surface.present(second!);
+  surface.enqueue(second!);
   expect(pending()).toBe(false);
   renderer.dispose();
-  surface.present(third!);
+  surface.enqueue(third!);
   expect(pending()).toBe(false);
 });
 
 it("rejects closed frames", () => {
-  const surface = new AFXVideoSurface();
+  const surface = new VFXSampleBufferVideoRenderer();
   const [frame] = frames(1);
   frame!.close();
-  expect(() => surface.present(frame!)).toThrow(DOMException);
+  expect(() => surface.enqueue(frame!)).toThrow(DOMException);
   expect(surface.frame).toBeNull();
+});
+
+it("draws nothing after a flush", () => {
+  const { renderer, surface, scenes, flush } = wall();
+  const [first] = frames(1);
+  surface.enqueue(first!);
+  renderer.render();
+  expect(scenes.at(-1)!.quads.length).toBe(4);
+  surface.flush();
+  flush();
+  expect(scenes.at(-1)!.quads.length).toBe(0);
 });

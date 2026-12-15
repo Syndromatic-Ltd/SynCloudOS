@@ -73,7 +73,7 @@ export type {
   AFXGradientContent,
   AFXImageContent,
   AFXVideoLayerContent,
-  AFXVideoSurfaceContent,
+  AFXVideoRendererContent,
   AFXEmitterContent,
   AFXEmitterParticle,
   AFXTiledContent,
@@ -92,7 +92,6 @@ export { AFXEmitterCell } from "./AFXEmitterCell";
 export type { AFXEmitterCellOptions } from "./AFXEmitterCell";
 export { AFXEmitterLayer } from "./AFXEmitterLayer";
 export { AFXParticleLayer } from './AFXParticleLayer';
-export { AFXVideoSurface } from './AFXVideoSurface';
 export type {
   AFXEmitterShape,
   AFXEmitterMode,
