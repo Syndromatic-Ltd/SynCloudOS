@@ -40,6 +40,28 @@ function webCodecsConfig(config: VFXDecoderConfig): VideoDecoderConfig {
   };
 }
 
+/**
+ * Hardware decoders are a shared, finite device resource. Phones expose only a
+ * few (an S23 Ultra runs five 1080p VP9 sessions beside a 4K stream), and a
+ * session past the limit fails with an ordinary decoding error rather than
+ * falling back. The ledger learns the limit from the first such failure, in
+ * decoded pixels, and starts later sessions past it in software.
+ */
+const hardwareLedger = {
+  live: new Set<BrowserVideoDecoder>(),
+  pixels(): number { let total = 0; for (const decoder of this.live) total += decoder.hardwarePixels; return total; },
+  learnedLimitPixels: null as number | null,
+};
+
+/** Test hook: forget what the page learned about its hardware decoders. */
+export function resetBrowserHardwareDecoderLedger(): void {
+  hardwareLedger.live.clear();
+  hardwareLedger.learnedLimitPixels = null;
+}
+
+/** Inputs kept to replay into a software decoder before the first frame. */
+const MAXIMUM_REPLAY_CHUNKS = 120;
+
 function unavailableError(): DOMException {
   return new DOMException("WebCodecs VideoDecoder is unavailable in this browser.", "NotSupportedError");
 }
@@ -101,6 +123,13 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
   #decoder: VideoDecoder | null = null;
   #generation = 0;
   #disposed = false;
+  #config: VFXDecoderConfig | null = null;
+  #callbacks: VFXDecoderBackendCallbacks | null = null;
+  #software = false;
+  #produced = false;
+  #replay: EncodedVideoChunk[] | null = null;
+  /** Pixels per frame this session holds of the device's hardware decoders. */
+  hardwarePixels = 0;
   readonly #pendingConversions = new Set<Promise<void>>();
 
   constructor(private readonly options: Readonly<{ outputStorage?: "pixels" | "video-surface" }> = {}) {}
@@ -143,21 +172,76 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
     const Constructor = decoderConstructor();
     if (!Constructor) throw unavailableError();
     this.#closeNativeDecoder();
+    this.#config = config;
+    this.#callbacks = callbacks;
+    this.#produced = false;
+    this.#replay = [];
+    const pixels = config.codedWidth * config.codedHeight;
+    const limit = hardwareLedger.learnedLimitPixels;
+    // Only a caller that left the choice open is moved to software.
+    this.#software = config.hardwareAcceleration === "prefer-software" ||
+      (config.hardwareAcceleration !== "prefer-hardware" && limit !== null && hardwareLedger.pixels() + pixels > limit);
+    this.#open(Constructor);
+  }
+
+  #open(Constructor: typeof VideoDecoder): void {
+    const config = this.#config!, callbacks = this.#callbacks!;
     const generation = ++this.#generation;
+    this.hardwarePixels = this.#software ? 0 : config.codedWidth * config.codedHeight;
     const decoder = new Constructor({
-      output: (nativeFrame) => this.#receiveNativeFrame(nativeFrame, callbacks, generation),
+      output: (nativeFrame) => {
+        if (generation === this.#generation) { this.#produced = true; this.#replay = null; }
+        this.#receiveNativeFrame(nativeFrame, callbacks, generation);
+      },
       error: (error) => {
         if (generation !== this.#generation || this.#disposed) return;
+        if (this.#recoverInSoftware(error)) return;
+        hardwareLedger.live.delete(this);
         callbacks.error(error);
       },
     });
     try {
-      decoder.configure(webCodecsConfig(config));
+      decoder.configure(webCodecsConfig(this.#software ? { ...config, hardwareAcceleration: "prefer-software" } : config));
       this.#decoder = decoder;
+      if (this.hardwarePixels > 0) hardwareLedger.live.add(this);
     } catch (error) {
       try { decoder.close(); } catch { /* no-op */ }
       throw error;
     }
+  }
+
+  /**
+   * A hardware session that fails before its first frame ran out of device
+   * decoders: learn the limit and replay its inputs into a software session.
+   */
+  #recoverInSoftware(error: unknown): boolean {
+    const replay = this.#replay;
+    if (this.#software || this.#produced || !replay || this.#config?.hardwareAcceleration === "prefer-hardware") return false;
+    if (!(error instanceof DOMException) || (error.name !== "EncodingError" && error.name !== "OperationError")) return false;
+    const Constructor = decoderConstructor();
+    if (!Constructor) return false;
+    hardwareLedger.live.delete(this);
+    const others = hardwareLedger.pixels();
+    hardwareLedger.learnedLimitPixels = Math.min(hardwareLedger.learnedLimitPixels ?? Infinity, Math.max(others, 1));
+    this.#closeNativeDecoder();
+    this.#software = true;
+    this.#replay = [];
+    try {
+      this.#open(Constructor);
+      for (const chunk of replay) this.#submit(chunk);
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  #submit(chunk: EncodedVideoChunk): void {
+    const replay = this.#replay;
+    if (replay) {
+      if (replay.length >= MAXIMUM_REPLAY_CHUNKS) this.#replay = null;
+      else replay.push(chunk);
+    }
+    this.#decoder!.decode(chunk);
   }
 
   decode(chunk: VFXEncodedChunk): void {
@@ -166,7 +250,7 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
     if (!decoder || decoder.state !== "configured") throw new DOMException("Video decoder backend is not configured.", "InvalidStateError");
     if (!(chunk instanceof VFXEncodedChunk)) throw new TypeError("Browser video decode requires a VFXEncodedChunk.");
     const timing = chunk.webCodecsTiming();
-    decoder.decode(new EncodedVideoChunk({
+    this.#submit(new EncodedVideoChunk({
       type: chunk.type,
       timestamp: timing.timestampMicroseconds,
       ...(timing.durationMicroseconds === null ? {} : { duration: timing.durationMicroseconds }),
@@ -181,7 +265,14 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
     if (this.#disposed) throw new DOMException("Video decoder backend is disposed.", "InvalidStateError");
     const decoder = this.#decoder;
     if (!decoder || decoder.state !== "configured") throw new DOMException("Video decoder backend is not configured.", "InvalidStateError");
-    await decoder.flush();
+    try {
+      await decoder.flush();
+    } catch (error) {
+      // A session moved to software has replayed its inputs: flush that one.
+      const replacement = this.#decoder;
+      if (!replacement || replacement === decoder || replacement.state !== "configured") throw error;
+      await replacement.flush();
+    }
     const conversions = [...this.#pendingConversions];
     if (conversions.length > 0) await Promise.all(conversions);
   }
@@ -191,6 +282,8 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
     this.#generation += 1;
     const decoder = this.#decoder;
     if (decoder && decoder.state !== "closed") decoder.reset();
+    // Inputs after a reset start again from a keyframe.
+    if (!this.#produced) this.#replay = [];
   }
 
   dispose(): void {
@@ -241,6 +334,7 @@ export class BrowserVideoDecoder implements VFXDecoderBackend, VFXCodecCapabilit
   }
 
   #closeNativeDecoder(): void {
+    hardwareLedger.live.delete(this);
     const decoder = this.#decoder;
     this.#decoder = null;
     if (!decoder || decoder.state === "closed") return;
