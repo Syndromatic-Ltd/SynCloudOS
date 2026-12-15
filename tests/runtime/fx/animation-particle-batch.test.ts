@@ -129,3 +129,20 @@ it('rejects packed particles that are malformed', () => {
   expect(() => layer.setPackedParticles([image], new Float32Array([0, 0, 0, 1, 0, 1, 1, 1, 2]), new Uint8Array([0]), 1)).toThrow(/0–1/);
   renderer.dispose();
 });
+
+it('keeps sibling draw order until a zPosition or the sublayer list changes', () => {
+  const { renderer, scenes, image } = fixture();
+  const make = (z: number) => { const layer = renderer.makeLayer(); layer.contents = image;
+    layer.frame = { x: 0, y: 0, width: 4, height: 2 }; layer.zPosition = z; return layer; };
+  const a = make(3), b = make(1), c = make(2);
+  const order = () => { renderer.render(); return scenes.at(-1)!.quads.map(q => q.layer); };
+  expect(order()).toEqual([b, c, a]);
+  expect(order()).toEqual([b, c, a]);
+  a.zPosition = 0;
+  expect(order()).toEqual([a, b, c]);
+  const d = make(.5);
+  expect(order()).toEqual([a, d, b, c]);
+  d.removeFromSuperlayer();
+  expect(order()).toEqual([a, b, c]);
+  renderer.dispose();
+});

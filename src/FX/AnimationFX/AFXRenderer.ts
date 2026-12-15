@@ -171,6 +171,8 @@ interface LayerRecord {
   mask: AFXRendererMask | null;
   /** The last quad published for this layer's own content (not particles). */
   quad: AFXRendererQuad | null;
+  /** Sublayers in draw order, kept while the list and their zPositions hold. */
+  order?: { children: readonly AFXLayer[]; z: Float64Array; sorted: readonly AFXLayer[] };
 }
 
 /** Renders a presentation layer tree to a target; source synchronization belongs to the caller. */
@@ -417,13 +419,27 @@ export class AFXRenderer {
     let submittedCount = 0;
     let contexts = 0;
     // Siblings draw in zPosition order, as in Core Animation; equal positions keep their sublayer order.
-    const ordered = (children: readonly AFXLayer[]): readonly AFXLayer[] => {
+    // A wall of thousands of tiles re-sorted, allocating, every frame; like Core
+    // Animation, keep the order until the sublayers or their zPositions change.
+    const ordered = (record: LayerRecord, children: readonly AFXLayer[]): readonly AFXLayer[] => {
+      if (children.length < 2) return children;
+      const cached = record.order;
+      if (cached?.children === children) {
+        let same = true;
+        for (let index = 0; index < children.length && same; index++)
+          same = cached.z[index] === this.#presentationFor(children[index]!).zPosition;
+        if (same) return cached.sorted;
+      }
+      const z = new Float64Array(children.length);
       let sorted = true;
-      for (let index = 1; index < children.length && sorted; index++)
-        sorted = this.#presentationFor(children[index - 1]!).zPosition <= this.#presentationFor(children[index]!).zPosition;
-      if (sorted) return children;
-      return children.map((layer, index) => ({ layer, index, z: this.#presentationFor(layer).zPosition }))
-        .sort((a, b) => a.z - b.z || a.index - b.index).map(entry => entry.layer);
+      for (let index = 0; index < children.length; index++) {
+        z[index] = this.#presentationFor(children[index]!).zPosition;
+        if (index && z[index - 1]! > z[index]!) sorted = false;
+      }
+      const result = sorted ? children : Object.freeze(children.map((layer, index) => ({ layer, index }))
+        .sort((a, b) => z[a.index]! - z[b.index]! || a.index - b.index).map(entry => entry.layer));
+      record.order = { children, z, sorted: result };
+      return result;
     };
     const admit = (count = 1) => {
       submittedCount += count;
@@ -562,7 +578,7 @@ export class AFXRenderer {
             ...(magnificationFilter ? { magnificationFilter } : {}) }));
         }
       }
-      const children = ordered(layer.sublayers);
+      const children = ordered(record, layer.sublayers);
       if (!children.length) return;
       const replication = p.replication;
       // A transform layer, or a replicator preserving projective depth, gives its sublayers one shared space; a
