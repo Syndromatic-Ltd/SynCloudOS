@@ -14,7 +14,8 @@
  * module, and the symbol is what they share.
  */
 
-export type PlatformDispatchClosure = (...captures: never[]) => unknown;
+/** How the pool worker calls a closure: with the captures it was sent. */
+export type PlatformDispatchClosure = (...captures: unknown[]) => unknown;
 
 const registryKey = Symbol.for("syncloudos.dfx.platformClosures");
 
@@ -23,12 +24,15 @@ function registry(): Map<string, PlatformDispatchClosure> {
   return (host[registryKey] ??= new Map());
 }
 
-/** Called by a platform chunk as it loads. Identifiers are reverse-DNS and unique. */
-export function registerPlatformDispatchClosures(closures: Readonly<Record<string, PlatformDispatchClosure>>): void {
+/**
+ * Called by a platform chunk as it loads. Identifiers are reverse-DNS and unique.
+ * Each closure declares its own capture types; its caller sends matching captures.
+ */
+export function registerPlatformDispatchClosures(closures: Readonly<Record<string, (...captures: never[]) => unknown>>): void {
   const table = registry();
   for (const [id, closure] of Object.entries(closures)) {
     if (!id.startsWith("org.syncloudos.")) throw new TypeError(`Platform closure "${id}" must be in the org.syncloudos namespace.`);
-    table.set(id, closure);
+    table.set(id, closure as PlatformDispatchClosure);
   }
 }
 
