@@ -20,6 +20,7 @@
 
 import type { AFXRendererParticleBatch } from '../../FX/AnimationFX/AFXRenderer';
 import type { GFXImage } from '../../FX/GraphicsFX/GFXImage';
+import { forEachAFXParticleRun } from '../../FX/AnimationFX/AFXParticleRuns';
 
 export const particleVertexSource = `#version 300 es
 in vec3 a_position;
@@ -77,7 +78,7 @@ export class BrowserAFXParticlePipeline {
   readonly #buffer: WebGLBuffer;
   readonly #vao: WebGLVertexArrayObject;
   readonly #uniforms: Record<string, WebGLUniformLocation | null> = {};
-  #storage = new Float32Array(0);
+  readonly #scratch = { storage: new Float32Array(0) };
   /** Takes ownership of a linked program built from the particle sources. */
   constructor(gl: WebGL2RenderingContext, program: WebGLProgram) {
     this.#gl = gl;
@@ -115,29 +116,14 @@ export class BrowserAFXParticlePipeline {
       gl.uniform1i(u.has_mask!, batch.mask ? 1 : 0);
       const uv = batch.mask?.uv ?? { x: 0, y: 0, width: 1, height: 1 };
       gl.uniform4f(u.mask_rect!, uv.x, uv.y, uv.width, uv.height);
-      const particles = batch.particles;
-      if (this.#storage.length < particles.length * stride) this.#storage = new Float32Array(particles.length * stride);
       // Only consecutive matching sprites/depth modes combine: no painter-order reordering.
-      for (let start = 0; start < particles.length;) {
-        const first = particles[start]!, image = first.contents;
-        const opaque = !addition && first.colour.components.a * batch.opacity === 1;
-        let end = start + 1;
-        while (end < particles.length && particles[end]!.contents === image
-          && (!addition && particles[end]!.colour.components.a * batch.opacity === 1) === opaque) end++;
-        let cursor = 0;
-        for (let i = start; i < end; i++) {
-          const p = particles[i]!, colour = p.colour.converting('srgb').components;
-          this.#storage[cursor++] = p.position.x; this.#storage[cursor++] = p.position.y; this.#storage[cursor++] = p.zPosition;
-          this.#storage[cursor++] = Math.cos(p.rotation) * p.scale; this.#storage[cursor++] = Math.sin(p.rotation) * p.scale;
-          this.#storage[cursor++] = colour.r; this.#storage[cursor++] = colour.g; this.#storage[cursor++] = colour.b; this.#storage[cursor++] = colour.a;
-        }
-        gl.bufferData(gl.ARRAY_BUFFER, this.#storage.subarray(0, cursor), gl.DYNAMIC_DRAW);
+      forEachAFXParticleRun(batch, this.#scratch, (image, opaque, instances, count) => {
+        gl.bufferData(gl.ARRAY_BUFFER, instances, gl.DYNAMIC_DRAW);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture(image));
         gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texture(batch.mask?.content ?? image));
         gl.uniform2f(u.size!, image.width, image.height); gl.depthMask(opaque);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, end - start);
-        start = end;
-      }
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+      });
     } finally { gl.bindVertexArray(null); gl.depthMask(true); }
   }
   dispose(): void {

@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { afxParticleBatchImages } from "../../FX/AnimationFX/AFXParticleRuns";
 import { WGSL_PARTICLE_SHADER, WebGPUParticlePacker, particleInstanceStride, particleRunStride, type ParticleRun } from "./BrowserAFXWebGPUParticlePipeline";
 import type { AFXRendererQuad, AFXRendererScene, AFXRendererTarget, AFXRendererViewport } from "../../FX/AnimationFX/AFXRenderer";
 import { GFXImage } from "../../FX/GraphicsFX/GFXImage";
@@ -380,7 +381,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     const retainedContent = new Set<VFXFrame | GFXImage>();
     const batches = scene.particleBatches ?? [];
     for (const batch of batches) {
-      for (const particle of batch.particles) retainedContent.add(particle.contents);
+      for (const image of afxParticleBatchImages(batch)) retainedContent.add(image);
       if (batch.mask) retainedContent.add(batch.mask.content);
     }
     let nextBreak = 0;

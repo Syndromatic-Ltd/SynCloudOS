@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { afxParticleBatchImages } from '../../FX/AnimationFX/AFXParticleRuns';
 import type { AFXRendererQuad, AFXRendererTarget, AFXRendererScene, AFXRendererViewport } from "../../FX/AnimationFX/AFXRenderer";
 import { GFXImage } from "../../FX/GraphicsFX/GFXImage";
 import { VFXFrame } from "../../FX/VideoFX/VFXFrame";
@@ -468,7 +469,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
         if (quad.group) collect(quad.group.scene);
       }
       for (const batch of scene.particleBatches ?? []) {
-        for (const particle of batch.particles) active.add(particle.contents);
+        for (const image of afxParticleBatchImages(batch)) active.add(image);
         if (batch.mask) active.add(batch.mask.content);
       }
     };

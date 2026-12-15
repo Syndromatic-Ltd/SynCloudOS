@@ -33,7 +33,7 @@ import { createAFXLayer } from "./host";
 import { AFXTransform3D } from "./AFXTransform3D";
 import { VFXFrame } from "../VideoFX/VFXFrame";
 import { batchAFXFrameScheduler } from './AFXFrameBatch';
-import type { AFXEmitterParticle } from './AFXLayerContent';
+import type { AFXEmitterParticle, AFXPackedParticles } from './AFXLayerContent';
 import type { IFXShader } from '../ImageFX/IFXShader';
 import type { IFXFilter } from '../ImageFX/IFXFilterRegistry';
 
@@ -92,7 +92,9 @@ export interface AFXRendererScene {
 export interface AFXRendererParticleBatch {
   readonly compositingFilter?: IFXFilter<'blend'> | null;
   readonly beforeQuad: number;
+  /** Empty when `packed` carries the batch. */
   readonly particles: readonly AFXEmitterParticle[];
+  readonly packed?: AFXPackedParticles;
   readonly transform: AFXTransform3D;
   readonly opacity: number;
   readonly colourModulation: AFXRendererColourModulation;
@@ -158,6 +160,7 @@ const identityModulation: AFXRendererColourModulation = Object.freeze({
   offset: Object.freeze({ r: 0, g: 0, b: 0, a: 0 }),
 });
 const unitRect: GFXRect = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
+const noParticles: readonly AFXEmitterParticle[] = Object.freeze([]);
 
 /** Per-layer derived state, reused while its inputs keep their identity. */
 interface LayerRecord {
@@ -498,8 +501,10 @@ export class AFXRenderer {
       }
       if (p.content?.kind === 'emitter') {
         if (this.#renderer.supportsParticleBatches) {
-          admit(p.content.particles.length);
-          particleBatches.push(Object.freeze({ beforeQuad: quads.length, particles: p.content.particles,
+          const packed = p.content.packed;
+          admit(packed ? packed.count : p.content.particles.length);
+          particleBatches.push(Object.freeze({ beforeQuad: quads.length,
+            ...(packed ? { packed, particles: noParticles } : { particles: p.content.particles }),
             transform: world, opacity, colourModulation: modulation, compositingFilter,
             mask: isolatedRoot ? undefined : maskFor(layer, record), ...(depthContext ? { depthContext } : {}) }));
         } else {

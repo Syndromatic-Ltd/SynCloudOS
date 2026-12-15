@@ -5,6 +5,7 @@
 
 import type { AFXRendererParticleBatch } from '../../FX/AnimationFX/AFXRenderer';
 import type { GFXImage } from '../../FX/GraphicsFX/GFXImage';
+import { forEachAFXParticleRun } from '../../FX/AnimationFX/AFXParticleRuns';
 
 /** The particle shader of the WebGL renderer, in WGSL: same geometry, colour and mask rules. */
 export const WGSL_PARTICLE_SHADER = /* wgsl */ `
@@ -96,36 +97,23 @@ export class WebGPUParticlePacker {
   readonly runs: ParticleRun[] = [];
   instanceLength = 0;
   uniformLength = 0;
+  readonly #scratch = { storage: new Float32Array(0) };
 
   pack(batches: readonly AFXRendererParticleBatch[], width: number, height: number): void {
     this.runs.length = 0; this.instanceLength = 0; this.uniformLength = 0;
     let particles = 0;
-    for (const batch of batches) particles += batch.particles.length;
+    for (const batch of batches) particles += batch.packed ? batch.packed.count : batch.particles.length;
     if (this.instances.length < particles * particleInstanceStride)
       this.instances = new Float32Array(particles * particleInstanceStride);
     for (const batch of batches) {
       const addition = batch.compositingFilter?.parameters.mode === 'addition';
-      const list = batch.particles;
-      for (let start = 0; start < list.length;) {
-        const image = list[start]!.contents;
-        const opaque = !addition && list[start]!.colour.components.a * batch.opacity === 1;
-        let end = start + 1;
-        while (end < list.length && list[end]!.contents === image
-          && (!addition && list[end]!.colour.components.a * batch.opacity === 1) === opaque) end++;
+      forEachAFXParticleRun(batch, this.#scratch, (image, opaque, instances, count) => {
         const firstInstance = this.instanceLength / particleInstanceStride;
-        const storage = this.instances;
-        let cursor = this.instanceLength;
-        for (let i = start; i < end; i++) {
-          const p = list[i]!, colour = p.colour.converting('srgb').components;
-          storage[cursor++] = p.position.x; storage[cursor++] = p.position.y; storage[cursor++] = p.zPosition;
-          storage[cursor++] = Math.cos(p.rotation) * p.scale; storage[cursor++] = Math.sin(p.rotation) * p.scale;
-          storage[cursor++] = colour.r; storage[cursor++] = colour.g; storage[cursor++] = colour.b; storage[cursor++] = colour.a;
-        }
-        this.instanceLength = cursor;
+        this.instances.set(instances, this.instanceLength);
+        this.instanceLength += instances.length;
         const uniformOffset = this.#writeRun(batch, image, width, height);
-        this.runs.push({ batch, image, opaque, addition, firstInstance, instanceCount: end - start, uniformOffset });
-        start = end;
-      }
+        this.runs.push({ batch, image, opaque, addition, firstInstance, instanceCount: count, uniformOffset });
+      });
     }
   }
 

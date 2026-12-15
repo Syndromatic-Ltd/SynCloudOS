@@ -85,3 +85,47 @@ it('rejects invalid particle batches atomically and respects the renderer quad b
   layer.setParticles([p, { ...p, id: 2 }]); expect(() => renderer.render()).toThrow(/budget/);
   renderer.dispose();
 });
+
+it('publishes packed particles to batching renderers without particle objects', async () => {
+  const { forEachAFXParticleRun } = await import('../../../src/FX/AnimationFX/AFXParticleRuns');
+  const { renderer, scenes, image } = fixture(4096, true);
+  const other = new GFXImage({ width: 2, height: 2, data: new Uint8Array(16).fill(255), alpha: 'straight', colourSpace: 'srgb' });
+  const layer = renderer.makeParticleLayer();
+  const values = new Float32Array([
+    1, 2, 0, 1, 0, 1, 1, 1, .5,
+    3, 4, 0, 0, 2, 1, 1, 1, .5,
+    5, 6, 0, 1, 0, 1, 1, 1, .25,
+  ]);
+  const indices = new Uint8Array([0, 0, 1]);
+  layer.setPackedParticles([image, other], values, indices, 3);
+  values[0] = 999; // The layer owns its copy; the caller reuses its arrays.
+  renderer.render();
+  const batch = scenes.at(-1)!.particleBatches![0];
+  expect(batch.particles).toHaveLength(0);
+  expect(batch.packed?.count).toBe(3);
+  const runs: Array<[GFXImage, number, number]> = [];
+  forEachAFXParticleRun(batch, { storage: new Float32Array(0) }, (img, _opaque, instances, count) => runs.push([img, count, instances[0]!]));
+  expect(runs).toEqual([[image, 2, 1], [other, 1, 5]]);
+  renderer.dispose();
+  // A renderer without batches still draws them, from objects built on demand.
+  const plain = fixture(4096, false);
+  const plainLayer = plain.renderer.makeParticleLayer();
+  plainLayer.setPackedParticles([plain.image, other], values, indices, 3);
+  plain.renderer.render();
+  const quads = plain.scenes.at(-1)!.quads;
+  expect(quads.map(q => q.content)).toEqual([plain.image, plain.image, other]);
+  expect(quads[1]!.transform.transformPoint({ x: 0, y: 0, z: 0 })).toEqual({ x: 3, y: 4, z: 0 });
+  expect(quads[1]!.opacity).toBeCloseTo(.5);
+  plain.renderer.dispose();
+});
+
+it('rejects packed particles that are malformed', () => {
+  const { renderer, image } = fixture(4096, true);
+  const layer = renderer.makeParticleLayer();
+  const ok = new Float32Array(9).fill(.5);
+  expect(() => layer.setPackedParticles([image], ok, new Uint8Array([1]), 1)).toThrow(/index/);
+  expect(() => layer.setPackedParticles([image], ok, new Uint8Array([0]), 2)).toThrow(/shorter/);
+  expect(() => layer.setPackedParticles([image], new Float32Array(9).fill(NaN), new Uint8Array([0]), 1)).toThrow(/finite/);
+  expect(() => layer.setPackedParticles([image], new Float32Array([0, 0, 0, 1, 0, 1, 1, 1, 2]), new Uint8Array([0]), 1)).toThrow(/0–1/);
+  renderer.dispose();
+});
