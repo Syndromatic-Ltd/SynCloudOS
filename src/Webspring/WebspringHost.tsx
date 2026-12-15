@@ -229,7 +229,10 @@ export function WebspringHost({
     const handle = runtime.environment.setTimeout(() => setLaunchWaitExpired(true), bootLaunchWaitMs);
     return () => runtime.environment.clearTimeout(handle);
   }, [launchLoading, launchWaitExpired, runtime, runtimeReady]);
-  const presentationReady = runtimeReady && (!launchLoading || launchWaitExpired);
+  // Only the boot's own launch waits: once the boot screen has left, a launch from the
+  // shell plays its own choreography and never brings the boot screen back.
+  const [bootPresented, setBootPresented] = useState(false);
+  const presentationReady = runtimeReady && (bootPresented || !launchLoading || launchWaitExpired);
   const [derivedStartupPhase, setStartupPhase] = useState<SystemStartupPhase>("booting");
   useEffect(() => {
     if (startupPhase !== undefined) return;
@@ -237,6 +240,7 @@ export function WebspringHost({
   }, [presentationReady, startupPhase]);
   const phase = startupPhase ?? derivedStartupPhase;
   const startupCovering = phase !== "complete";
+  if (!startupCovering && !bootPresented) setBootPresented(true);
   useLayoutEffect(() => startupCovering ? runtime.webspring.holdLaunchStages() : undefined, [runtime, startupCovering]);
   // The launcher is built when the shell is first wanted: booting to its home, at its
   // home, or returning to it. An application opened by address never lays out a board

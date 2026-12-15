@@ -88,3 +88,18 @@ it("holds a staged launch until the hold is released", () => {
   expect(runtime.store.getSnapshot().webspring.launchPhase).not.toBe("staging");
   release();
 });
+
+it("never brings the boot screen back over a launch from the shell", async () => {
+  const runtime = fixture();
+  await act(async () => { await runtime.boot({ initialPathname: "/" }); });
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Starting SynCloudOS" })).toBeNull());
+  let coverSeen = false;
+  const observer = new MutationObserver(() => {
+    coverSeen ||= screen.queryByRole("status", { name: "Starting SynCloudOS" }) !== null;
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  await act(async () => { await runtime.routes.openRoute("/showcase").result; });
+  await screen.findByTestId("showcase");
+  observer.disconnect();
+  expect(coverSeen).toBe(false);
+});
