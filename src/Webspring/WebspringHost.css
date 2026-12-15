@@ -208,29 +208,19 @@
 }
 
 /* The running app's slot: a textured rounded tool button drawn as a perfect
-   circle at the icon's size, carrying the titlebar's home glyph. */
-.webspring-quickswitch-home-button.nse-extended-tool-button {
+   circle (its size is set inline from the diameter below). The default
+   matches a circular app icon, whose circle spans 90.2% of the 68px artwork. */
+.webspring-quickswitch-home {
+  --webspring-quickswitch-home-diameter: calc(68px * 0.902);
+}
+.webspring-quickswitch-home-button {
   position: relative;
   z-index: 3;
-  box-sizing: border-box;
-  width: 68px;
-  min-width: 68px;
-  height: 68px;
-  min-height: 68px;
-  padding: 0;
-  border-radius: 50%;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-}
-.webspring-quickswitch-home-button.nse-extended-tool-button::before,
-.webspring-quickswitch-home-button.nse-extended-tool-button::after {
-  border-radius: 50%;
 }
 .webspring-quickswitch-home-glyph {
   display: block;
-  width: 30px;
-  height: 30px;
+  width: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
+  height: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
   background-color: currentColor;
   -webkit-mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
   mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;

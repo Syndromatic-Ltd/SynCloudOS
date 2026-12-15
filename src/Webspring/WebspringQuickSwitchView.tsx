@@ -350,6 +350,16 @@ export function WebspringQuickSwitchView({
                         image={<span className="webspring-quickswitch-home-glyph" aria-hidden="true"
                           style={{ "--webspring-quickswitch-home-glyph": `url(${JSON.stringify(homeGlyph)})` } as CSSProperties} />}
                         className="webspring-quickswitch-home-button"
+                        // A textured capsule's caps are half its height, so one as wide as it is tall
+                        // is a perfect circle in the theme's own material, drawn at full resolution.
+                        style={{
+                          "--nse-control-height": "var(--webspring-quickswitch-home-diameter)",
+                          "--nse-control-minimum-inline-size": "var(--webspring-quickswitch-home-diameter)",
+                          inlineSize: "var(--webspring-quickswitch-home-diameter)",
+                          minInlineSize: "var(--webspring-quickswitch-home-diameter)",
+                          maxInlineSize: "var(--webspring-quickswitch-home-diameter)",
+                          padding: 0,
+                        } as CSSProperties}
                         tabIndex={-1}
                         aria-hidden="true"
                         onClick={() => openApp(index)}
