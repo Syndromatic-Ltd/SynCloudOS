@@ -220,9 +220,11 @@
 }
 .webspring-quickswitch-home-glyph {
   display: block;
-  /* NSE's image box is 24px; centre the larger glyph on it rather than letting
-     it spill to the right and below. */
-  place-self: center;
+  /* NSE's image box is 24px and its grid track grows from the top-left, so a
+     larger glyph would spill right and down. Centre it on the button itself. */
+  position: absolute;
+  inset: 0;
+  margin: auto;
   width: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
   height: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
   background-color: currentColor;
