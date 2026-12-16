@@ -20,6 +20,7 @@
 
 import type { AuthenticationService } from "../SynCloudOS";
 import type { SynCloudOSRuntime } from "../Runtime/runtimeInstanceTypes";
+import { startResponsivenessHeartbeat } from "./BrowserResponsivenessThread";
 
 interface RecoveryWorker {
   postMessage(message: unknown): void;
@@ -32,10 +33,8 @@ interface RecoveryWatchdogOptions {
   authentication?: Pick<AuthenticationService, "getSnapshot" | "subscribe" | "refresh">;
   createWorker?: () => RecoveryWorker | null;
 }
-function createWorker(): RecoveryWorker | null {
-  return typeof Worker === "undefined" ? null
-    : new Worker(new URL("./browserResponsiveness.worker.ts", import.meta.url), { type: "module", name: "SynCloudOS Recovery Watchdog" });
-}
+// The heartbeat runs on its own DispatchFX dedicated thread.
+const createWorker = (): RecoveryWorker | null => startResponsivenessHeartbeat();
 
 /** Private browser host owner. No global fetch interception or product policy. */
 export function createBrowserRecoveryWatchdog(runtime: SynCloudOSRuntime, options: RecoveryWatchdogOptions) {

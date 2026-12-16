@@ -52,6 +52,12 @@ interface InFlightJob {
   cancelled: boolean;
 }
 
+function transfersOf(items: readonly QueuedJob[]): Transferable[] {
+  const transfers: Transferable[] = [];
+  for (const item of items) if (item.job.transfer) transfers.push(...item.job.transfer);
+  return transfers;
+}
+
 function toError(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause));
 }
@@ -435,8 +441,9 @@ export class WorkerPool {
     this.#clearIdleTimer(slot);
     const batchRequests = stageItems(activeItems);
     try {
-      // Captures are structured-cloned so caller buffers remain readable on the main thread.
-      slot.worker.postMessage({ type: "run-batch", jobs: batchRequests });
+      // Captures are structured-cloned so caller buffers remain readable on the main thread; only what a
+      // job names in its transfer list moves.
+      slot.worker.postMessage({ type: "run-batch", jobs: batchRequests }, transfersOf(activeItems));
       for (const item of activeItems) this.#staged.delete(item);
       return;
     } catch (batchError) {
@@ -463,7 +470,7 @@ export class WorkerPool {
       this.#clearIdleTimer(slot);
       const req = stageItems([item]);
       try {
-        slot.worker.postMessage({ type: "run-batch", jobs: req });
+        slot.worker.postMessage({ type: "run-batch", jobs: req }, transfersOf([item]));
       } catch (itemError) {
         rollbackItems([item]);
         if (slot.inFlight.size === 0 && !slot.terminated) this.#armIdleTimer(slot);

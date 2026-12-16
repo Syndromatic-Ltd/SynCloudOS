@@ -200,8 +200,7 @@
       "src/SynCloudOS/PlatformAdapters/lumina-index.worker.ts",
       "src/SynCloudOS/PlatformAdapters/video-processing.worker.ts",
       "src/SynCloudOS/Server/Auth/handler.ts",
-      "src/SynCloudOS/PlatformAdapters/BrowserDocumentAssetEnvironment.ts",
-      "src/SynCloudOS/PlatformAdapters/browserResponsiveness.worker.ts"
+      "src/SynCloudOS/PlatformAdapters/BrowserDocumentAssetEnvironment.ts"
     ],
     "globals": [
       "window",

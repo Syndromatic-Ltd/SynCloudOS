@@ -59,6 +59,9 @@ export interface PoolJob {
   readonly captures: unknown[];
   readonly qos: DFXQoS;
   readonly queueKey: object | string | null;
+  /** Objects the captures hold that move to the thread rather than being copied: a MessagePort or an
+   * OffscreenCanvas, which cannot be copied. The caller loses them. */
+  readonly transfer?: readonly Transferable[];
   onResult(values: unknown[], continuations?: SerializedContinuation[]): void;
   onError(error: Error): void;
 }

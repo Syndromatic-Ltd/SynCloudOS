@@ -297,6 +297,19 @@ describe("DispatchFX WorkerPool", () => {
     workers[0].emitResult(jobId, [99]);
     expect(onResult).toHaveBeenCalledWith([99], undefined);
   });
+
+  it("moves a job's transfer list to its thread and copies everything else", async () => {
+    const workers: FakeWorker[] = [];
+    const target = dedicatedThread("org.example.heartbeat", "/virtual/heartbeat.js", {
+      createWorker: () => { const worker = new FakeWorker(); workers.push(worker); return worker; },
+    });
+    const { port1, port2 } = new MessageChannel();
+    const copied = new Uint8Array(4);
+    submitDedicatedThreadJob(target, makeJob({ captures: [port2, copied], transfer: [port2] }));
+    await Promise.resolve();
+    expect(workers[0].posted[0].transfer).toEqual([port2]);
+    port1.close(); port2.close();
+  });
 });
 
 describe("DFXQueue worker error parity with main-thread throws", () => {

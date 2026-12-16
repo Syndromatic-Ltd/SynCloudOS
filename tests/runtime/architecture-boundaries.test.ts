@@ -269,10 +269,10 @@ describe("architecture dependency boundaries", () => {
     ]));
   });
 
-  it("permits browser globals only in named document and responsiveness adapters", () => {
+  it("permits browser globals only in named document and worker adapters", () => {
     const root = createFixture();
     write(root, "src/SynCloudOS/PlatformAdapters/BrowserDocumentAssetEnvironment.ts", "export const browser = window;\n");
-    write(root, "src/SynCloudOS/PlatformAdapters/browserResponsiveness.worker.ts", "export const browser = globalThis;\n");
+    write(root, "src/SynCloudOS/PlatformAdapters/image-processing.worker.ts", "export const browser = globalThis;\n");
     write(root, "src/SynCloudOS/PlatformAdapters/unapproved.ts", "export const browser = window;\n");
     const candidate = fixturePolicy();
     candidate.runtimeGlobalBoundary = structuredClone(policy.runtimeGlobalBoundary);
