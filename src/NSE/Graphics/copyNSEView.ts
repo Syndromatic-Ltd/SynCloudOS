@@ -101,7 +101,7 @@ export function isNSEViewCopy(value: unknown): value is NSEViewCopy {
 }
 
 /**
- * Shows a fresh clone of `copy` filling `host`, scaled to the host's size, and returns the
+ * Shows a fresh clone of `copy` in `host`, fitted to its height and centred, and returns the
  * function that takes it away again. One copy can be shown in several places at once.
  */
 export function mountNSEViewCopy(host: HTMLElement, copy: NSEViewCopy): () => void {
@@ -114,9 +114,13 @@ export function mountNSEViewCopy(host: HTMLElement, copy: NSEViewCopy): () => vo
     transformOrigin: "0 0", pointerEvents: "none", overflow: "hidden",
   });
   frame.appendChild(shown);
+  // Fitted, never stretched: the copy's full height fills the host, centred across it, and
+  // whatever is wider than the host (a home screen's filler at its sides) is cropped.
   const fit = () => {
     const width = host.clientWidth, height = host.clientHeight;
-    if (width > 0 && height > 0) frame.style.transform = `scale(${width / copy.width}, ${height / copy.height})`;
+    if (width <= 0 || height <= 0) return;
+    const scale = height / copy.height;
+    frame.style.transform = `translateX(${(width - copy.width * scale) / 2}px) scale(${scale})`;
   };
   fit();
   host.appendChild(frame);
