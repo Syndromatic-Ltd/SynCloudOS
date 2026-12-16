@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { AFXReplication } from "./AFXReplication";
 import type { GFXPoint, GFXRect } from "../GraphicsFX/GFXGeometry";
 import type { GFXImage } from "../GraphicsFX/GFXImage";
 import {
@@ -204,6 +205,10 @@ interface LayerRecord {
   spaceId?: number;
   /** Sublayers in draw order, kept while the list and their zPositions hold. */
   order?: { children: readonly AFXLayer[]; z: Float64Array; sorted: readonly AFXLayer[] };
+  /** A replicator's per-instance sublayer transforms and modulations, kept while their inputs hold, so the
+   * replicas' placements and quads are reused from frame to frame like any other layer's. */
+  replicas?: { world: AFXTransform3D; bounds: GFXRect; sublayer: AFXTransform3D; replication: AFXReplication;
+    modulation: AFXRendererColourModulation; parents: AFXTransform3D[]; modulations: AFXRendererColourModulation[] };
 }
 
 /** Renders a presentation layer tree to a target; source synchronization belongs to the caller. */
@@ -656,29 +661,38 @@ export class AFXRenderer {
         for (let index = 0; index < children.length; index++) visit(children[index]!, childParent, opacity, modulation, false, childContext, space);
         return;
       }
-      const colour = replication.instanceColour.converting("srgb").components;
-      let instanceTransform = identity;
+      let replicas = record.replicas;
+      if (!replicas || replicas.world !== world || replicas.bounds !== p.bounds || replicas.sublayer !== p.sublayerTransform ||
+        replicas.replication !== replication || replicas.modulation !== modulation) {
+        const colour = replication.instanceColour.converting("srgb").components;
+        const parents: AFXTransform3D[] = [], modulations: AFXRendererColourModulation[] = [];
+        let instanceTransform = identity;
+        for (let index = 0; index < replication.instanceCount; index++) {
+          const state = replication.instances[index];
+          const aroundBounds = AFXTransform3D.translation(-p.bounds.x, -p.bounds.y)
+            .multiply(instanceTransform)
+            .multiply(state?.transform ?? identity)
+            .multiply(AFXTransform3D.translation(p.bounds.x, p.bounds.y));
+          const replicaModulation: AFXRendererColourModulation = Object.freeze({
+            scale: Object.freeze({ r: colour.r, g: colour.g, b: colour.b, a: colour.a }),
+            offset: Object.freeze({
+              r: index * replication.instanceRedOffset,
+              g: index * replication.instanceGreenOffset,
+              b: index * replication.instanceBlueOffset,
+              a: index * replication.instanceAlphaOffset,
+            }),
+          });
+          parents.push(world.multiply(aroundBounds).multiply(p.sublayerTransform));
+          modulations.push(combineModulation(modulation, replicaModulation));
+          instanceTransform = instanceTransform.multiply(replication.instanceTransform);
+        }
+        replicas = record.replicas = { world, bounds: p.bounds, sublayer: p.sublayerTransform, replication, modulation, parents, modulations };
+      }
       for (let index = 0; index < replication.instanceCount; index++) {
-        const state = replication.instances[index];
-        const instanceOpacity = state?.opacity ?? 1;
-        const aroundBounds = AFXTransform3D.translation(-p.bounds.x, -p.bounds.y)
-          .multiply(instanceTransform)
-          .multiply(state?.transform ?? identity)
-          .multiply(AFXTransform3D.translation(p.bounds.x, p.bounds.y));
-        const replicaModulation: AFXRendererColourModulation = Object.freeze({
-          scale: Object.freeze({ r: colour.r, g: colour.g, b: colour.b, a: colour.a }),
-          offset: Object.freeze({
-            r: index * replication.instanceRedOffset,
-            g: index * replication.instanceGreenOffset,
-            b: index * replication.instanceBlueOffset,
-            a: index * replication.instanceAlphaOffset,
-          }),
-        });
-        const childParent = world.multiply(aroundBounds).multiply(p.sublayerTransform);
-        const childModulation = combineModulation(modulation, replicaModulation);
+        const instanceOpacity = replication.instances[index]?.opacity ?? 1;
+        const childParent = replicas.parents[index]!, childModulation = replicas.modulations[index]!;
         for (let child = 0; child < children.length; child++)
           visit(children[child]!, childParent, opacity * instanceOpacity, childModulation, false, childContext, space);
-        instanceTransform = instanceTransform.multiply(replication.instanceTransform);
       }
     };
     visit(this.layer, identity, 1, identityModulation);
