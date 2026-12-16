@@ -15,13 +15,14 @@ import renderServerChunkURL from "./afx-render-server.dispatch.ts?worker&url";
 /*
  * The AnimationFX render server: WebGPU drawing on a DispatchFX dedicated thread, as Core Animation draws in
  * its render server rather than in the app. The main thread builds each scene and sends what changed; the
- * thread uploads, encodes and presents. A canvas uses it only if the thread already has a device when the
- * canvas is created, as the main-thread WebGPU path requires a warmed device; otherwise nothing changes.
+ * thread uploads, encodes and presents. A canvas moves to it once its device is starting: the canvas's
+ * attach job runs on the same thread after the device start, so the first frames wait for the device there.
+ * Should the thread find no device, those canvases report a lost adapter and later ones stay here.
  */
 
 let thread: DFXQueue | null = null;
-let ready = false;
-let started = false;
+let state: "idle" | "starting" | "ready" | "failed" = "idle";
+const startingRenderers = new Set<BrowserAFXRemoteWebGPURenderer>();
 
 function supported(): boolean {
   const scope = globalThis as typeof globalThis & { navigator?: { gpu?: unknown } };
@@ -36,19 +37,29 @@ function renderServer(): DFXQueue {
 
 /** Starts the render server's device. Where it cannot draw, warms the main thread's WebGPU device instead. */
 export function prewarmAFXRenderServer(): void {
-  if (started) return;
-  started = true;
-  if (!supported()) { void prewarmBrowserAFXWebGPU(); return; }
+  if (state !== "idle") return;
+  if (!supported()) { state = "failed"; void prewarmBrowserAFXWebGPU(); return; }
+  state = "starting";
+  const failed = () => {
+    state = "failed";
+    void prewarmBrowserAFXWebGPU();
+    for (const renderer of startingRenderers) renderer.renderServerFailed();
+    startingRenderers.clear();
+  };
   submitDedicatedThreadJob(renderServer(), {
     appId: null, closureId: afxRenderServerStartClosureId, captures: [], qos: DFXQoS.userInteractive, queueKey: thread,
-    onResult: ([drawable]) => { if (drawable === true) ready = true; else void prewarmBrowserAFXWebGPU(); },
-    onError: () => { void prewarmBrowserAFXWebGPU(); },
+    onResult: ([drawable]) => {
+      if (drawable !== true) { failed(); return; }
+      state = "ready";
+      startingRenderers.clear();
+    },
+    onError: failed,
   });
 }
 
-/** True once the render server has a device, so a canvas created now can move to it. */
+/** True while the render server's device is starting or ready, so a canvas created now can move to it. */
 export function afxRenderServerReady(): boolean {
-  return ready && thread !== null;
+  return thread !== null && (state === "starting" || state === "ready");
 }
 
 /** At most this many frames travel to the thread at once; a later one is skipped and redrawn when one lands. */
@@ -73,6 +84,7 @@ export class BrowserAFXRemoteWebGPURenderer implements AFXRendererTarget {
     this.#canvas = canvas;
     this.#cssLayout = options.layout === "css";
     const offscreen = canvas.transferControlToOffscreen();
+    if (state === "starting") startingRenderers.add(this);
     const { port1, port2 } = new MessageChannel();
     this.#port = port1;
     port1.onmessage = ({ data }) => this.#received(data);
@@ -124,9 +136,15 @@ export class BrowserAFXRemoteWebGPURenderer implements AFXRendererTarget {
     return 0;
   }
 
+  /** The thread found no device after this canvas moved to it. */
+  renderServerFailed(): void {
+    this.#markLost();
+  }
+
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    startingRenderers.delete(this);
     this.#invalidationListeners.clear();
     this.#port.postMessage({ kind: "dispose" });
     this.#port.close();
