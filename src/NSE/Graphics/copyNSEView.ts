@@ -45,6 +45,26 @@ const FLAT_BOX: Readonly<Record<string, string>> = Object.freeze({
   "box-sizing": "border-box",
 });
 
+const SCROLL_ATTRIBUTE = "data-nse-copy-scroll";
+
+/** A clone starts scrolled to the top: note where each scrolled part of the view was. */
+function noteScrollOffsets(source: HTMLElement, copy: HTMLElement): void {
+  const sources = [source, ...Array.from(source.querySelectorAll<HTMLElement>("*"))];
+  const copies = [copy, ...Array.from(copy.querySelectorAll<HTMLElement>("*"))];
+  for (let index = 0; index < sources.length; index += 1) {
+    const from = sources[index]!, to = copies[index];
+    if (to && (from.scrollTop || from.scrollLeft)) to.setAttribute(SCROLL_ATTRIBUTE, `${from.scrollTop} ${from.scrollLeft}`);
+  }
+}
+
+function restoreScrollOffsets(root: HTMLElement): void {
+  for (const element of root.querySelectorAll<HTMLElement>(`[${SCROLL_ATTRIBUTE}]`)) {
+    const [top, left] = (element.getAttribute(SCROLL_ATTRIBUTE) ?? "0 0").split(" ").map(Number);
+    element.scrollTop = top || 0;
+    element.scrollLeft = left || 0;
+  }
+}
+
 function flatten(element: HTMLElement, width: number, height: number): void {
   for (const [property, value] of Object.entries(FLAT_BOX)) element.style.setProperty(property, value, "important");
   element.style.setProperty("width", `${width}px`, "important");
@@ -73,6 +93,7 @@ export function copyNSEView(element: HTMLElement, options: NSEViewCopyOptions = 
   const width = Math.max(1, element.offsetWidth || element.getBoundingClientRect().width);
   const height = Math.max(1, element.offsetHeight || element.getBoundingClientRect().height);
   const copy = element.cloneNode(true) as HTMLElement;
+  noteScrollOffsets(element, copy);
   copyCanvasPixels(element.querySelectorAll("canvas"), copy.querySelectorAll("canvas"));
   for (const selector of options.exclude ?? []) for (const part of copy.querySelectorAll(selector)) part.remove();
   copy.removeAttribute("id");
@@ -124,6 +145,7 @@ export function mountNSEViewCopy(host: HTMLElement, copy: NSEViewCopy): () => vo
   };
   fit();
   host.appendChild(frame);
+  restoreScrollOffsets(frame);
   const Observer = host.ownerDocument.defaultView?.ResizeObserver;
   const observer = Observer ? new Observer(fit) : null;
   observer?.observe(host);

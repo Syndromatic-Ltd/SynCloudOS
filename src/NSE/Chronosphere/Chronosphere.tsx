@@ -74,6 +74,8 @@ export interface ChronosphereProps<TPrepared = unknown, TDetail = unknown> {
   readonly capturePresent?: ChronosphereCapture;
   /** Omit, or reuse capturePresent, when both views are the same surface. */
   readonly captureForeground?: ChronosphereCapture;
+  /** Called once the archive is drawn over the app: the moment the app's own surface is covered. */
+  readonly onPresent?: () => void;
   /** Called once the archive has gone. */
   readonly onReturn: () => void;
   /** Restores a past version of a document subject. Leave it out for a read-only history. */
@@ -98,7 +100,7 @@ type Ready<TPrepared> = { readonly present: ChronosphereShot | null; readonly fo
  * Chronosphere, the version archive. Any app presents its history through it: the archive takes
  * over the screen above the app, in the view the app chose, and returns when the person is done.
  */
-export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, view = ChronosphereVortexView as unknown as ChronosphereViewComponent<TPrepared, TDetail>, capturePresent, captureForeground, onReturn, onRestore, renderPreparation, renderFace, renderDetail, labels: labelOverrides, presentOrigin }: ChronosphereProps<TPrepared, TDetail>) {
+export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, view = ChronosphereVortexView as unknown as ChronosphereViewComponent<TPrepared, TDetail>, capturePresent, captureForeground, onPresent, onReturn, onRestore, renderPreparation, renderFace, renderDetail, labels: labelOverrides, presentOrigin }: ChronosphereProps<TPrepared, TDetail>) {
   const app = useChronosphereEnvironment();
   const { portalHost } = useNSEOverlayProvider();
   const scopeId = useId();
@@ -188,6 +190,11 @@ export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, 
     });
     return () => { live = false; };
   }, [failure, dismissed, labels, retry, finishReturn]);
+
+  const presentedRef = useRef(onPresent);
+  presentedRef.current = onPresent;
+  const presented = Boolean(model && portalHost && !dismissed);
+  useEffect(() => { if (presented) presentedRef.current?.(); }, [presented]);
 
   if (dismissed) return null;
   if (!model || !portalHost) {
