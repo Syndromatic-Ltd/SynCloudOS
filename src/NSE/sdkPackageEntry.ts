@@ -498,6 +498,8 @@ export type {
 export type { NSEMetalSurfaceProps } from "./Material";
 export { snapshotNSEView } from "./Graphics/snapshotNSEView";
 export type { NSEViewSnapshotOptions } from "./Graphics/snapshotNSEView";
+export { copyNSEView, isNSEViewCopy, mountNSEViewCopy } from "./Graphics/copyNSEView";
+export type { NSEViewCopy, NSEViewCopyOptions } from "./Graphics/copyNSEView";
 export { NSEShadow } from "./Graphics/NSEShadow";
 export type { NSEShadowOptions } from "./Graphics/NSEShadow";
 export {

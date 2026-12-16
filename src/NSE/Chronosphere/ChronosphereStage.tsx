@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { ChronosphereShotCopy, chronosphereShotBackground, type ChronosphereShot } from "./ChronosphereShot";
 import {
   memo,
   useCallback,
@@ -80,12 +81,12 @@ export interface ChronosphereStageProps<TDetail = unknown> {
    * Becomes the face of the present ("Now") card — the real view that flew into
    * the vortex (Time Machine-style).
    */
-  originImage?: string;
+  originImage?: ChronosphereShot;
   /**
    * Captured bitmap of the complete launching foreground, independently of
    * the archived subject's present card. The presenter requires both captures.
    */
-  curtainImage?: string;
+  curtainImage?: ChronosphereShot;
   preparedImages?: VortexImages;
   /** Skip the entry/exit choreography (e.g. when the host already animated). */
   immediate?: boolean;
@@ -215,11 +216,11 @@ function CardStatusBar({ entry }: { entry: ChronosphereVersion }) {
 
 function DocumentFaceContent<TDetail>({ entry, renderer, active, detail, pane, faceWidth, aspectRatio, width, fallbackImage }: {
   entry: ChronosphereVersion<TDetail>; renderer: ChronosphereFaceRenderer<TDetail>; active: boolean; detail: boolean;
-  pane: "present" | "past"; faceWidth: number; aspectRatio: number; width: number; fallbackImage?: string;
+  pane: "present" | "past"; faceWidth: number; aspectRatio: number; width: number; fallbackImage?: ChronosphereShot;
 }) {
   const content = renderer(entry, { active, detail, pane });
   if (content === null || content === undefined || content === false) return fallbackImage ?
-    <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={{ backgroundImage: `url(${fallbackImage})` }} /> : <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />;
+    <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={chronosphereShotBackground(fallbackImage)}><ChronosphereShotCopy shot={fallbackImage} /></span> : <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />;
   return <span className="chronosphere-card-face" data-nse-part="face" data-nse-role="stack" inert aria-hidden="true" style={{ width: faceWidth, height: faceWidth / aspectRatio, transform: `scale(${width / faceWidth})` }}>{content}</span>;
 }
 const DocumentFace = memo(DocumentFaceContent) as typeof DocumentFaceContent;
@@ -503,8 +504,8 @@ export function ChronosphereStage<TDetail = unknown>({
           <span
             className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack"
             aria-hidden="true"
-            style={{ backgroundImage: `url(${cardShot})` }}
-          />
+            style={chronosphereShotBackground(cardShot)}
+          ><ChronosphereShotCopy shot={cardShot} /></span>
         ) : (
           <>
             <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />
@@ -709,8 +710,8 @@ export function ChronosphereStage<TDetail = unknown>({
           data-nse-type={curtainShot ? "captured" : undefined}
           // The window glides straight down out of the way, full size, as Lion's did; depth comes
           // from what lifts off it, not from shrinking it.
-          style={{ transform: stage === "open" ? "translate3d(0, 104%, 0)" : "translate3d(0, 0, 0)", ...(curtainShot ? { backgroundImage: `url(${curtainShot})` } : {}) }}
-        />
+          style={{ transform: stage === "open" ? "translate3d(0, 104%, 0)" : "translate3d(0, 0, 0)", ...chronosphereShotBackground(curtainShot) }}
+        ><ChronosphereShotCopy shot={curtainShot} /></div>
       ) : null}
 
       {twoPane && present && geometry ? (
@@ -733,7 +734,7 @@ export function ChronosphereStage<TDetail = unknown>({
           }}
         >
           {face(present, { active: true, detail: true, pane: "present" }) ?? (originImage
-            ? <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={{ backgroundImage: `url(${originImage})` }} />
+            ? <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={chronosphereShotBackground(originImage)}><ChronosphereShotCopy shot={originImage} /></span>
             : <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />)}
         </div>
       ) : null}

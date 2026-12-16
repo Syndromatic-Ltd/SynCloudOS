@@ -40,10 +40,12 @@ import {
   type ChronosphereViewComponent,
   type ChronosphereViewModel,
 } from "./chronosphereViewTypes";
+import type { ChronosphereShot } from "./ChronosphereShot";
 import "./chronosphere.css";
 
 /** Draws a surface to an image URL; resolves null when it cannot. */
-export type ChronosphereCapture = (signal: AbortSignal) => Promise<string | null>;
+/** Draws a surface for the archive: a picture URL, or a still copy made with copyNSEView, which is far quicker. */
+export type ChronosphereCapture = (signal: AbortSignal) => Promise<ChronosphereShot | null>;
 
 // A cancelled SnapDOM request can still be running in the host. Serialize its
 // replacement as well as distinct surfaces; keep only a settled void tail.
@@ -90,7 +92,7 @@ export interface ChronosphereProps<TPrepared = unknown, TDetail = unknown> {
   readonly presentOrigin?: () => ChronosphereRect | null;
 }
 
-type Ready<TPrepared> = { readonly present: string | null; readonly foreground: string | null; readonly prepared: TPrepared; readonly rect: ChronosphereRect | null };
+type Ready<TPrepared> = { readonly present: ChronosphereShot | null; readonly foreground: ChronosphereShot | null; readonly prepared: TPrepared; readonly rect: ChronosphereRect | null };
 
 /**
  * Chronosphere, the version archive. Any app presents its history through it: the archive takes
@@ -137,7 +139,7 @@ export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, 
     setPreparation({ request });
     void (async () => {
       controller.signal.throwIfAborted();
-      let present: string | null = null, foreground: string | null = null, rect: ChronosphereRect | null = null;
+      let present: ChronosphereShot | null = null, foreground: ChronosphereShot | null = null, rect: ChronosphereRect | null = null;
       if (request.present) {
         // SnapDOM has shared capture state. Never overlap the two surface captures.
         present = await captureInOrder(request.present, controller.signal);
