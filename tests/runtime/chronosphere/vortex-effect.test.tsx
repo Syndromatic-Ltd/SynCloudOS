@@ -22,6 +22,8 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetVortexImageCacheForTesting } from "../../../src/NSE/Chronosphere/Vortex/loadVortexImages";
+beforeEach(() => { resetVortexImageCacheForTesting(); });
 import { GFXImage } from "../../../src/FX/GraphicsFX/GFXImage";
 
 const host = vi.hoisted(() => ({ environment: {} as Record<string, unknown>, app: {} as Record<string, unknown> }));

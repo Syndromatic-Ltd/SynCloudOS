@@ -22,6 +22,8 @@
 import React, { act, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { resetVortexImageCacheForTesting } from "../../../src/NSE/Chronosphere/Vortex/loadVortexImages";
+beforeEach(() => { resetVortexImageCacheForTesting(); });
 import { GFXImage } from "../../../src/FX/GraphicsFX/GFXImage";
 
 const host = vi.hoisted(() => ({ app: {} as Record<string, any>, reducedMotion: false, portalHost: null as HTMLElement | null, vortexMounts: [] as object[] }));
