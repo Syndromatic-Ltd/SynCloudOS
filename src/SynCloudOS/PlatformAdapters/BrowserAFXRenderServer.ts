@@ -15,14 +15,16 @@ import renderServerChunkURL from "./afx-render-server.dispatch.ts?worker&url";
 /*
  * The AnimationFX render server: WebGPU drawing on a DispatchFX dedicated thread, as Core Animation draws in
  * its render server rather than in the app. The main thread builds each scene and sends what changed; the
- * thread uploads, encodes and presents. A canvas moves to it once its device is starting: the canvas's
- * attach job runs on the same thread after the device start, so the first frames wait for the device there.
- * Should the thread find no device, those canvases report a lost adapter and later ones stay here.
+ * thread uploads, encodes and presents.
+ *
+ * A canvas created while the thread's device is starting waits for it, drawing nothing, and then either moves
+ * to the thread or, if the thread has no device, is drawn here as before. A canvas cannot return once moved,
+ * so it moves only to a thread known to draw.
  */
 
 let thread: DFXQueue | null = null;
 let state: "idle" | "starting" | "ready" | "failed" = "idle";
-const startingRenderers = new Set<BrowserAFXRemoteWebGPURenderer>();
+const waiting = new Set<BrowserAFXRenderServerTarget>();
 
 function supported(): boolean {
   const scope = globalThis as typeof globalThis & { navigator?: { gpu?: unknown } };
@@ -35,69 +37,81 @@ function renderServer(): DFXQueue {
   return thread ??= dedicatedThread("org.syncloudos.animationfx.render-server", renderServerChunkURL);
 }
 
+function settle(next: "ready" | "failed"): void {
+  state = next;
+  if (next === "failed") void prewarmBrowserAFXWebGPU();
+  const targets = [...waiting];
+  waiting.clear();
+  for (const target of targets) target.renderServerSettled();
+}
+
 /** Starts the render server's device. Where it cannot draw, warms the main thread's WebGPU device instead. */
 export function prewarmAFXRenderServer(): void {
   if (state !== "idle") return;
   if (!supported()) { state = "failed"; void prewarmBrowserAFXWebGPU(); return; }
   state = "starting";
-  const failed = () => {
-    state = "failed";
-    void prewarmBrowserAFXWebGPU();
-    for (const renderer of startingRenderers) renderer.renderServerFailed();
-    startingRenderers.clear();
-  };
   submitDedicatedThreadJob(renderServer(), {
     appId: null, closureId: afxRenderServerStartClosureId, captures: [], qos: DFXQoS.userInteractive, queueKey: thread,
-    onResult: ([drawable]) => {
-      if (drawable !== true) { failed(); return; }
-      state = "ready";
-      startingRenderers.clear();
-    },
-    onError: failed,
+    onResult: ([drawable]) => settle(drawable === true ? "ready" : "failed"),
+    onError: () => settle("failed"),
   });
 }
 
-/** True while the render server's device is starting or ready, so a canvas created now can move to it. */
-export function afxRenderServerReady(): boolean {
+/** True while the render server's device is starting or ready, so a canvas created now may move to it. */
+export function afxRenderServerAvailable(): boolean {
   return thread !== null && (state === "starting" || state === "ready");
 }
+
+/** A renderer drawing on this thread, for a canvas the render server cannot take. */
+export type AFXLocalCanvasTarget = AFXRendererTarget & {
+  measureResidency(): Iterable<{ readonly key: unknown; readonly bytes: number; readonly state: "active" | "idle" }>;
+  releaseIdle(targetBytes: number): number;
+};
 
 /** At most this many frames travel to the thread at once; a later one is skipped and redrawn when one lands. */
 const framesInFlight = 2;
 
-/** Main-thread stand-in for a canvas the render server draws. */
-export class BrowserAFXRemoteWebGPURenderer implements AFXRendererTarget {
-  readonly supportsParticleBatches = true;
-  readonly supportsTransformSpaces = true;
+/** A canvas drawn by the render server, or here if the server has no device. */
+export class BrowserAFXRenderServerTarget implements AFXRendererTarget {
   readonly #canvas: HTMLCanvasElement;
   readonly #cssLayout: boolean;
-  readonly #port: MessagePort;
+  readonly #makeLocal: () => Promise<AFXLocalCanvasTarget>;
   readonly #encoder = new AFXRenderServerEncoder();
   readonly #invalidationListeners = new Set<() => void>();
+  #mode: "waiting" | "remote" | "local" = "waiting";
+  #port: MessagePort | null = null;
+  #local: AFXLocalCanvasTarget | null = null;
+  #releaseLocal: (() => void) | null = null;
   #inFlight = 0;
   #skipped = false;
   #lost = false;
   #disposed = false;
 
-  constructor(canvas: HTMLCanvasElement, options: Readonly<{ layout?: "css" | "layer" }> = {}) {
-    if (!afxRenderServerReady()) throw new DOMException("The AnimationFX render server is not ready.", "InvalidStateError");
+  constructor(canvas: HTMLCanvasElement, options: Readonly<{ layout?: "css" | "layer" }>, makeLocal: () => Promise<AFXLocalCanvasTarget>) {
+    if (!afxRenderServerAvailable()) throw new DOMException("The AnimationFX render server is unavailable.", "InvalidStateError");
     this.#canvas = canvas;
     this.#cssLayout = options.layout === "css";
-    const offscreen = canvas.transferControlToOffscreen();
-    if (state === "starting") startingRenderers.add(this);
-    const { port1, port2 } = new MessageChannel();
-    this.#port = port1;
-    port1.onmessage = ({ data }) => this.#received(data);
-    submitDedicatedThreadJob(thread!, {
-      appId: null, closureId: afxRenderServerAttachClosureId, captures: [offscreen, port2], transfer: [offscreen, port2],
-      qos: DFXQoS.userInteractive, queueKey: thread,
-      onResult: () => {},
-      onError: () => this.#markLost(),
-    });
+    this.#makeLocal = makeLocal;
+    if (state === "ready") this.#attach();
+    else waiting.add(this);
+  }
+
+  /** Whether the canvas is drawn on another thread, so this one has no drawing to capture. */
+  get drawsOffMainThread(): boolean {
+    return this.#mode === "remote";
+  }
+
+  get supportsParticleBatches(): boolean {
+    return this.#local ? this.#local.supportsParticleBatches === true : true;
+  }
+
+  get supportsTransformSpaces(): boolean {
+    return this.#local ? this.#local.supportsTransformSpaces === true : true;
   }
 
   get available(): boolean {
-    return !this.#disposed && !this.#lost;
+    if (this.#disposed || this.#lost) return false;
+    return this.#local ? this.#local.available !== false : true;
   }
 
   subscribeInvalidation(listener: () => void): () => void {
@@ -106,20 +120,25 @@ export class BrowserAFXRemoteWebGPURenderer implements AFXRendererTarget {
   }
 
   setViewport(viewport: AFXRendererViewport): void {
+    if (this.#disposed) return;
+    if (this.#local) { this.#local.setViewport?.(viewport); return; }
     // The drawing buffer belongs to the thread, which sizes it from each scene; the element keeps its CSS size.
-    if (this.#disposed || this.#cssLayout) return;
+    if (this.#cssLayout) return;
     this.#canvas.style.width = `${viewport.width}px`;
     this.#canvas.style.height = `${viewport.height}px`;
   }
 
   render(scene: AFXRendererScene): boolean {
     if (this.#disposed || this.#lost) return false;
+    if (this.#local) return this.#local.render(scene) !== false;
+    // Nothing draws yet; the renderer is asked again once the canvas has a home.
+    if (this.#mode === "waiting") return false;
     if (this.#inFlight >= framesInFlight) { this.#skipped = true; return true; }
     let message: AFXRenderServerFrame | null = null;
     try {
       const encoded = this.#encoder.encode(scene);
       message = encoded.message;
-      this.#port.postMessage(message, encoded.transfer);
+      this.#port!.postMessage(message, encoded.transfer);
       this.#inFlight++;
       return true;
     } catch (error) {
@@ -129,25 +148,52 @@ export class BrowserAFXRemoteWebGPURenderer implements AFXRendererTarget {
   }
 
   *measureResidency(): Iterable<{ readonly key: unknown; readonly bytes: number; readonly state: "active" | "idle" }> {
-    // The thread holds the canvas's GPU memory.
+    // Once moved, the thread holds the canvas's GPU memory.
+    if (this.#local) yield* this.#local.measureResidency();
   }
 
-  releaseIdle(_targetBytes: number): number {
-    return 0;
+  releaseIdle(targetBytes: number): number {
+    return this.#local ? this.#local.releaseIdle(targetBytes) : 0;
   }
 
-  /** The thread found no device after this canvas moved to it. */
-  renderServerFailed(): void {
-    this.#markLost();
+  /** The render server's device has started or failed. */
+  renderServerSettled(): void {
+    if (this.#disposed || this.#mode !== "waiting") return;
+    if (state === "ready") { this.#attach(); this.#invalidate(); return; }
+    this.#mode = "local";
+    void this.#makeLocal().then(local => {
+      if (this.#disposed) { local.dispose(); return; }
+      this.#local = local;
+      this.#releaseLocal = local.subscribeInvalidation?.(() => this.#invalidate()) ?? null;
+      this.#invalidate();
+    }, () => this.#markLost());
   }
 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    startingRenderers.delete(this);
+    waiting.delete(this);
     this.#invalidationListeners.clear();
-    this.#port.postMessage({ kind: "dispose" });
-    this.#port.close();
+    this.#releaseLocal?.();
+    this.#local?.dispose();
+    if (this.#port) {
+      this.#port.postMessage({ kind: "dispose" });
+      this.#port.close();
+    }
+  }
+
+  #attach(): void {
+    this.#mode = "remote";
+    const offscreen = this.#canvas.transferControlToOffscreen();
+    const { port1, port2 } = new MessageChannel();
+    this.#port = port1;
+    port1.onmessage = ({ data }) => this.#received(data);
+    submitDedicatedThreadJob(thread!, {
+      appId: null, closureId: afxRenderServerAttachClosureId, captures: [offscreen, port2], transfer: [offscreen, port2],
+      qos: DFXQoS.userInteractive, queueKey: thread,
+      onResult: () => {},
+      onError: () => this.#markLost(),
+    });
   }
 
   #received(data: unknown): void {

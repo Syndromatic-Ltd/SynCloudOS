@@ -29,8 +29,8 @@ import { AFXTiledLayer } from "../../FX/AnimationFX/AFXTiledLayer";
 import type { AnimationLayerHost, AnimationLayerKinds } from "../HostServices/PlatformAdapterRuntimePorts";
 import { BrowserAnimationLayerSurface } from "./BrowserAnimationAdapter";
 import { BrowserAFXCanvasRenderer } from "./BrowserAFXCanvasRenderer";
-import { BrowserAFXWebGPURenderer, getReadyBrowserAFXWebGPU } from "./BrowserAFXWebGPURenderer";
-import { BrowserAFXRemoteWebGPURenderer, afxRenderServerReady, prewarmAFXRenderServer } from "./BrowserAFXRenderServer";
+import { BrowserAFXWebGPURenderer, getReadyBrowserAFXWebGPU, prewarmBrowserAFXWebGPU } from "./BrowserAFXWebGPURenderer";
+import { BrowserAFXRenderServerTarget, afxRenderServerAvailable, prewarmAFXRenderServer } from "./BrowserAFXRenderServer";
 import { AFXRenderer, type AFXRendererTarget } from "../../FX/AnimationFX/AFXRenderer";
 import { registerRenderedCanvasCapture } from "../HostServices/PlatformAdapterRuntimeServices";
 
@@ -58,13 +58,15 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
         // WebGPU is opt-in: it draws image, video and particle quads only, and a
         // canvas cannot fall back to WebGL once drawn to. Everything else, such as
         // the Chronosphere vortex with its IFXShader filters, keeps WebGL.
-        // A canvas the render server can take is drawn off the main thread; it cannot come back once moved.
-        if (backend === "webgpu" && afxRenderServerReady()) {
-          try {
-            renderer = new BrowserAFXRemoteWebGPURenderer(target, { layout });
-          } catch {
-            renderer = null;
-          }
+        // A WebGPU canvas is drawn by the render server's thread where it has a device, else here as before.
+        if (backend === "webgpu" && afxRenderServerAvailable()) {
+          renderer = new BrowserAFXRenderServerTarget(target, { layout }, async () => {
+            const state = await prewarmBrowserAFXWebGPU();
+            if (state) {
+              try { return new BrowserAFXWebGPURenderer(target, state, { layout }); } catch { /* WebGL below. */ }
+            }
+            return new BrowserAFXCanvasRenderer(target, { layout });
+          });
         }
         const webgpuState = backend === "webgpu" && !renderer ? getReadyBrowserAFXWebGPU() : null;
         if (webgpuState) {
@@ -83,7 +85,7 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
         const canvasRenderer = renderer;
         const releaseCapture = registerRenderedCanvasCapture(target, () => {
           // The render server presents its canvas itself, so this thread has nothing to capture.
-          if (!canvasRenderer.available || canvasRenderer instanceof BrowserAFXRemoteWebGPURenderer) return false;
+          if (!canvasRenderer.available || (canvasRenderer instanceof BrowserAFXRenderServerTarget && canvasRenderer.drawsOffMainThread)) return false;
           layerRenderer.render();
           return canvasRenderer.available;
         });
