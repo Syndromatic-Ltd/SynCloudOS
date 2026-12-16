@@ -42,7 +42,8 @@
       ],
       "states": [
         "selected",
-        "state=ready"
+        "state=ready",
+        "state=waiting"
       ],
       "variants": {
         "presentation": [
