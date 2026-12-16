@@ -57,6 +57,8 @@ export interface AFXRenderServerFrame {
   readonly height: number;
   readonly pixelRatio: number;
   readonly geometry: Float64Array;
+  /** Geometry ids no longer drawn, which the render server forgets. */
+  readonly removed: Int32Array;
   readonly quads: Int32Array;
   readonly spaces: Float64Array;
   readonly contents: AFXRenderServerContent[];
@@ -84,9 +86,12 @@ export class AFXRenderServerEncoder {
   readonly #sentContents = new Map<number, object>();
   #nextId = 1;
   #frame = 0;
+  /** Geometry entries this frame has drawn so far. */
+  #used = 0;
 
   encode(scene: AFXRendererScene): { message: AFXRenderServerFrame; transfer: Transferable[] } {
     const frame = ++this.#frame;
+    this.#used = 0;
     const quads = scene.quads;
     const geometry: number[] = [];
     const quadData = new Int32Array(quads.length * quadStride);
@@ -149,17 +154,24 @@ export class AFXRenderServerEncoder {
       spaces.set(space.transform.values, index * spaceStride + 1);
     });
 
-    // Both sides drop what this frame did not reference.
-    for (const [id, entry] of this.#geometry)
-      if (entry.frame !== frame) { this.#geometry.delete(id); if (this.#byTransform.get(entry.transform) === entry) this.#byTransform.delete(entry.transform); }
+    // Geometry this frame did not draw is forgotten on both sides; sweep only when some went unused.
+    const removed: number[] = [];
+    if (this.#geometry.size > this.#used)
+      for (const [id, entry] of this.#geometry)
+        if (entry.frame !== frame) {
+          removed.push(id);
+          this.#geometry.delete(id);
+          if (this.#byTransform.get(entry.transform) === entry) this.#byTransform.delete(entry.transform);
+        }
+    // Contents are few: both sides drop those this frame did not reference.
     for (const id of this.#sentContents.keys()) if (!referenced.has(id)) this.#sentContents.delete(id);
 
-    const geometryData = Float64Array.from(geometry);
-    transfer.push(geometryData.buffer, quadData.buffer, spaces.buffer);
+    const geometryData = Float64Array.from(geometry), removedData = Int32Array.from(removed);
+    transfer.push(geometryData.buffer, removedData.buffer, quadData.buffer, spaces.buffer);
     for (const batch of particles) transfer.push(batch.values.buffer, batch.imageIndices.buffer);
     return {
       message: { kind: "frame", width: scene.width, height: scene.height, pixelRatio: scene.pixelRatio ?? 1,
-        geometry: geometryData, quads: quadData, spaces, contents, particles },
+        geometry: geometryData, removed: removedData, quads: quadData, spaces, contents, particles },
       transfer,
     };
   }
@@ -174,16 +186,20 @@ export class AFXRenderServerEncoder {
     const min = filterCode(quad.minificationFilter), mag = filterCode(quad.magnificationFilter);
     const space = quad.space ?? 0, addition = isAddition(quad.compositingFilter);
     const entry = this.#byTransform.get(quad.transform);
-    const matches = (e: GeometryEntry) => e.bounds === quad.bounds && e.uv === quad.uv && e.opacity === quad.opacity &&
-      e.modulation === quad.colourModulation && e.maskUV === maskUV && e.edge === edge && e.depth === depth &&
-      e.min === min && e.mag === mag && e.space === space && e.addition === addition;
-    if (entry && matches(entry)) { entry.frame = frame; return entry.id; }
+    if (entry && entry.bounds === quad.bounds && entry.uv === quad.uv && entry.opacity === quad.opacity &&
+      entry.modulation === quad.colourModulation && entry.maskUV === maskUV && entry.edge === edge && entry.depth === depth &&
+      entry.min === min && entry.mag === mag && entry.space === space && entry.addition === addition) {
+      if (entry.frame !== frame) { entry.frame = frame; this.#used++; }
+      return entry.id;
+    }
     // A transform another quad already used this frame with other geometry gets an id of its own.
     const shared = entry !== undefined && entry.frame === frame;
     const fresh: GeometryEntry = { id: shared || !entry ? this.#nextId++ : entry.id, transform: quad.transform,
       bounds: quad.bounds, uv: quad.uv, opacity: quad.opacity, modulation: quad.colourModulation, maskUV,
       edge, depth, min, mag, space, addition, frame };
     if (!shared) this.#byTransform.set(quad.transform, fresh);
+    // A replaced entry keeps its id; if it was already counted this frame it is not counted again.
+    if (!(entry && !shared && entry.frame === frame)) this.#used++;
     this.#geometry.set(fresh.id, fresh);
     out.push(fresh.id, ...quad.transform.values, ...rectValues(quad.bounds), ...rectValues(quad.uv), quad.opacity,
       ...(quad.colourModulation ? modulationValues(quad.colourModulation) : [1, 1, 1, 1, 0, 0, 0, 0]),
@@ -234,7 +250,8 @@ export class AFXRenderServerDecoder {
       });
     }
 
-    const referencedGeometry = new Set<number>(), referencedContent = new Set<number>();
+    for (const id of message.removed) this.#geometry.delete(id);
+    const referencedContent = new Set<number>();
     const quads: AFXRendererQuad[] = [];
     const q = message.quads;
     for (let at = 0; at < q.length; at += quadStride) {
@@ -243,7 +260,7 @@ export class AFXRenderServerDecoder {
       const geometry = this.#geometry.get(geometryId);
       const content = this.#contents.get(contentId);
       if (!geometry || !content) throw new Error("Render server frame names geometry or contents it was never sent.");
-      referencedGeometry.add(geometryId); referencedContent.add(contentId);
+      referencedContent.add(contentId);
       const mask = maskId >= 0 ? this.#contents.get(maskId) as GFXImage : undefined;
       if (maskId >= 0) referencedContent.add(maskId);
       if (!geometry.quad || geometry.content !== content || geometry.mask !== mask) {
@@ -287,7 +304,6 @@ export class AFXRenderServerDecoder {
       spaces.push(space);
     }
 
-    for (const id of this.#geometry.keys()) if (!referencedGeometry.has(id)) this.#geometry.delete(id);
     for (const [id, content] of this.#contents)
       if (!referencedContent.has(id)) { this.#contents.delete(id); if (content instanceof VFXFrame) content.close(); }
 
