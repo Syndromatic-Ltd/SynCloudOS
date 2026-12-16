@@ -29,15 +29,16 @@ import { AFXTiledLayer } from "../../FX/AnimationFX/AFXTiledLayer";
 import type { AnimationLayerHost, AnimationLayerKinds } from "../HostServices/PlatformAdapterRuntimePorts";
 import { BrowserAnimationLayerSurface } from "./BrowserAnimationAdapter";
 import { BrowserAFXCanvasRenderer } from "./BrowserAFXCanvasRenderer";
-import { BrowserAFXWebGPURenderer, getReadyBrowserAFXWebGPU, prewarmBrowserAFXWebGPU } from "./BrowserAFXWebGPURenderer";
+import { BrowserAFXWebGPURenderer, getReadyBrowserAFXWebGPU } from "./BrowserAFXWebGPURenderer";
+import { BrowserAFXRemoteWebGPURenderer, afxRenderServerReady, prewarmAFXRenderServer } from "./BrowserAFXRenderServer";
 import { AFXRenderer, type AFXRendererTarget } from "../../FX/AnimationFX/AFXRenderer";
 import { registerRenderedCanvasCapture } from "../HostServices/PlatformAdapterRuntimeServices";
 
 const boundElements = new WeakSet<object>();
 export function createBrowserAnimationLayerHost(document: Document, scheduler: AFXFrameScheduler): AnimationLayerHost {
-  // Eagerly warm the shared WebGPU device at runtime startup so video-heavy
-  // canvases (e.g. AnimationFX) can bind zero-copy importExternalTexture synchronously.
-  void prewarmBrowserAFXWebGPU();
+  // Eagerly warm WebGPU at runtime startup so video-heavy canvases (e.g. AnimationFX) can bind zero-copy
+  // importExternalTexture synchronously: on the render server's thread where it can draw, else here.
+  prewarmAFXRenderServer();
   return Object.freeze({
     createRenderer(target: object, options: Parameters<AnimationLayerHost["createRenderer"]>[1], signal: AbortSignal,
       residency?: Parameters<AnimationLayerHost["createRenderer"]>[3]): AFXRenderer {
@@ -57,7 +58,15 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
         // WebGPU is opt-in: it draws image, video and particle quads only, and a
         // canvas cannot fall back to WebGL once drawn to. Everything else, such as
         // the Chronosphere vortex with its IFXShader filters, keeps WebGL.
-        const webgpuState = backend === "webgpu" ? getReadyBrowserAFXWebGPU() : null;
+        // A canvas the render server can take is drawn off the main thread; it cannot come back once moved.
+        if (backend === "webgpu" && afxRenderServerReady()) {
+          try {
+            renderer = new BrowserAFXRemoteWebGPURenderer(target, { layout });
+          } catch {
+            renderer = null;
+          }
+        }
+        const webgpuState = backend === "webgpu" && !renderer ? getReadyBrowserAFXWebGPU() : null;
         if (webgpuState) {
           try {
             renderer = new BrowserAFXWebGPURenderer(target, webgpuState, { layout });
@@ -73,7 +82,8 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
         const dispose = layerRenderer.dispose.bind(layerRenderer);
         const canvasRenderer = renderer;
         const releaseCapture = registerRenderedCanvasCapture(target, () => {
-          if (!canvasRenderer.available) return false;
+          // The render server presents its canvas itself, so this thread has nothing to capture.
+          if (!canvasRenderer.available || canvasRenderer instanceof BrowserAFXRemoteWebGPURenderer) return false;
           layerRenderer.render();
           return canvasRenderer.available;
         });
