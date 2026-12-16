@@ -270,6 +270,26 @@ type PipelineKey = `${"ext" | "tex2d"}:${"alpha" | "add"}:${0 | 1}:${0 | 1}:${1 
  * WebGPU AFXRendererTarget with zero-copy VideoFrame sampling via
  * `device.importExternalTexture({ source: videoFrame })` and hardware 4x MSAA.
  */
+/**
+ * A quad's packed vertices, kept while the geometry they were packed from keeps its identity. A
+ * video tile publishes a new quad for every new frame, but its transform, bounds and uv stay the
+ * same objects, so the key is the geometry rather than the quad.
+ */
+interface PackedQuad {
+  bounds: AFXRendererQuad["bounds"];
+  uv: AFXRendererQuad["uv"];
+  opacity: number;
+  modulation: AFXRendererQuad["colourModulation"];
+  maskUV: unknown;
+  width: number;
+  height: number;
+  /** Room for a near-plane-clipped quad, packed in place. */
+  readonly storage: Float32Array;
+  length: number;
+  /** Changes each time the storage is repacked. */
+  version: number;
+}
+
 export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
   readonly supportsParticleBatches = true;
   readonly supportsTransformSpaces = true;
@@ -299,6 +319,11 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
   readonly #invalidationListeners = new Set<() => void>();
   #geometry = new Float32Array(0);
   #vertexBuffer: WGPUBuffer | null = null;
+  readonly #packedQuads = new WeakMap<object, PackedQuad>();
+  // What the vertex buffer holds, quad by quad: unchanged quads are neither repacked nor uploaded.
+  #uploadedQuads: (PackedQuad | undefined)[] = [];
+  #uploadedVersions: number[] = [];
+  #uploadedOffsets: number[] = [];
   // Particle batches: one instanced draw per run, instances and run uniforms uploaded once a frame.
   readonly #particles = new WebGPUParticlePacker();
   #particleModule: unknown = null;
@@ -468,22 +493,38 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     }
 
     const capacity = quads.length * 9 * ordinaryVertexStride;
-    if (this.#geometry.length < capacity) this.#geometry = new Float32Array(capacity);
-    let length = 0;
+    if (this.#geometry.length < capacity) {
+      this.#geometry = new Float32Array(capacity);
+      this.#uploadedQuads.length = 0;
+    }
+    const geometry = this.#geometry;
+    let length = 0, slot = 0, dirtyStart = Infinity, dirtyEnd = 0;
     for (let i = 0; i < groupCount; i++) {
       const group = groups[i]!;
-      const vertices = packQuadVertices(quads, scene, this.#geometry.subarray(length), group.start, group.end);
       group.first = length / ordinaryVertexStride;
-      group.count = vertices.length / ordinaryVertexStride;
-      length += vertices.length;
+      for (let index = group.start; index < group.end; index++) {
+        const packed = this.#packedQuad(quads, index, scene);
+        if (this.#uploadedQuads[slot] !== packed || this.#uploadedVersions[slot] !== packed.version || this.#uploadedOffsets[slot] !== length) {
+          geometry.set(packed.storage.subarray(0, packed.length), length);
+          this.#uploadedQuads[slot] = packed;
+          this.#uploadedVersions[slot] = packed.version;
+          this.#uploadedOffsets[slot] = length;
+          if (length < dirtyStart) dirtyStart = length;
+          if (length + packed.length > dirtyEnd) dirtyEnd = length + packed.length;
+        }
+        length += packed.length;
+        slot++;
+      }
+      group.count = length / ordinaryVertexStride - group.first;
     }
+    this.#uploadedQuads.length = slot;
 
     const spaceSlots = this.#uploadSpaces(scene);
 
     const byteLength = Math.max(4, length * Float32Array.BYTES_PER_ELEMENT);
     if (length > 0) {
-      this.#ensureVertexBuffer(byteLength);
-      this.#device.queue.writeBuffer(this.#vertexBuffer!, 0, this.#geometry, 0, length);
+      if (this.#ensureVertexBuffer(byteLength)) { dirtyStart = 0; dirtyEnd = length; }
+      if (dirtyEnd > dirtyStart) this.#device.queue.writeBuffer(this.#vertexBuffer!, dirtyStart * 4, geometry, dirtyStart, dirtyEnd - dirtyStart);
     }
 
     const swapchainView = this.#context.getCurrentTexture().createView();
@@ -806,14 +847,37 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     pass.draw(6, run.instanceCount, 0, run.firstInstance);
   }
 
-  #ensureVertexBuffer(requiredBytes: number): void {
-    if (this.#vertexBuffer && this.#vertexBuffer.size >= requiredBytes) return;
+  #packedQuad(quads: readonly AFXRendererQuad[], index: number, scene: AFXRendererScene): PackedQuad {
+    const quad = quads[index]!;
+    const maskUV = quad.mask?.uv;
+    let packed = this.#packedQuads.get(quad.transform);
+    if (packed && packed.bounds === quad.bounds && packed.uv === quad.uv && packed.opacity === quad.opacity &&
+      packed.modulation === quad.colourModulation && packed.maskUV === maskUV &&
+      packed.width === scene.width && packed.height === scene.height) return packed;
+    if (!packed) {
+      packed = { bounds: quad.bounds, uv: quad.uv, opacity: quad.opacity, modulation: quad.colourModulation, maskUV,
+        width: scene.width, height: scene.height, storage: new Float32Array(9 * ordinaryVertexStride), length: 0, version: 0 };
+      this.#packedQuads.set(quad.transform, packed);
+    } else {
+      packed.bounds = quad.bounds; packed.uv = quad.uv; packed.opacity = quad.opacity;
+      packed.modulation = quad.colourModulation; packed.maskUV = maskUV;
+      packed.width = scene.width; packed.height = scene.height;
+    }
+    packed.length = packQuadVertices(quads, scene, packed.storage, index, index + 1).length;
+    packed.version++;
+    return packed;
+  }
+
+  /** True when the buffer was replaced, and so holds none of the earlier frame's vertices. */
+  #ensureVertexBuffer(requiredBytes: number): boolean {
+    if (this.#vertexBuffer && this.#vertexBuffer.size >= requiredBytes) return false;
     this.#vertexBuffer?.destroy();
     const aligned = Math.ceil(requiredBytes / 256) * 256;
     this.#vertexBuffer = this.#device.createBuffer({
       size: aligned,
       usage: GPU_BUFFER_USAGE_VERTEX | GPU_BUFFER_USAGE_COPY_DST,
     });
+    return true;
   }
 
   #textureFor(content: VFXFrame | GFXImage): TextureRecord {
