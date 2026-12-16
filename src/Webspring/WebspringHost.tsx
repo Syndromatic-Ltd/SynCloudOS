@@ -293,7 +293,33 @@ export function WebspringHost({
     setLoginContinuation(false);
     onLoginExited();
   }, [gateRequested, onLoginExited, setLoginContinuation]);
-  const model = controller?.model(runtime.store.getSnapshot(), presentation, entrancePhase) ?? null;
+  // Webspring's entrance and its return both animate from a prior presentation: waiting for
+  // the entrance, covered for the return. A launcher first built as startup completes, or
+  // first built for the return from an application opened by address, would otherwise mount
+  // already ready or already returning, with nothing to animate from. Until its first
+  // presentation has painted it shows that prior state, then the real one.
+  const launcherBuilt = launcherWanted && controller !== null && controller !== undefined;
+  const [launcherPainted, setLauncherPainted] = useState(false);
+  const [builtForReturn, setBuiltForReturn] = useState<boolean | null>(null);
+  if (launcherBuilt && builtForReturn === null) setBuiltForReturn(launchPhase === "returning");
+  useEffect(() => {
+    if (launcherPainted || !launcherBuilt) return;
+    let cancelled = false, outer: unknown = null, inner: unknown = null;
+    outer = runtime.environment.requestAnimationFrame(() => {
+      inner = runtime.environment.requestAnimationFrame(() => { if (!cancelled) setLauncherPainted(true); });
+    });
+    return () => {
+      cancelled = true;
+      if (outer !== null) runtime.environment.cancelAnimationFrame(outer);
+      if (inner !== null) runtime.environment.cancelAnimationFrame(inner);
+    };
+  }, [launcherBuilt, launcherPainted, runtime]);
+  const presentedEntrancePhase = launcherPainted || builtForReturn ? entrancePhase : "waiting";
+  const hostSnapshot = runtime.store.getSnapshot();
+  const modelSnapshot = !launcherPainted && builtForReturn && hostSnapshot.webspring.launchPhase === "returning"
+    ? { ...hostSnapshot, webspring: { ...hostSnapshot.webspring, launchPhase: "covered" as const } }
+    : hostSnapshot;
+  const model = controller?.model(modelSnapshot, presentation, presentedEntrancePhase) ?? null;
   const [notificationCentreRequest, setNotificationCentreRequest] = useState<{ key: number; notificationId?: string | null } | null>(null);
   const [quickSwitchOpen, setQuickSwitchOpen] = useState(false);
   const layoutPreference = snapshot.webspring.layout.preference;
