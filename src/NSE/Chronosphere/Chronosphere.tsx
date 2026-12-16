@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LoadingSpinner } from "../Components/LoadingSpinner";
-import { NSEButton } from "../Controls/Buttons/NSEButton";
+import { NSEAlert, NSEModalResponse } from "../Application/NSEAlert";
 import { FocusScope } from "../Focus/NSEFocusPort";
 import { useNSEOverlayProvider } from "../Overlays/OverlayProvider";
 import { useNSEModalOcclusion } from "../Overlays/modalOcclusion";
@@ -169,17 +169,34 @@ export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, 
     subject, entries, presentImage: ready.present, foregroundImage: ready.foreground, presentRect: ready.rect, labels, prepared: ready.prepared,
   } : null, [ready, subject, entries, labels]);
 
+  // A failure is the system's alert, as any other: Retry tries again, Cancel goes back.
+  const failure = !renderPreparation && !model ? current?.error : undefined;
+  useEffect(() => {
+    if (!failure || dismissed) return;
+    const alert = new NSEAlert();
+    alert.messageText = labels.couldNotOpen;
+    alert.informativeText = failure.message;
+    alert.addButton(labels.retry);
+    alert.addButton(labels.cancel);
+    let live = true;
+    void alert.runModal().then((response) => {
+      if (!live) return;
+      if (response === NSEModalResponse.alertFirstButtonReturn) retry();
+      else finishReturn();
+    });
+    return () => { live = false; };
+  }, [failure, dismissed, labels, retry, finishReturn]);
+
   if (dismissed) return null;
   if (!model || !portalHost) {
     const state = { loading: !current?.error, error: current?.error, retry };
     if (renderPreparation) return renderPreparation(state);
     // A HUD bezel over the window, as OS X shows a short wait: the document stays in view. It
     // lives in the overlay layer, outside the app, so the window capture never contains it.
-    const bezel = <div className="chronosphere-preparation" data-nse-control="chronosphere" data-nse-part="background" data-nse-style="preparation" role={state.error ? "alert" : "status"} data-nse-state={state.error ? "error" : "loading"}>
+    if (state.error) return null;
+    const bezel = <div className="chronosphere-preparation" data-nse-control="chronosphere" data-nse-part="background" data-nse-style="preparation" role="status" data-nse-state="loading">
       <div className="chronosphere-preparation-bezel" data-nse-part="bezel" data-nse-role="preparation">
-        {state.error ? <><p className="chronosphere-preparation-title" data-nse-part="title" data-nse-role="preparation">{labels.couldNotOpen}</p><p className="chronosphere-preparation-error" data-nse-part="error" data-nse-role="preparation">{state.error.message}</p>
-          <div className="chronosphere-preparation-actions" data-nse-part="actions" data-nse-role="preparation"><NSEButton title={labels.cancel} onClick={finishReturn} /><NSEButton title={labels.retry} onClick={retry} /></div></>
-          : <><LoadingSpinner variant="dark" label="" ariaLabel={labels.opening} className="chronosphere-preparation-spinner" /><p className="chronosphere-preparation-title" data-nse-part="title" data-nse-role="preparation">{labels.opening}</p></>}
+        <><LoadingSpinner variant="dark" label="" ariaLabel={labels.opening} className="chronosphere-preparation-spinner" /><p className="chronosphere-preparation-title" data-nse-part="title" data-nse-role="preparation">{labels.opening}</p></>
       </div>
     </div>;
     return portalHost ? createPortal(bezel, portalHost) : bezel;
