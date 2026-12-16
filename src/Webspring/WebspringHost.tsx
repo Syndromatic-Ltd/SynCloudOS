@@ -118,6 +118,9 @@ class WebspringViewBoundary extends Component<ViewBoundaryProps, ViewBoundarySta
 }
 
 /** Gives the launcher this render's state, then renders it inside its root view. */
+/** Dispatched on `.webspring-entrance-surface` to build the home screen behind a covered application. */
+const WEBSPRING_HOME_REQUEST_EVENT = "webspring-home-request";
+
 function HostedLauncher({ launcher, state }: {
   readonly launcher: WSLauncherViewController;
   readonly state: WSLauncherHostState;
@@ -255,6 +258,16 @@ export function WebspringHost({
   const [shellShown, setShellShown] = useState(false);
   if (shellWanted && state !== "booting" && !shellShown) setShellShown(true);
   const launcherWanted = shellShown || shellWanted;
+  // A covered application can ask for the home screen behind it (Chronosphere draws it as the
+  // archive's present): the launcher is built there, under the application, and kept.
+  const entranceSurface = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const surface = entranceSurface.current;
+    if (!surface) return;
+    const build = () => setShellShown(true);
+    surface.addEventListener(WEBSPRING_HOME_REQUEST_EVENT, build);
+    return () => surface.removeEventListener(WEBSPRING_HOME_REQUEST_EVENT, build);
+  }, []);
   const authenticationPolicy = typeof authentication === "object" ? authentication.policy : authentication;
   const handleLogOut = useCallback(async () => {
     const result = await runtime.commands.dispatch("session.logOut", undefined, { source: "system" });
@@ -386,7 +399,7 @@ export function WebspringHost({
     <WebspringHostPresentationContext.Provider value={presentationContext}>
     <div className="webspring-view-host" data-syncloudos-runtime-owner={runtime.runtimeId}>
     {/* Keep entrance-owned inertness separate from the modal focus scope's sibling restoration. */}
-    <div className="webspring-entrance-surface" inert={entrancePhase !== "ready"} aria-hidden={entrancePhase !== "ready" ? true : undefined}>
+    <div ref={entranceSurface} className="webspring-entrance-surface" inert={entrancePhase !== "ready"} aria-hidden={entrancePhase !== "ready" ? true : undefined}>
     {controller && model && viewActions ? <WebspringViewBoundary
       key={`${presentation}:${usingFallback ? "fallback" : "launcher"}`}
       fallbackAvailable={LauncherClass !== WSBoardViewController}
