@@ -76,6 +76,8 @@ interface GeometryEntry {
   bounds: GFXRect; uv: GFXRect; opacity: number; modulation: AFXRendererColourModulation | undefined;
   maskUV: GFXRect | undefined; edge: number; depth: number; min: number; mag: number; space: number; addition: boolean;
   frame: number;
+  /** False once the entry is replaced or forgotten. */
+  alive: boolean;
 }
 
 /** Main-thread side: turns each scene into the changes the render server needs. */
@@ -88,6 +90,8 @@ export class AFXRenderServerEncoder {
   #frame = 0;
   /** Geometry entries this frame has drawn so far. */
   #used = 0;
+  /** Each position's entry last frame: most quads keep their position, so this skips the WeakMap. */
+  #byIndex: (GeometryEntry | undefined)[] = [];
 
   encode(scene: AFXRendererScene): { message: AFXRenderServerFrame; transfer: Transferable[] } {
     const frame = ++this.#frame;
@@ -124,7 +128,7 @@ export class AFXRenderServerEncoder {
       if (!quad.content) { quadData[at] = 0; quadData[at + 1] = -1; quadData[at + 2] = -1; continue; }
       if (quad.content instanceof IFXShader || quad.group)
         throw new DOMException("The AnimationFX render server does not draw custom GLSL IFXShader graphs.", "NotSupportedError");
-      quadData[at] = this.#geometryId(quad, frame, geometry);
+      quadData[at] = this.#geometryId(quad, index, frame, geometry);
       quadData[at + 1] = contentId(quad.content as VFXFrame | GFXImage);
       quadData[at + 2] = quad.mask ? contentId(quad.mask.content) : -1;
     }
@@ -160,6 +164,7 @@ export class AFXRenderServerEncoder {
       for (const [id, entry] of this.#geometry)
         if (entry.frame !== frame) {
           removed.push(id);
+          entry.alive = false;
           this.#geometry.delete(id);
           if (this.#byTransform.get(entry.transform) === entry) this.#byTransform.delete(entry.transform);
         }
@@ -181,26 +186,31 @@ export class AFXRenderServerEncoder {
     for (const content of message.contents) if (content.kind === "video") content.frame.close();
   }
 
-  #geometryId(quad: AFXRendererQuad, frame: number, out: number[]): number {
+  #geometryId(quad: AFXRendererQuad, index: number, frame: number, out: number[]): number {
     const maskUV = quad.mask?.uv, edge = quad.edgeAntialiasingMask ?? 0, depth = quad.depthContext ?? 0;
     const min = filterCode(quad.minificationFilter), mag = filterCode(quad.magnificationFilter);
     const space = quad.space ?? 0, addition = isAddition(quad.compositingFilter);
-    const entry = this.#byTransform.get(quad.transform);
+    const previous = this.#byIndex[index];
+    const entry = previous !== undefined && previous.alive && previous.transform === quad.transform
+      ? previous : this.#byTransform.get(quad.transform);
     if (entry && entry.bounds === quad.bounds && entry.uv === quad.uv && entry.opacity === quad.opacity &&
       entry.modulation === quad.colourModulation && entry.maskUV === maskUV && entry.edge === edge && entry.depth === depth &&
       entry.min === min && entry.mag === mag && entry.space === space && entry.addition === addition) {
       if (entry.frame !== frame) { entry.frame = frame; this.#used++; }
+      this.#byIndex[index] = entry;
       return entry.id;
     }
     // A transform another quad already used this frame with other geometry gets an id of its own.
     const shared = entry !== undefined && entry.frame === frame;
     const fresh: GeometryEntry = { id: shared || !entry ? this.#nextId++ : entry.id, transform: quad.transform,
       bounds: quad.bounds, uv: quad.uv, opacity: quad.opacity, modulation: quad.colourModulation, maskUV,
-      edge, depth, min, mag, space, addition, frame };
+      edge, depth, min, mag, space, addition, frame, alive: true };
+    if (entry && !shared) entry.alive = false;
     if (!shared) this.#byTransform.set(quad.transform, fresh);
     // A replaced entry keeps its id; if it was already counted this frame it is not counted again.
     if (!(entry && !shared && entry.frame === frame)) this.#used++;
     this.#geometry.set(fresh.id, fresh);
+    this.#byIndex[index] = fresh;
     out.push(fresh.id, ...quad.transform.values, ...rectValues(quad.bounds), ...rectValues(quad.uv), quad.opacity,
       ...(quad.colourModulation ? modulationValues(quad.colourModulation) : [1, 1, 1, 1, 0, 0, 0, 0]),
       quad.colourModulation ? 1 : 0, ...(maskUV ? rectValues(maskUV) : [0, 0, 1, 1]), maskUV ? 1 : 0,
