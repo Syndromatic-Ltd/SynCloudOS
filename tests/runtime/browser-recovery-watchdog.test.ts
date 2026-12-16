@@ -149,4 +149,17 @@ describe("browser recovery watchdog ownership", () => {
     runtime.errors.clear(); report(10000);
     expect(runtime.errors.getHistory()).toEqual([]);
   });
+  it("uses its off-main-thread heartbeat by default even where long tasks are observable", () => {
+    const { runtime, environment } = fixture();
+    const observe = vi.fn(() => () => {});
+    Object.assign(environment, { observeLongTasks: observe });
+    const created: WorkerDouble[] = [];
+    vi.stubGlobal("Worker", class extends WorkerDouble { constructor() { super(); created.push(this); } });
+    cleanups.push(() => vi.unstubAllGlobals());
+    const watchdog = createBrowserRecoveryWatchdog(runtime, { getSiteName: () => "Example Site" });
+    cleanups.push(() => watchdog.dispose());
+    expect(watchdog.install().responsiveness).toBe("worker");
+    expect(created).toHaveLength(1);
+    expect(observe).not.toHaveBeenCalled();
+  });
 });
