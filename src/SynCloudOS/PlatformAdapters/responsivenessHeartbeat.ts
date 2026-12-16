@@ -4,4 +4,4 @@
  */
 
 /** The responsiveness heartbeat's platform closure, shared by its DispatchFX chunk and its caller. */
-export const responsivenessHeartbeatClosureId = "org.syncloudos.watchdog.heartbeat";
+export const responsivenessHeartbeatClosureId = "com.syndromatic.watchdog.heartbeat";

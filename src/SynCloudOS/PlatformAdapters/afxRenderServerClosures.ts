@@ -4,5 +4,5 @@
  */
 
 /** The AnimationFX render server's platform closures, shared by its DispatchFX chunk and its caller. */
-export const afxRenderServerStartClosureId = "org.syncloudos.animationfx.render-server.start";
-export const afxRenderServerAttachClosureId = "org.syncloudos.animationfx.render-server.attach";
+export const afxRenderServerStartClosureId = "com.syndromatic.animationfx.render-server.start";
+export const afxRenderServerAttachClosureId = "com.syndromatic.animationfx.render-server.attach";

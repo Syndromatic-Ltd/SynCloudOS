@@ -4,4 +4,4 @@
  */
 
 /** The platform demux thread's closure, shared by the chunk and its caller. */
-export const webmDemuxClosureId = "org.syncloudos.videofx.webm-demux";
+export const webmDemuxClosureId = "com.syndromatic.videofx.webm-demux";

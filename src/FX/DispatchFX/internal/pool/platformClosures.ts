@@ -31,7 +31,7 @@ function registry(): Map<string, PlatformDispatchClosure> {
 export function registerPlatformDispatchClosures(closures: Readonly<Record<string, (...captures: never[]) => unknown>>): void {
   const table = registry();
   for (const [id, closure] of Object.entries(closures)) {
-    if (!id.startsWith("org.syncloudos.")) throw new TypeError(`Platform closure "${id}" must be in the org.syncloudos namespace.`);
+    if (!id.startsWith("com.syndromatic.")) throw new TypeError(`Platform closure "${id}" must be in the com.syndromatic namespace.`);
     table.set(id, closure as PlatformDispatchClosure);
   }
 }

@@ -22,7 +22,7 @@ let heartbeatThread: DFXQueue | null = null;
 /** Starts the responsiveness heartbeat on its DispatchFX dedicated thread, or returns null without workers. */
 export function startResponsivenessHeartbeat(): ResponsivenessHeartbeat | null {
   if (typeof Worker === "undefined" || typeof MessageChannel === "undefined") return null;
-  heartbeatThread ??= dedicatedThread("org.syncloudos.watchdog.heartbeat", responsivenessChunkURL);
+  heartbeatThread ??= dedicatedThread("com.syndromatic.watchdog.heartbeat", responsivenessChunkURL);
   const { port1, port2 } = new MessageChannel();
   const errorListeners = new Set<(event: any) => void>();
   let stopped = false;

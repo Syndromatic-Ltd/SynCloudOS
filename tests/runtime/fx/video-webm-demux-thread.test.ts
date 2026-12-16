@@ -66,11 +66,11 @@ describe("WebM demuxing on a DispatchFX thread", () => {
   });
 
   it("runs a platform chunk's registered closure in a pool worker", async () => {
-    registerPlatformDispatchClosures({ "org.syncloudos.test.demux": (bytes: Uint8Array) => packWebMDemuxResult(demux(bytes)) });
+    registerPlatformDispatchClosures({ "com.syndromatic.test.demux": (bytes: Uint8Array) => packWebMDemuxResult(demux(bytes)) });
     const responses: Array<{ message: PoolResponseMessage; transfer?: Transferable[] }> = [];
     // A platform chunk is a worker bundle: it exports nothing.
     const handler = createPoolWorkerHandler((message, transfer) => { responses.push({ message, transfer }); }, async () => ({}));
-    await handler({ data: { type: "run-batch", jobs: [{ jobId: 1, closureId: "org.syncloudos.test.demux", chunkURL: "/demux.js", captures: [webm()] }] } } as MessageEvent<PoolRequestMessage>);
+    await handler({ data: { type: "run-batch", jobs: [{ jobId: 1, closureId: "com.syndromatic.test.demux", chunkURL: "/demux.js", captures: [webm()] }] } } as MessageEvent<PoolRequestMessage>);
     const [{ message, transfer }] = responses as [{ message: PoolResponseMessage; transfer?: Transferable[] }];
     expect(message.type).toBe("result");
     expect(transfer).toHaveLength(1);

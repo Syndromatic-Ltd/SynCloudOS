@@ -54,7 +54,7 @@ function demuxOnThread(queue: DFXQueue, bytes: Uint8Array, limits: VFXContainerR
  */
 export function registerBrowserWebMDemuxThread(): void {
   if (demuxThread || typeof Worker === "undefined") return;
-  demuxThread = dedicatedThread("org.syncloudos.videofx.webm-demux", webmDemuxChunkURL);
+  demuxThread = dedicatedThread("com.syndromatic.videofx.webm-demux", webmDemuxChunkURL);
   const queue = demuxThread;
   setWebMWorkerDemuxer((bytes, limits, signal) => demuxOnThread(queue, bytes, limits, signal));
 }

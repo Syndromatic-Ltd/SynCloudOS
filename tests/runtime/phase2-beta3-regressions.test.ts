@@ -24,7 +24,7 @@ function sampleLocation(lat: number, lon: number, mono: number, unix: number) {
 
 describe("Beta 3 Phase 2 regressions (#22, #44, #45)", () => {
   it("uses SynCloudOS queue labels instead of Apple bundle labels (#45)", () => {
-    expect(DFXQueue.main.label).toBe("org.syncloudos.main-thread");
+    expect(DFXQueue.main.label).toBe("com.syndromatic.main-thread");
     expect(DFXQueue.main.label).not.toContain("com.apple");
     for (const qos of [
       DFXQoSClass.userInteractive,
@@ -34,7 +34,7 @@ describe("Beta 3 Phase 2 regressions (#22, #44, #45)", () => {
       DFXQoSClass.background,
     ]) {
       const q = DFXQueue.global(qos);
-      expect(q.label).toBe(`org.syncloudos.root.${qos}`);
+      expect(q.label).toBe(`com.syndromatic.root.${qos}`);
       expect(q.label).not.toContain("com.apple");
     }
   });

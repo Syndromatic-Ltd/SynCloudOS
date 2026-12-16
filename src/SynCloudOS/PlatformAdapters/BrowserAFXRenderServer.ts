@@ -34,7 +34,7 @@ function supported(): boolean {
 }
 
 function renderServer(): DFXQueue {
-  return thread ??= dedicatedThread("org.syncloudos.animationfx.render-server", renderServerChunkURL);
+  return thread ??= dedicatedThread("com.syndromatic.animationfx.render-server", renderServerChunkURL);
 }
 
 function settle(next: "ready" | "failed"): void {

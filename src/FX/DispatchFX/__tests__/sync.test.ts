@@ -106,7 +106,7 @@ it("sync through a held serial target throws with both full label chains", () =>
   first.sync(() => { expect(() => second.sync(() => {})).toThrow(/sync-owner -> sync-shared-serial.*sync-waiter -> sync-shared-serial/); });
 });
 it("sync onto main from a main item throws with the main label chain", () => {
-  DFXQueue.main.async(() => { expect(() => DFXQueue.main.sync(() => {})).toThrow(/org\.syncloudos\.main-thread.*org\.syncloudos\.main-thread/); });
+  DFXQueue.main.async(() => { expect(() => DFXQueue.main.sync(() => {})).toThrow(/com\.syndromatic\.main-thread.*com\.syndromatic\.main-thread/); });
   tasks.shift()!();
 });
 it("sync detects queues held by an outer frame and includes every frame's labels", () => {
