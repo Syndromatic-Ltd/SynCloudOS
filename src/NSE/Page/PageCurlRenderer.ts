@@ -632,7 +632,8 @@ export class PageCurlRenderer {
       Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 4096,
       Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096,
     ));
-    const baseRatio = Math.min(dpr, cssWidth * cssHeight > 450_000 ? 1.5 : 2);
+    // Phone-sized canvases draw at the screen's own density; large ones stop at 2x.
+    const baseRatio = Math.min(dpr, cssWidth * cssHeight > 450_000 ? 2 : 3);
     const limitRatio = Math.min(baseRatio, maxDim / Math.max(1, cssWidth), maxDim / Math.max(1, cssHeight));
     const ratio = Math.max(0.5, limitRatio);
     const width = Math.max(1, Math.round(cssWidth * ratio));

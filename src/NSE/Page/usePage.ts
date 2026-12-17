@@ -202,6 +202,12 @@ function newTearSeed() {
   return 1 + Math.random() * 997;
 }
 
+/**
+ * The CSS fold that stands in when the 3D curl isn't ready. Off: such a turn lands at
+ * once instead. Kept rather than removed while the 3D path is proven on phones.
+ */
+const PAGE_CSS_FOLD_ENABLED = false;
+
 export function usePage(options: UsePageOptions = {}): UsePageResult {
   const feedback = useNSEFeedback();
   const { reducedMotion: environmentReducedMotion } = useNSEAnimationEnvironment();
@@ -512,10 +518,14 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
   // A turn waits for the page's rendering surface, so it runs in one renderer
   // from start to finish; anything that cancels the turn cancels the wait.
   const animateTo = useCallback((targetProgress: number, turnOptions: PageTurnOptions = {}) => {
+    // Without the 2D fold, a turn the 3D curl can't draw lands at once.
+    const begin = () => startTurn(targetProgress, !reducedMotion && !PAGE_CSS_FOLD_ENABLED && callbacksRef.current.surfaceFellBack?.()
+      ? { ...turnOptions, durationMs: 0 }
+      : turnOptions);
     const surface = reducedMotion ? null : callbacksRef.current.awaitSurface?.() ?? null;
     if (!surface) {
       pendingTurnRef.current = null;
-      startTurn(targetProgress, turnOptions);
+      begin();
       return;
     }
     const token = { targetProgress };
@@ -523,7 +533,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     void surface.then(() => {
       if (pendingTurnRef.current !== token) return;
       pendingTurnRef.current = null;
-      startTurn(targetProgress, turnOptions);
+      begin();
     });
   }, [reducedMotion, startTurn]);
 
@@ -672,7 +682,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
         // Hold the leaf flat until it can lift in the renderer it will finish
         // in, but still record the finger's progress sample so a fast flick
         // released during warm-up commits instead of being dropped.
-        if (!reducedMotion && callbacksRef.current.awaitSurface?.()) {
+        if (!reducedMotion && (callbacksRef.current.awaitSurface?.() || (!PAGE_CSS_FOLD_ENABLED && callbacksRef.current.surfaceFellBack?.()))) {
           const pendingProgress = getPageBookDragProgress(local, resolvedCorner, pageSizeRef.current);
           recordDragSample(drag.samples, getNow(), pendingProgress);
           drag.peak = Math.max(drag.peak, pendingProgress);
@@ -748,7 +758,8 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       ? true
       : pace >= preset.interaction.velocityThreshold ? true
         : pace <= -preset.interaction.velocityThreshold ? false
-          : progress >= snapThreshold;
+          // A leaf held flat while its surface was prepared still has the finger's samples.
+          : Math.max(progress, drag.samples.at(-1)?.progress ?? 0) >= snapThreshold;
     // Pointer capture can retarget the synthetic click to the root. Settle
     // a book-corner tap here and suppress any subsequent dog-ear click.
     if (preset.motion.curlPath === "book") dragMovedRef.current = true;
@@ -818,7 +829,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
         if (snapshotRef.current.progress >= openTarget * 0.4) return;
         // A peek is only a hint: it waits for no surface and never runs in a
         // stand-in renderer, so it never holds up or downgrades a real turn.
-        if (!reducedMotion && callbacksRef.current.surfacePending?.()) return;
+        if (!reducedMotion && (callbacksRef.current.surfacePending?.() || (!PAGE_CSS_FOLD_ENABLED && callbacksRef.current.surfaceFellBack?.()))) return;
         animateTo(peekTarget, { durationMs: 220, reason: "gesture" });
       },
       onPointerLeave: () => {

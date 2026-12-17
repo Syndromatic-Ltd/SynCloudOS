@@ -118,6 +118,8 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
   const awaitSurface = useCallback(() => awaitSurfaceRef.current(), []);
   const surfacePendingRef = useRef<() => boolean>(() => false);
   const surfacePending = useCallback(() => surfacePendingRef.current(), []);
+  const surfaceFellBackRef = useRef<() => boolean>(() => false);
+  const surfaceFellBack = useCallback(() => surfaceFellBackRef.current(), []);
   const page = usePage({
     preset,
     presetOverrides,
@@ -141,7 +143,8 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
     onTurnEnd,
     onTear,
     awaitSurface,
-    surfacePending
+    surfacePending,
+    surfaceFellBack
   });
   const isCurl = page.geometry.mode === "curl";
   // A tear rolls its sheet off the page as a curl does, drawn by the same surface.
@@ -166,6 +169,7 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
   });
   awaitSurfaceRef.current = curlSurface.whenReady;
   surfacePendingRef.current = curlSurface.pending;
+  surfaceFellBackRef.current = curlSurface.fellBack;
   const isBookTurn = page.geometry.bookTurn;
   const frontContent = front ?? children;
   const insideContent = inside;

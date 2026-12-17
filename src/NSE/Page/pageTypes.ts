@@ -421,6 +421,11 @@ export interface UsePageOptions {
    * is skipped meanwhile rather than run in a stand-in renderer.
    */
   surfacePending?: () => boolean;
+  /**
+   * True when the page can't be drawn in 3D for this motion. While the 2D fold is
+   * switched off, such a turn completes at once instead of folding in 2D.
+   */
+  surfaceFellBack?: () => boolean;
 }
 
 export interface PageDogEarHandlers {

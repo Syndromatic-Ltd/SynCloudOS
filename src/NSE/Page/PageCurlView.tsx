@@ -188,7 +188,8 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
       dogEar={!notepad && canTurn}
       dogEarLabel={forward ? "Next page" : "Previous page"}
       disabled={!canTurn || (state.turnDirection != null && state.turnDirection !== direction)}
-      interactive={reverseUncurl ? false : { edges: [leafEdge], edgeActivationSize: spread ? 140 : 120, snapThreshold: spread ? 0.34 : 0.18, preventScroll: true }}
+      // A notepad turns by swipe or button only, always as a whole turn, never under the finger.
+      interactive={notepad ? false : { edges: [leafEdge], edgeActivationSize: spread ? 140 : 120, snapThreshold: spread ? 0.34 : 0.18, preventScroll: true }}
       onProgressChange={bridge.progress}
       onTurnEnd={bridge.end}
     />;
