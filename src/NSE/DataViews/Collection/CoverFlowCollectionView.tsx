@@ -253,8 +253,9 @@ function aspectFillRect(imageAspect: number, itemAspect: number) {
 
 /** Points the camera: the selected item's centre is the orbit target, `cameraDistance` item widths away. */
 function aimCamera(scene: CoverFlowScene, layout: NSECollectionViewCoverFlowLayout) {
-  const itemHeight = Math.max(1, scene.height * layout.itemHeightFraction);
-  const itemWidth = itemHeight * layout.itemAspectRatio;
+  const widest = Math.max(1, scene.width * layout.itemWidthFraction);
+  const itemWidth = Math.min(Math.max(1, scene.height * layout.itemHeightFraction) * layout.itemAspectRatio, widest);
+  const itemHeight = itemWidth / layout.itemAspectRatio;
   const resized = itemWidth !== scene.itemWidth || itemHeight !== scene.itemHeight;
   scene.itemWidth = itemWidth;
   scene.itemHeight = itemHeight;

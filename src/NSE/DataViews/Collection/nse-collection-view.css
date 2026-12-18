@@ -64,7 +64,9 @@
   background-color: #050608;
   cursor: grab;
   user-select: none;
-  touch-action: pan-y;
+  /* A swipe that starts on the items browses them; it never scrolls the page under them, however it slants. */
+  touch-action: none;
+  overscroll-behavior: contain;
   isolation: isolate;
 }
 .nse-collection-container:has(>.nse-collection-view[data-nse-style="cover-flow"]),
