@@ -30,12 +30,16 @@ try {
   client=new Client({name:"installed-consumer-smoke",version:"1.0.0"});
   await client.connect(transport);
   const listed=await client.listTools();
-  assert.deepEqual(listed.tools.map(tool=>tool.name).sort(),["explain_error","inspect_project","lookup_sdk","scaffold","scaffold_theme","validate","validate_theme"]);
+  assert.deepEqual(listed.tools.map(tool=>tool.name).sort(),["act","check","close_device","explain_error","inspect","inspect_project","list_devices","list_scenarios","look","lookup_sdk","open_device","run_scenario","scaffold","scaffold_theme","trace","validate","validate_theme"]);
   async function call(name,input={}) {
     const response=await client.callTool({name,arguments:input});
     assert(!response.isError,JSON.stringify(response));
     return response.structuredContent ?? JSON.parse(response.content[0].text);
   }
+  // Playwright is an optional peer: without it, list_devices says how to add it rather than failing.
+  const devices=await call("list_devices");
+  assert(devices.profiles.length>0 || /playwright/u.test(devices.reason ?? ""),JSON.stringify(devices));
+  assert.deepEqual((await call("list_scenarios")).scenarios,[]);
   const inspected=await call("inspect_project");
   assert.equal(inspected.sdk.version,companion.version);
   assert.equal(inspected.sdk.buildReceipt.sourceSha256,consumer.sourceSha256);
@@ -115,7 +119,7 @@ try {
   const explained=await call("explain_error",{query:"NSE_CONTROLLER_DISPOSED"});
   assert.equal(explained.matches[0].code,"NSE_CONTROLLER_DISPOSED");
   assert.equal(stderr,"");
-  process.stdout.write(JSON.stringify({ok:true,sdkVersion:companion.version,tools:listed.tools.map(tool=>tool.name),archive:companion.archive,checks:["independent SDK tgz install","independent MCP tgz install","stdio listTools","inspect_project receipt","lookup_sdk installed declarations and docs","scaffold -> validate including tsc --noEmit and a jsdom launch","explain_error canonical code","custom theme scaffold and validation","authoring error fails validate","reasoned inline opt-out","static content tables and overflow warnings pass","renderer surfaces retain HUD control checks"]},null,2)+"\n");
+  process.stdout.write(JSON.stringify({ok:true,sdkVersion:companion.version,tools:listed.tools.map(tool=>tool.name),archive:companion.archive,checks:["independent SDK tgz install","independent MCP tgz install","stdio listTools","inspect_project receipt","lookup_sdk installed declarations and docs","scaffold -> validate including tsc --noEmit and a jsdom launch","explain_error canonical code","list_devices without the optional Playwright peer","list_scenarios","custom theme scaffold and validation","authoring error fails validate","reasoned inline opt-out","static content tables and overflow warnings pass","renderer surfaces retain HUD control checks"]},null,2)+"\n");
 } finally {
   await client?.close();
   rmSync(consumer.root,{recursive:true,force:true});

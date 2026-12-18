@@ -493,6 +493,9 @@ describe("developer MCP tools", () => {
       const response = await client.callTool({name:"inspect_project",arguments:{}});
       expect(response.isError).not.toBe(true);
       expect(response.structuredContent).toMatchObject({sdk:{version:sdkVersion}});
+      const scenarios = await client.callTool({name:"list_scenarios",arguments:{}});
+      expect(scenarios.isError).not.toBe(true);
+      expect(scenarios.structuredContent).toEqual({scenarios:[]});
     } finally {await client.close();}
   });
   it("opens a device, returns what it sees as an image, and closes it over stdio", async () => {
