@@ -99,6 +99,7 @@ export function WSStageLayer({
   activeAppId = null,
   stagingAppId = null,
   launchTransitionId = null,
+  boardPhase,
   presentationSettlementId = null,
   quickSwitchOpen = false,
   onQuickSwitchRequest,
@@ -111,6 +112,8 @@ export function WSStageLayer({
   activeAppId?: string | null;
   stagingAppId?: string | null;
   launchTransitionId?: string | null;
+  /** The Board's launch phase, when a Board is shown; launch styles read it from the stage. */
+  boardPhase?: string;
   presentationSettlementId?: string | null;
   quickSwitchOpen?: boolean;
   onQuickSwitchRequest?: () => void;
@@ -228,6 +231,7 @@ export function WSStageLayer({
     <div
       className="webspring-apps-container"
       data-multiswitching={hasMultiSwitch ? "true" : undefined}
+      data-board-phase={boardPhase}
       inert={applicationStageBlocked ? true : undefined}
       aria-hidden={applicationStageBlocked ? true : undefined}
       style={{ left: workArea.x, top: workArea.y, right: "auto", bottom: "auto", width: workArea.width, height: workArea.height,

@@ -22,6 +22,8 @@
 
 import { act, render, waitFor } from "@testing-library/react";
 import React from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SynCloudOSAppInfo } from "../../src/SynCloudOS/AppInfo/appInfoTypes";
 import { SynCloudOSProvider } from "../../src/SynCloudOSReact";
@@ -37,6 +39,24 @@ vi.mock("../../src/Webspring/WSStageWindowHost", () => ({
 
 describe("WSStageLayer modal domain", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it("marks the stage with the Board's launch phase, so launch styles need no :has() on the root", async () => {
+    const fixture = createWindowTestDependencies();
+    const stage = (boardPhase: "idle" | "launching") => <SynCloudOSProvider runtime={fixture.runtime}>
+      <WSStageLayer windowContentRegistry={new WindowContentRendererRegistry()} apps={{}} lifecycle={{}} boardPhase={boardPhase} />
+    </SynCloudOSProvider>;
+    const view = render(stage("launching"));
+    try {
+      const container = view.container.querySelector<HTMLElement>(".webspring-apps-container")!;
+      expect(container.dataset.boardPhase).toBe("launching");
+      view.rerender(stage("idle"));
+      expect(container.dataset.boardPhase).toBe("idle");
+    } finally { view.unmount(); await fixture.cleanup(); }
+    // A :has() on the root makes every launch-phase change re-check styles across the document.
+    const css = readFileSync(resolve(import.meta.dirname, "../../src/Webspring/WebspringHost.css"), "utf8");
+    expect(css).toContain('.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame *');
+    expect(css).not.toMatch(/:has\([^{]*(?:data-launch-phase|data-nse-presentation="launching")/u);
+  });
 
   it("keeps full-screen application views in the canonical work area as host chrome changes", async () => {
     const fixture = createWindowTestDependencies();

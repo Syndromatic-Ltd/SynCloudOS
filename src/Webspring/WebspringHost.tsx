@@ -366,6 +366,9 @@ export function WebspringHost({
     if (quickSwitchOpen && !canUseQuickSwitch) setQuickSwitchOpen(false);
   }, [canUseQuickSwitch, quickSwitchOpen]);
   const launchZoom = usingFallback ? WSBoardViewController.launchZoom : shell.launchZooms[presentation];
+  // The stage carries the Board's phase, so launch styles need no :has() on the root, which restyles the page.
+  const boardShown = Boolean(controller && model && viewActions && application && launcher && launcherWanted) &&
+    (LauncherClass === WSBoardViewController || LauncherClass.prototype instanceof WSBoardViewController);
   const applicationStage = <WebspringLaunchZoomContext.Provider value={launchZoom}><WSStageLayer
     windowContentRegistry={registry}
     apps={snapshot.appInfo}
@@ -375,6 +378,7 @@ export function WebspringHost({
     activeAppId={snapshot.application.activeAppId}
     stagingAppId={stagingAppId}
     launchTransitionId={snapshot.webspring.launchTransitionId}
+    boardPhase={boardShown ? model?.launchPhase : undefined}
     presentationSettlementId={snapshot.webspring.presentationSettlementId}
     quickSwitchOpen={quickSwitchOpen}
     onQuickSwitchRequest={toggleQuickSwitch}

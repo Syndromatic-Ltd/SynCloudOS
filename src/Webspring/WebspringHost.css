@@ -967,9 +967,9 @@
 .webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *,
 .webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *::before,
 .webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *::after,
-:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame *,
-:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame *::before,
-:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame *::after,
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame *,
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame *::before,
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame *::after,
 :root[data-nse-modal-open="true"] .webspring-apps-container *,
 :root[data-nse-modal-open="true"] .webspring-apps-container *::before,
 :root[data-nse-modal-open="true"] .webspring-apps-container *::after {
@@ -1055,19 +1055,18 @@
    shrink so mobile browsers scale the frame smoothly instead of re-rasterizing
    DOM content on every frame. */
 .webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) > .webspring-app-view-surface,
-:where(:root):has(.webspring-view[data-launch-phase="launching"], [data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-surface {
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-surface {
   will-change: transform, opacity;
 }
 
-/* The stage is the launcher's sibling, so it reads the launch phase through :has(). */
-:where(:root):has(.webspring-view[data-launch-phase="launching"]) .webspring-app-view-frame,
-:where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
+/* The stage carries the Board's launch phase; a :has() on the root would restyle the whole page. */
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame {
   animation: webspring-launch-frame-blackout 240ms 240ms linear both;
 }
 
 /* On the Board the wallpaper stays visible while the app grows out of its
    icon, and darkens only as the zoom lands. Total 440ms matches launchCompletionDelay. */
-:where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame {
   animation-duration: 180ms;
   animation-delay: 260ms;
 }
@@ -1084,8 +1083,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(:root):has(.webspring-view[data-launch-phase="launching"]) .webspring-app-view-frame,
-  :where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
+  .webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame {
     animation-duration: 120ms;
     animation-delay: 0ms;
   }
