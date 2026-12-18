@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { closeAllSessions } from "../../scripts/developer-mcp/sessions.mjs";
+import { closeAllSessions, registerDeviceConnector } from "../../scripts/developer-mcp/sessions.mjs";
+import { androidConnector } from "../../scripts/developer-mcp/devices/android.mjs";
+import { iphoneConnector } from "../../scripts/developer-mcp/devices/ios.mjs";
 import { listScenarios, runScenario } from "../../scripts/developer-mcp/scenarios.mjs";
 import { servePages } from "../fixtures/developer-mcp/serve-pages.mjs";
 
@@ -57,6 +59,23 @@ describe("scenarios", () => {
     }
     expect(report.ok).toBe(true);
   }, 120_000);
+
+  it("runs only phones that are ready, skips the rest with their hint, and serves a real iPhone on the LAN", async () => {
+    setup();
+    write("plain", { name: "plain", description: "Looks.", devices: ["desktop"], session: { url: pages.url + "launcher.html" }, steps: [{ look: "start" }] });
+    const opened: any[] = [];
+    registerDeviceConnector("android", { list: async () => ({ devices: [{ id: "S1", model: "Pixel", state: "unauthorized", hint: "Accept the USB debugging prompt on the phone." }] }), open: async () => { throw new Error("should not open"); } });
+    registerDeviceConnector("iphone", { list: async () => ({ devices: [{ id: "U1", model: "iPhone", state: "device" }] }), open: async (args: any) => { opened.push(args.options); throw new Error("stand-in phone"); } });
+    try {
+      const result = await runScenario({ projectRoot: project, names: ["plain"] });
+      expect(result.runs.map((run: any) => run.device)).toEqual(["desktop", "iphone:U1"]);
+      expect(result.skipped).toEqual([{ device: "android:S1", reason: "Accept the USB debugging prompt on the phone." }]);
+      expect(opened[0]).toMatchObject({ exposure: "lan" });
+    } finally {
+      registerDeviceConnector("android", androidConnector);
+      registerDeviceConnector("iphone", iphoneConnector);
+    }
+  }, 60_000);
 
   it("stops a device whose step never settles, with what was pending, and still runs the next device", async () => {
     setup();

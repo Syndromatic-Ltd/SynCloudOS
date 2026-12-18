@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { closeAllSessions, closeSession, getSession, openSession, registerDeviceConnector } from "../../scripts/developer-mcp/sessions.mjs";
-import { listIPhones, openIPhone } from "../../scripts/developer-mcp/devices/ios.mjs";
+import { listIPhones, openIPhone, startSafariDriver } from "../../scripts/developer-mcp/devices/ios.mjs";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==";
 
@@ -45,7 +45,7 @@ describe("real iPhone over Safari's WebDriver", () => {
     const startDriver = async () => ({ url: driverUrl, stop: async () => {} });
     registerDeviceConnector("iphone", {
       list: async () => ({ devices: [{ id: "00008110-TEST", model: "Test iPhone", state: "device" }] }),
-      open: (args: any) => openIPhone({ ...args, startDriver, lanAddress: "192.168.1.20" }),
+      open: (args: any) => openIPhone({ ...args, startDriver, lanAddress: "192.168.1.20", platform: "darwin" }),
     });
   });
   afterEach(async () => { await closeAllSessions(); requests.length = 0; });
@@ -54,6 +54,17 @@ describe("real iPhone over Safari's WebDriver", () => {
   it("says a Mac is needed anywhere else", async () => {
     if (process.platform === "darwin") return;
     expect(await listIPhones()).toEqual({ devices: [], reason: "Real iPhone sessions need a Mac (Safari's remote automation)." });
+  });
+
+  it("refuses to open a real iPhone anywhere but a Mac, before starting anything", async () => {
+    let started = false;
+    const attempt = openIPhone({ id: "x", url: "http://192.168.1.20:5173/", options: { exposure: "lan" }, platform: "win32", startDriver: async () => { started = true; return { url: driverUrl, stop: async () => {} }; } });
+    await expect(attempt).rejects.toThrow("Real iPhone sessions need a Mac (Safari's remote automation).");
+    expect(started).toBe(false);
+  });
+
+  it("reports a safaridriver that cannot be started instead of crashing the server", async () => {
+    await expect(startSafariDriver("syncloudos-no-such-safaridriver")).rejects.toThrow(/safaridriver could not start/u);
   });
 
   it("asks Safari for the phone by UDID and opens the page at the computer's LAN address with the probe on", async () => {

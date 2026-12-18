@@ -244,7 +244,7 @@
   // ---- Invariant rules. They compare geometry with geometry in this page, never with a look.
   const hooked = element => element.closest("[data-nse-control],[data-nse-part]");
   const hostOf = element => element.parentElement?.closest("[data-nse-control],[data-nse-part]") ?? null;
-  const BAR_SELECTOR = '[data-nse-control="toolbar"],[data-nse-control="menu-bar"],[data-nse-part="toolbar-row"],[data-nse-part="floating-titlebar"],[data-nse-part="titlebar-accessories"],[data-nse-control="tab-view"] > [data-nse-part="header"],[role="navigation"],[role="banner"]';
+  const BAR_SELECTOR = '[data-nse-control="toolbar"],[data-nse-control="menu-bar"],[data-nse-part="toolbar-row"],[data-nse-part="floating-titlebar"],[data-nse-part="titlebar-accessories"],[data-nse-control="tab-view"] > [data-nse-part="header"],[data-nse-control="tab-view"][data-nse-part="header"],[data-nse-control="window"][data-nse-part="header"],[role="navigation"],[role="banner"]';
   const barOf = element => element.closest(BAR_SELECTOR);
   function where(element) {
     const owner = hooked(element) ?? element;
@@ -252,10 +252,11 @@
     return { control: control?.getAttribute("data-nse-control") ?? undefined, part: owner.getAttribute("data-nse-part") ?? undefined, name: accessibleName(owner) ?? undefined, tag: element.tagName.toLowerCase() };
   }
   const label = element => { const w = where(element); return [w.control, w.part].filter(Boolean).join(".") || w.tag; };
-  function displayed(element) {
+  // Bars may be aria-hidden surfaces that still paint over content, so they skip the aria test.
+  function displayed(element, ignoreAria = false) {
     for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.display === "none" || style.visibility === "hidden" || node.hidden || node.getAttribute("aria-hidden") === "true") return false;
+      if (style.display === "none" || style.visibility === "hidden" || node.hidden || (!ignoreAria && node.getAttribute("aria-hidden") === "true")) return false;
     }
     return true;
   }
@@ -339,6 +340,14 @@
         }
         if (clipper === "scroll") continue;
         const box = clipper ? innerBox(clipper) : innerBox(owner);
+        if (clipper) {
+          // A collapsed box, a line clamp or text wholly outside its clip (a slide off to the side) is hidden on purpose.
+          const [start, end] = axis === "x" ? ["left", "right"] : ["top", "bottom"];
+          if (box[end] - box[start] <= 0) continue;
+          const clamp = getComputedStyle(clipper).getPropertyValue("-webkit-line-clamp");
+          if (axis === "y" && clamp && clamp !== "none") continue;
+          if (!lines.some(line => line[end] > box[start] && line[start] < box[end])) continue;
+        }
         const amount = overrun(lines, box, axis);
         // Glyphs may overhang a tight line box; visible text overflows only once a quarter of the font is out.
         const tolerance = !clipper && axis === "y" ? Math.max(1, parseFloat(style.fontSize) * 0.25) : 1;
@@ -420,14 +429,22 @@
     }
   }
 
-  function atRest(element) {
-    if (scrollX || scrollY) return false;
-    for (let node = element.parentElement; node; node = node.parentElement) if (node.scrollTop || node.scrollLeft) return false;
-    return true;
+  // Content may sit under a top bar until scrolled back, or under a bottom bar until scrolled on; only what no scroll can free counts.
+  function stuckUnder(element, bar) {
+    if (scrollX) return false;
+    const b = bar.getBoundingClientRect();
+    const atBottom = b.top + b.height / 2 > innerHeight / 2;
+    const scrollers = [];
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (node.scrollLeft) return false;
+      if (scrollsAxis(getComputedStyle(node), "y") && node.scrollHeight > node.clientHeight + 1) scrollers.push(node);
+    }
+    if (document.scrollingElement) scrollers.push(document.scrollingElement);
+    return !scrollers.some(node => atBottom ? node.scrollTop + node.clientHeight < node.scrollHeight - 1 : node.scrollTop > 0);
   }
   function occludedRule(add) {
     const bars = [...document.querySelectorAll(BAR_SELECTOR)].filter(bar => {
-      if (!displayed(bar)) return false;
+      if (!displayed(bar, true)) return false;
       for (let node = bar; node; node = node.parentElement) { const position = getComputedStyle(node).position; if (position === "fixed" || position === "sticky") return true; }
       return false;
     });
@@ -438,17 +455,17 @@
       return bars.find(bar => bar.contains(hit) && !bar.contains(element)) ?? null;
     };
     for (const element of document.querySelectorAll(INTERACTIVE)) {
-      if (!displayed(element) || barOf(element) || !atRest(element)) continue;
+      if (!displayed(element) || barOf(element)) continue;
       const box = element.getBoundingClientRect();
       if (box.width <= 0 || box.height <= 0 || box.bottom < 0 || box.top > innerHeight) continue;
       const bar = covering(box.left + box.width / 2, box.top + box.height / 2, element);
-      if (bar) add("content.occluded", "error", element, `${label(element)}${accessibleName(element) ? ` "${accessibleName(element)}"` : ""} sits under ${label(bar)}.`);
+      if (bar && stuckUnder(element, bar)) add("content.occluded", "error", element, `${label(element)}${accessibleName(element) ? ` "${accessibleName(element)}"` : ""} sits under ${label(bar)}.`);
     }
     for (const sheet of document.querySelectorAll('[data-nse-part="sheet"]')) {
-      if (!displayed(sheet) || !atRest(sheet)) continue;
+      if (!displayed(sheet)) continue;
       const box = sheet.getBoundingClientRect();
       const bar = covering(box.left + box.width / 2, box.top + 2, sheet);
-      if (bar) add("content.occluded", "error", sheet, `The top edge of the sheet is under ${label(bar)}.`);
+      if (bar && stuckUnder(sheet, bar)) add("content.occluded", "error", sheet, `The top edge of the sheet is under ${label(bar)}.`);
     }
   }
 

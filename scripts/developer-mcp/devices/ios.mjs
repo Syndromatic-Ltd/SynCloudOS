@@ -50,18 +50,22 @@ const freePort = () => new Promise(done => {
   server.listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => done(port)); });
 });
 
-async function startSafariDriver() {
+export async function startSafariDriver(command = "safaridriver") {
   const port = await freePort();
-  const child = spawn("safaridriver", ["--port", String(port)], { stdio: "ignore" });
+  const child = spawn(command, ["--port", String(port)], { stdio: "ignore" });
+  // A missing binary arrives as an 'error' event, which would otherwise take the whole server down.
+  let failure = null;
+  child.once("error", error => { failure = error; });
   const url = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + 10_000;
   while (Date.now() < deadline) {
+    if (failure) throw new Error(`safaridriver could not start (${failure.code ?? failure.message}). ${ENABLE}`);
     if (child.exitCode !== null) break;
     if (await fetch(`${url}/status`).then(response => response.ok, () => false)) return { url, stop: async () => { child.kill(); } };
     await new Promise(done => setTimeout(done, 150));
   }
   child.kill();
-  throw new Error(`safaridriver did not start. ${ENABLE}`);
+  throw new Error(`safaridriver could not start. ${ENABLE}`);
 }
 
 /** The first private IPv4 address, which a phone on the same Wi-Fi can reach. */
@@ -75,7 +79,8 @@ export function lanAddress() {
 const isLoopback = hostname => ["127.0.0.1", "localhost", "[::1]"].includes(hostname);
 
 /** Drive Safari on a real iPhone through safaridriver; the page must be reachable from the phone. */
-export async function openIPhone({ id, url, options, startDriver = startSafariDriver, lanAddress: address = lanAddress() }) {
+export async function openIPhone({ id, url, options, startDriver = startSafariDriver, lanAddress: address = lanAddress(), platform = process.platform }) {
+  if (platform !== "darwin") throw new Error(NEEDS_MAC);
   const target = new URL(url);
   const approximations = [];
   if (isLoopback(target.hostname)) {

@@ -43,6 +43,9 @@ describe("invariant checks", () => {
     ["part-escapes-owner.html", "part.escapes-owner"],
     ["control-collapsed.html", "control.collapsed"],
     ["content-occluded.html", "content.occluded"],
+    ["window-header-occluded.html", "content.occluded"],
+    ["window-header-oversized.html", "text.oversized"],
+    ["bottom-bar-occluded.html", "content.occluded"],
     ["page-errors.html", "page.errors"],
   ])("%s fires exactly %s", async (page, rule) => {
     const session = await open(page);
@@ -66,6 +69,11 @@ describe("invariant checks", () => {
     const pitch = page === "clean-a.html" ? 28 : 32;
     const result = await check(session, { params: { "grid.baseline": { selector: "#ruled", pitch, origin } } });
     expect(result.findings).toEqual([]);
+  }, 60_000);
+
+  it.each([["android"], ["iphone"]])("does not flag content under a bottom bar that scrolling moves clear, on %s", async profile => {
+    const session = await open("clean-bottom-bar.html", profile);
+    expect((await check(session, {})).findings).toEqual([]);
   }, 60_000);
 
   it("moves a finding the page allows on purpose into allowed, with its reason", async () => {

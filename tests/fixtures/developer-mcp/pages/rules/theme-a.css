@@ -3,7 +3,7 @@ body { margin: 0; font: 13px/18px system-ui, sans-serif; }
 .bar { position: fixed; top: 0; left: 0; right: 0; height: 28px; display: flex; align-items: center; justify-content: center; z-index: 5; }
 .bar [data-nse-part="backdrop"] { position: absolute; inset: 0; background: rgba(240,240,240,.9); }
 .bar [data-nse-part="shadow"] { position: absolute; left: 0; right: 0; top: 1px; bottom: -1px; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
-.bar [data-nse-part="title"] { position: relative; font-weight: 600; }
+.bar [data-nse-part="title"] { position: relative; margin: 0; font: 600 13px/18px system-ui, sans-serif; }
 #scroller { position: fixed; inset: 0; overflow: auto; padding-top: 28px; }
 .spacer { height: 40px; }
 button { display: block; margin: 8px 12px; min-height: 24px; min-width: 24px; font: inherit; }
@@ -21,3 +21,7 @@ button { display: block; margin: 8px 12px; min-height: 24px; min-width: 24px; fo
 .colophon { position: absolute; left: 0; bottom: 0; margin: 0; font-size: 11px; }
 .article { width: 230px; margin: 8px 12px; white-space: pre-wrap; font: 15px/21px Georgia, serif; }
 .tail { height: 400px; }
+.clamp { width: 200px; margin: 8px 12px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.carousel { display: flex; width: 200px; margin: 8px 12px; overflow: hidden; }
+.slide { flex: 0 0 200px; }
+.collapsed { height: 0; overflow: hidden; }

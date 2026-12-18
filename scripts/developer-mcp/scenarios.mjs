@@ -81,7 +81,9 @@ async function runOnDevice(projectRoot, scenario, device) {
   let sessionId;
   try {
     const { path, ...session } = scenario.session ?? {};
-    ({ sessionId } = await openSession({ projectRoot, ...session, profile: device }));
+    // A real iPhone cannot reach this computer's loopback, so its dev server is served on the LAN.
+    const exposure = /^iphone:/u.test(device) && !device.endsWith(":inApp") ? { exposure: "lan" } : {};
+    ({ sessionId } = await openSession({ projectRoot, ...session, ...exposure, profile: device }));
     const live = getSession(sessionId);
     run.environment = live.environment;
     if (path) await live.page.goto(new URL(path, live.url).href);
@@ -142,7 +144,10 @@ export async function runScenario({ projectRoot = process.cwd(), names, devices 
   }) : loaded;
   const broken = chosen.filter(entry => entry.errors.length);
   if (broken.length) throw new Error(broken.map(entry => `${entry.file}: ${entry.errors.join(" ")}`).join("\n"));
-  const connected = devices ? [] : (await listDevices({ projectRoot })).connected.map(device => device.profile);
+  // A phone that is plugged in but not ready would fail every run; report it once instead.
+  const found = devices ? [] : (await listDevices({ projectRoot })).connected;
+  const connected = found.filter(device => device.state === "device").map(device => device.profile);
+  const skipped = found.filter(device => device.state !== "device").map(device => ({ device: device.profile, reason: device.hint ?? `The phone is ${device.state}.` }));
   const runs = [];
   const inlineImages = [];
   for (const { scenario } of chosen) {
@@ -152,5 +157,5 @@ export async function runScenario({ projectRoot = process.cwd(), names, devices 
       if (!run.ok && lastImage && inlineImages.length < INLINE_IMAGE_LIMIT) inlineImages.push(lastImage);
     }
   }
-  return { ok: runs.every(run => run.ok), runs, inlineImages };
+  return { ok: runs.every(run => run.ok), runs, ...(skipped.length ? { skipped } : {}), inlineImages };
 }
