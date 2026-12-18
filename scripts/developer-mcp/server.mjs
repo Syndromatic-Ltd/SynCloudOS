@@ -14,6 +14,7 @@ import { inspectTree, look } from "./observe.mjs";
 import { act, STEP_KINDS } from "./act.mjs";
 import { check, RULES } from "./rules.mjs";
 import { trace } from "./trace.mjs";
+import { listScenarios, runScenario } from "./scenarios.mjs";
 const manifest=JSON.parse(readFileSync(new URL("../../package.json",import.meta.url),"utf8"));
 const args=process.argv.slice(2);
 if (args.length && (args.length!==2 || args[0]!=="--project")) {
@@ -34,6 +35,10 @@ if (args.length && (args.length!==2 || args[0]!=="--project")) {
     server.registerTool(name,{description,inputSchema,annotations:{readOnlyHint,destructiveHint:false,openWorldHint}},async input=>{
       try {
         const value=await handler({projectRoot,...input});
+        if (value?.inlineImages) {
+          const {inlineImages,...rest}=value;
+          return {content:[...inlineImages.map(image=>({type:"image",data:image.data,mimeType:image.mimeType})),{type:"text",text:JSON.stringify(rest,null,2)}],structuredContent:rest};
+        }
         return value?.image ? imageResult(value) : result(value);
       }
       catch (error) {return {isError:true,content:[{type:"text",text:error instanceof Error?error.message:String(error)}]};}
@@ -72,6 +77,9 @@ if (args.length && (args.length!==2 || args[0]!=="--project")) {
     {...common,...session,rules:z.array(z.enum(RULES)).optional(),params:z.record(z.string(),z.record(z.string(),z.unknown())).optional()},input=>check(getSession(input.sessionId),input),true);
   register("trace","Start or stop a named recording around what you do with act. Stopping returns frames, dropped frames, the longest frame, long tasks with the scripts behind them (Chromium), which animations and SynCloudOS phases (launch staging and opening, page drawing) each long task landed in, marks, layout shift and resources, led by a one-line headline. timing is real only on a connected phone; emulated timings are relative.",
     {...common,...session,action:z.enum(["start","stop"]),name:z.string().min(1).default("trace")},input=>trace(getSession(input.sessionId),input),true);
+  register("list_scenarios","List the project's saved scenarios (scenarios/*.scenario.json): name, description, devices and any schema errors.",common,listScenarios,true);
+  register("run_scenario","Replay saved scenarios on each of their devices (default android, iphone and Android in-app) plus any connected phone, opening and closing a session per device. Returns per-device steps, findings, traces and expectations; timing budgets from emulation come back as not-measured-on-phone. The last look of up to four failing runs is returned as images.",
+    {...common,names:z.array(z.string()).optional(),devices:z.array(z.string()).optional().describe("Override the scenarios' devices.")},runScenario,true,true);
   const shutdown=()=>closeAllSessions().catch(()=>{});
   process.stdin.on("end",shutdown);
   process.on("SIGINT",()=>{shutdown().finally(()=>process.exit(130));});

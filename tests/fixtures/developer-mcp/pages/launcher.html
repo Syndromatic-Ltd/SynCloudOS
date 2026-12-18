@@ -26,7 +26,10 @@ body { margin: 0; font: 14px/20px system-ui, sans-serif; }
       apps: () => apps,
       launch: async id => { window.launched.push("route:" + id); return { ok: true }; },
       launchState: () => ({ phase: "idle", active: null }),
-      settled: () => ({ settled: true, pending: { animations: [], fonts: "loaded", launches: 0 } }),
+      settled: () => {
+        const running = document.getAnimations().filter(animation => animation.playState === "running").map(animation => animation.animationName);
+        return { settled: running.length === 0, pending: { animations: running, fonts: "loaded", launches: 0 } };
+      },
     };
   }
   document.getElementById("notes-icon").addEventListener("click", () => window.launched.push("icon:com.example.notes"));

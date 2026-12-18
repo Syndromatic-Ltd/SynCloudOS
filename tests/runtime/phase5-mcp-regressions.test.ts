@@ -201,5 +201,14 @@ describe("Phase 5 — Beta 3 Developer MCP & Validator DX", () => {
     expect(badReport.browserLaunch.ran).toBe(true);
     expect(badReport.ok).toBe(false);
     expect(badReport.findings.some((f: { rule: string }) => f.rule === "browser.launch.layout")).toBe(true);
+
+    put("src/main.ts", [
+      'document.getElementById("root")!.innerHTML = `<div data-nse-control="window" style="width:100vw;height:100vh;"><div data-nse-control="box" style="width:60px"><span data-nse-part="title" style="white-space:nowrap">Far too long for its box</span></div></div>`;',
+      'console.error("fixture failure");',
+    ].join("\n"));
+    const checkedReport = await runBrowserLaunchCheck(project);
+    expect(checkedReport.viewports.map((viewport: { name: string; width: number }) => [viewport.name, viewport.width])).toEqual([["desktop", 1280], ["mobile", 390]]);
+    expect(checkedReport.findings.some((f: { rule: string; message: string }) => f.rule === "browser.launch.error" && f.message.includes("fixture failure"))).toBe(true);
+    expect(checkedReport.findings.find((f: { rule: string }) => f.rule === "text.overflow")).toMatchObject({ severity: "warning", message: expect.stringContaining("[desktop 1280x800]") });
   }, 90000);
 });

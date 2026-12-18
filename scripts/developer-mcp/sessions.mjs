@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { describeProfiles, resolveProfile } from "./devices/profiles.mjs";
 import { createPlaywrightPage } from "./devices/playwright-page.mjs";
-import { resolveFromProjectOrTool } from "./launch-check.mjs";
+import { resolveFromProjectOrTool } from "./resolve-tool.mjs";
 
 const sessions = new Map();
 const servers = new Map();

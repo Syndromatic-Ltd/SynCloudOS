@@ -11,6 +11,8 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { format } from "node:util";
+import { resolveFromProjectOrTool } from "./resolve-tool.mjs";
+export { resolveFromProjectOrTool };
 
 const TIMEOUT_MS = (() => {
   const raw = Number(process.env.SYNCLOUDOS_LAUNCH_TIMEOUT_MS);
@@ -69,14 +71,7 @@ export async function runLaunchCheck(root) {
   return { ran: true, entry, limits: LIMITS, ...(report.diagnostics ? { diagnostics: report.diagnostics } : {}), findings };
 }
 
-export function resolveFromProjectOrTool(root, specifier) {
-  for (const base of [resolve(root, "package.json"), fileURLToPath(import.meta.url)]) {
-    try { return createRequire(base).resolve(specifier); } catch {}
-  }
-  return null;
-}
-
-/** Runs a real-browser Playwright Chromium smoke check at desktop (1280x800) and mobile (390x844). */
+/** Runs the real-browser launch check at desktop (1280x800) and mobile (390x844) through device sessions. */
 export async function runBrowserLaunchCheck(root) {
   const vitePath = resolveFromProjectOrTool(root, "vite");
   const playwrightPath = resolveFromProjectOrTool(root, "playwright");
@@ -87,89 +82,71 @@ export async function runBrowserLaunchCheck(root) {
   const entry = hostEntryFor(root);
   if (!entry) return { ran: false, reason: "No module script in index.html names the host entry.", findings: [] };
   const file = entry.replace(/^\//u, "");
-  const { createServer } = await import(pathToFileURL(vitePath).href);
-  const { chromium } = await import(pathToFileURL(playwrightPath).href);
+  const { closeSession, getSession, openSession } = await import("./sessions.mjs");
+  const { check } = await import("./rules.mjs");
   const findings = [];
   const viewports = [];
-  let server;
-  let browser;
+  const targets = [
+    { name: "desktop", profile: "legacy-desktop", width: 1280, height: 800 },
+    { name: "mobile", profile: "legacy-mobile", width: 390, height: 844 },
+  ];
   try {
-    server = await createServer({ root, logLevel: "silent", server: { host: "127.0.0.1", port: 0, strictPort: false } });
-    await server.listen();
-    const address = server.httpServer?.address();
-    const url = server.resolvedUrls?.local?.[0] ?? (typeof address === "object" && address ? `http://127.0.0.1:${address.port}/` : null);
-    if (!url) return { ran: false, reason: "Vite dev server did not report a local address.", findings: [] };
-    browser = await chromium.launch({ headless: true });
-    const targets = [
-      { name: "desktop", width: 1280, height: 800 },
-      { name: "mobile", width: 390, height: 844 },
-    ];
     for (const target of targets) {
-      const context = await browser.newContext({ viewport: { width: target.width, height: target.height } });
-      const page = await context.newPage();
-      const errors = [];
-      page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
-      page.on("console", message => {
-        if (message.type() === "error") {
-          const text = message.text();
-          if (!/favicon\.ico/iu.test(text)) errors.push(`console.error: ${text}`);
-        }
-      });
+      const label = `[${target.name} ${target.width}x${target.height}]`;
+      const { sessionId } = await openSession({ projectRoot: root, profile: target.profile });
       try {
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-        await page.waitForFunction(() => {
-          const rootEl = document.getElementById("root");
-          return Boolean(rootEl && (rootEl.childElementCount > 0 || (rootEl.textContent ?? "").trim().length > 0));
-        }, null, { timeout: 10000 }).catch(() => {});
-        await page.waitForTimeout(500);
-        const snapshot = await page.evaluate(() => {
-          const squash = (value) => (value ?? "").replace(/\s+/gu, " ").trim();
-          const alertEl = document.querySelector(".syncloudos-system-alert");
-          const alertText = alertEl ? squash(alertEl.textContent).slice(0, 500) : "";
-          const rootEl = document.getElementById("root");
-          const primaryEl = document.querySelector('[data-nse-control="window"], .syncloudos-stage-viewport, .syncloudos-stage-surface, #root > *') ?? rootEl;
-          const rootRect = rootEl ? rootEl.getBoundingClientRect() : { width: 0, height: 0 };
-          const primaryRect = primaryEl ? primaryEl.getBoundingClientRect() : { width: 0, height: 0 };
-          const stageEl = document.querySelector(".syncloudos-stage-viewport, .syncloudos-stage-shell");
-          const stageInfo = stageEl ? (() => {
-            const style = getComputedStyle(stageEl);
-            const rect = stageEl.getBoundingClientRect();
-            return { present: true, position: style.position, width: Math.round(rect.width), height: Math.round(rect.height) };
-          })() : { present: false, position: "", width: 0, height: 0 };
-          return {
-            stopped: Boolean(alertEl),
-            alertText,
-            rootRect: { width: Math.round(rootRect.width), height: Math.round(rootRect.height) },
-            primaryRect: { width: Math.round(primaryRect.width), height: Math.round(primaryRect.height) },
-            stageInfo,
-          };
-        });
+        const session = getSession(sessionId);
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline) {
+          if (await session.page.evaluate(ROOT_READY).catch(() => false)) break;
+          await new Promise(done => setTimeout(done, 100));
+        }
+        await new Promise(done => setTimeout(done, 500));
+        const snapshot = await session.page.evaluate(LAUNCH_SNAPSHOT);
+        const errors = session.page.driverErrors();
         viewports.push({ name: target.name, width: target.width, height: target.height, primaryRect: snapshot.primaryRect, stageInfo: snapshot.stageInfo, errors: errors.length });
-        for (const err of errors) {
-          findings.push({ file, line: 1, rule: "browser.launch.error", message: `[${target.name} ${target.width}x${target.height}] ${err}` });
-        }
-        if (snapshot.stopped) {
-          findings.push({ file, line: 1, rule: "browser.launch.stopped", message: `[${target.name} ${target.width}x${target.height}] The application showed a system alert in Chromium: "${snapshot.alertText}"` });
-        }
+        for (const error of errors) findings.push({ file, line: 1, rule: "browser.launch.error", message: `${label} ${error}` });
+        if (snapshot.stopped) findings.push({ file, line: 1, rule: "browser.launch.stopped", message: `${label} The application showed a system alert in Chromium: "${snapshot.alertText}"` });
         if (snapshot.primaryRect.width <= 0 || snapshot.primaryRect.height <= 0) {
-          findings.push({ file, line: 1, rule: "browser.launch.layout", message: `[${target.name} ${target.width}x${target.height}] Primary application content rendered with zero bounds (${snapshot.primaryRect.width}x${snapshot.primaryRect.height}). Ensure @syndromatic/syncloudos/browser/styles.css is imported and the root container fills the viewport.` });
+          findings.push({ file, line: 1, rule: "browser.launch.layout", message: `${label} Primary application content rendered with zero bounds (${snapshot.primaryRect.width}x${snapshot.primaryRect.height}). Missing host or stage CSS can collapse the application viewport.` });
         }
         if (snapshot.stageInfo.present && (snapshot.stageInfo.width <= 0 || snapshot.stageInfo.height <= 0 || (snapshot.stageInfo.position !== "fixed" && snapshot.stageInfo.height < 100))) {
-          findings.push({ file, line: 1, rule: "browser.launch.styles", message: `[${target.name} ${target.width}x${target.height}] Stage viewport styles appear missing or collapsed (position=${snapshot.stageInfo.position || "static"}, ${snapshot.stageInfo.width}x${snapshot.stageInfo.height}). Import @syndromatic/syncloudos/browser/styles.css.` });
+          findings.push({ file, line: 1, rule: "browser.launch.styles", message: `${label} Stage viewport styles appear missing or collapsed (position=${snapshot.stageInfo.position || "static"}, ${snapshot.stageInfo.width}x${snapshot.stageInfo.height}). Import @syndromatic/syncloudos/browser/styles.css or the Webspring host CSS.` });
         }
+        // The breakage rules join as warnings, so a launch that passed before still passes.
+        const checked = await check(session, { rules: ["text.overflow", "text.clipped", "text.oversized", "layer.misaligned", "part.escapes-owner", "content.occluded"] });
+        for (const finding of checked.findings) findings.push({ file, line: 1, rule: finding.rule, severity: "warning", message: `${label} ${finding.message}` });
       } finally {
-        await context.close();
+        await closeSession(sessionId);
       }
     }
     return { ran: true, entry, viewports, findings };
   } catch (error) {
     findings.push({ file, line: 1, rule: "browser.launch.failed", message: `Real-browser launch check failed: ${describe(error)}` });
     return { ran: true, entry, viewports, findings };
-  } finally {
-    try { await browser?.close(); } catch {}
-    try { await server?.close(); } catch {}
   }
 }
+
+const ROOT_READY = `() => {
+  const rootEl = document.getElementById("root");
+  return Boolean(rootEl && (rootEl.childElementCount > 0 || (rootEl.textContent ?? "").trim().length > 0));
+}`;
+
+const LAUNCH_SNAPSHOT = `() => {
+  const squash = (value) => (value ?? "").replace(/\\s+/gu, " ").trim();
+  const alertEl = document.querySelector(".syncloudos-system-alert");
+  const alertText = alertEl ? squash(alertEl.textContent).slice(0, 500) : "";
+  const rootEl = document.getElementById("root");
+  const primaryEl = document.querySelector('[data-nse-control="window"], .syncloudos-stage-viewport, .syncloudos-stage-surface, #root > *') ?? rootEl;
+  const primaryRect = primaryEl ? primaryEl.getBoundingClientRect() : { width: 0, height: 0 };
+  const stageEl = document.querySelector(".syncloudos-stage-viewport, .syncloudos-stage-shell");
+  const stageInfo = stageEl ? (() => {
+    const style = getComputedStyle(stageEl);
+    const rect = stageEl.getBoundingClientRect();
+    return { present: true, position: style.position, width: Math.round(rect.width), height: Math.round(rect.height) };
+  })() : { present: false, position: "", width: 0, height: 0 };
+  return { stopped: Boolean(alertEl), alertText, primaryRect: { width: Math.round(primaryRect.width), height: Math.round(primaryRect.height) }, stageInfo };
+}`;
 
 function describe(error) {
   const parts = [];
