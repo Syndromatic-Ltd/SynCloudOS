@@ -13,6 +13,7 @@ import { closeAllSessions, closeSession, getSession, listDevices, openSession } 
 import { inspectTree, look } from "./observe.mjs";
 import { act, STEP_KINDS } from "./act.mjs";
 import { check, RULES } from "./rules.mjs";
+import { trace } from "./trace.mjs";
 const manifest=JSON.parse(readFileSync(new URL("../../package.json",import.meta.url),"utf8"));
 const args=process.argv.slice(2);
 if (args.length && (args.length!==2 || args[0]!=="--project")) {
@@ -69,6 +70,8 @@ if (args.length && (args.length!==2 || args[0]!=="--project")) {
     {...common,...session,steps:z.array(step).min(1).max(50)},input=>act(getSession(input.sessionId),input.steps),false);
   register("check","Run theme-neutral breakage rules on the session's current screen. They compare geometry with geometry in the page, never with a look, so any theme passes when nothing is broken: text.overflow, text.clipped, text.oversized (text too big for its bar), text.min-font (under 8px, which in-app browsers enlarge), layer.misaligned (a bar's blur, shadow or backdrop layer shifted off it), part.escapes-owner (a fill or knob past its track), control.collapsed (and touch targets under the contract minimum), content.occluded (under a fixed bar while at rest), grid.baseline (lines off a ruling; params {selector, pitch, origin|originProperty, tolerance}), page.errors. An element may opt out with data-syncloudos-allow=\"rule: reason\"; those come back under allowed.",
     {...common,...session,rules:z.array(z.enum(RULES)).optional(),params:z.record(z.string(),z.record(z.string(),z.unknown())).optional()},input=>check(getSession(input.sessionId),input),true);
+  register("trace","Start or stop a named recording around what you do with act. Stopping returns frames, dropped frames, the longest frame, long tasks with the scripts behind them (Chromium), which animations and SynCloudOS phases (launch staging and opening, page drawing) each long task landed in, marks, layout shift and resources, led by a one-line headline. timing is real only on a connected phone; emulated timings are relative.",
+    {...common,...session,action:z.enum(["start","stop"]),name:z.string().min(1).default("trace")},input=>trace(getSession(input.sessionId),input),true);
   const shutdown=()=>closeAllSessions().catch(()=>{});
   process.stdin.on("end",shutdown);
   process.on("SIGINT",()=>{shutdown().finally(()=>process.exit(130));});

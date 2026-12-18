@@ -484,6 +484,59 @@
     return { findings, allowed };
   };
 
+  // ---- Trace recorder: frames from requestAnimationFrame, animations sampled each frame, and the browser's timing entries.
+  const recordings = new Map();
+  const supported = type => (PerformanceObserver.supportedEntryTypes ?? []).includes(type);
+  agent.traceStart = name => {
+    if (recordings.has(name)) throw new Error(`A trace named ${name} is already running.`);
+    const recording = { startedAt: performance.now(), frames: [], animations: new Map(), longTasks: [], frameTiming: [], marks: [], layoutShift: 0, resources: [], observers: [], running: true };
+    const tick = time => {
+      if (!recording.running) return;
+      recording.frames.push(time);
+      for (const animation of document.getAnimations?.() ?? []) {
+        if (animation.playState !== "running") continue;
+        const entry = recording.animations.get(animation) ?? { label: describeAnimation(animation), start: time, end: time };
+        entry.end = time;
+        recording.animations.set(animation, entry);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const observe = (type, handle) => {
+      if (!supported(type)) return;
+      const observer = new PerformanceObserver(list => { for (const entry of list.getEntries()) if (entry.startTime >= recording.startedAt) handle(entry); });
+      observer.observe({ type, buffered: true });
+      recording.observers.push(observer);
+    };
+    observe("longtask", entry => recording.longTasks.push({ start: entry.startTime, duration: entry.duration }));
+    observe("long-animation-frame", entry => recording.frameTiming.push({
+      start: entry.startTime, duration: entry.duration, blocking: entry.blockingDuration,
+      scripts: (entry.scripts ?? []).map(script => ({ source: script.sourceURL ? script.sourceURL.split("/").pop().split("?")[0] : "", function: script.sourceFunctionName || script.invoker || "", start: script.startTime, duration: script.duration })),
+    }));
+    observe("mark", entry => recording.marks.push({ name: entry.name, time: entry.startTime, detail: entry.detail ?? null }));
+    observe("layout-shift", entry => { if (!entry.hadRecentInput) recording.layoutShift += entry.value; });
+    observe("resource", entry => recording.resources.push(entry.name.split("?")[0]));
+    recordings.set(name, recording);
+    return { started: recording.startedAt, longTaskTiming: supported("longtask") };
+  };
+  agent.traceStop = name => {
+    const recording = recordings.get(name);
+    if (!recording) return null;
+    recordings.delete(name);
+    recording.running = false;
+    for (const observer of recording.observers) {
+      for (const entry of observer.takeRecords?.() ?? []) void entry;
+      observer.disconnect();
+    }
+    const now = performance.now();
+    return {
+      startedAt: recording.startedAt, stoppedAt: now, frames: recording.frames,
+      animations: [...recording.animations.values()], longTasks: recording.longTasks, frameTiming: recording.frameTiming,
+      marks: recording.marks, layoutShift: recording.layoutShift, resources: [...new Set(recording.resources)].slice(0, 60),
+      longTaskTiming: supported("longtask"),
+    };
+  };
+
   agent.internal = { isVisible, accessibleName, rectOf, findAll, describe, textInfo, fontMetrics, lineBaselines, ownText, longTasks };
 
   window.__SCOS_MCP__ = agent;

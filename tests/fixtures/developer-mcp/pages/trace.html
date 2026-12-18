@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>trace</title>
+<style>
+body { margin: 0; }
+.box { width: 60px; height: 60px; background: #39f; }
+.box.run { animation: slide 1s linear; }
+@keyframes slide { to { margin-left: 200px; } }
+</style></head>
+<body>
+<div class="box" id="box"></div>
+<script>
+  // Starts a one-second animation, then blocks the main thread for 120 ms in the middle of it.
+  window.runJank = function runJank() {
+    performance.mark("syncloudos:launch:requested", { detail: { appId: "fixture" } });
+    document.getElementById("box").classList.add("run");
+    setTimeout(function blockMainThread() {
+      const end = performance.now() + 120;
+      while (performance.now() < end) {}
+    }, 250);
+    setTimeout(() => performance.mark("syncloudos:launch:presented", { detail: { appId: "fixture" } }), 900);
+  };
+</script>
+</body></html>
