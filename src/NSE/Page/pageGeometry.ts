@@ -68,6 +68,18 @@ export function easeOutPageProgress(progress: number) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+/** Responsive physical ease-in for notepad forward peel: lifts immediately, then accelerates over the top binding. */
+export function easeInNotepadProgress(progress: number) {
+  const t = clampPageProgress(progress);
+  return 0.16 * t + 0.84 * Math.pow(t, 2.2);
+}
+
+/** Cushioned ease-out for notepad backward un-curl: glides across the top binding and settles softly flat. */
+export function easeOutNotepadProgress(progress: number) {
+  const t = clampPageProgress(progress);
+  return 1 - Math.pow(1 - t, 2.2);
+}
+
 export function getPageAxis(edge: PageEdge): PageAxis {
   return edge === "left" || edge === "right" ? "y" : "x";
 }
@@ -304,6 +316,12 @@ const CURL_BOOK_SQUARE = 0.85;
 /** A book leaf's roll, as a share of its width, at the height of a turn. */
 const CURL_BOOK_ROLL = 0.14;
 /**
+ * The last share of a turn over which a book leaf's bend may close up into
+ * the gutter, so the leaf lies down under the finger rather than landing
+ * with a jump.
+ */
+const CURL_BOOK_LAND_SPAN = 0.1;
+/**
  * The tightest a lifted roll may become, in px: tighter, and its crease would
  * fall between the points the page is drawn with and turn jagged.
  */
@@ -376,6 +394,15 @@ function getCurlPeelDirection(corner: PageCorner, size: PageSize, progress: numb
     x: diagonal.x * (1 - drift),
     y: diagonal.y + (sy - diagonal.y) * drift
   });
+}
+
+/**
+ * How far a book leaf is through its turn with its corner under `local`
+ * (page-local px): 0 at the corner's own edge, 1 at the facing page's outer
+ * edge, measured straight across the spread. Clamped to [0, 1].
+ */
+export function getPageBookDragProgress(local: PagePoint, corner: PageCorner, size: PageSize) {
+  return clampPageProgress((corner.endsWith("left") ? local.x : size.width - local.x) / (2 * size.width));
 }
 
 /** Maps a dragged pointer (page-local px) to the equivalent curl progress. */
@@ -566,9 +593,52 @@ function resolveCurlFold(
   }
 
   const book = motion.curlPath === "book";
-  if (book) {
+  const notepad = motion.curlPath === "notepad";
+  if (notepad) {
+    // Top-bound notepad sheet: peels diagonally from bottom-right up and off
+    // the top-left corner (and un-curls in exact reverse when navigating back),
+    // keeping the torn binding strip at the top stationary.
     const sx = corner.endsWith("left") ? 1 : -1;
     const sy = corner.startsWith("top") ? 1 : -1;
+    // Sweep far enough past the top-left corner that the lifted flap and its
+    // shadow clear an overhanging header bar cleanly before progress reaches 1.
+    const notepadSpan = 2.26 * diagonal;
+    if (pointer) {
+      const dx = pointer.x - cornerPoint.x;
+      const dy = pointer.y - cornerPoint.y;
+      const clampedDx = dx * sx > 0 ? dx : 0;
+      const clampedDy = dy * sy > 0 ? dy : 0;
+      travel = Math.min(Math.hypot(clampedDx, clampedDy) * 1.15, notepadSpan);
+      drive = clampPageProgress(travel / notepadSpan);
+      const canonical = vecNormalize({ x: sx * size.width * (0.62 + 0.08 * drive), y: sy * size.height * (0.96 + 0.06 * drive) });
+      if (travel > 1) {
+        const dist = Math.hypot(clampedDx, clampedDy) || 1;
+        let ux = (clampedDx / dist) * 0.45 + canonical.x * 0.55;
+        let uy = (clampedDy / dist) * 0.45 + canonical.y * 0.55;
+        if (ux * sx < 0.18) ux = 0.18 * sx;
+        if (uy * sy < 0.55) uy = 0.55 * sy;
+        peel = vecNormalize({ x: ux, y: uy });
+      } else {
+        peel = canonical;
+      }
+    } else {
+      const p = progress;
+      travel = notepadSpan * p;
+      drive = p;
+      // Mostly bottom-up peel led slightly by the bottom-right corner (~18 deg slant)
+      // so both the right edge and bottom-left lift together like a real notepad tear-off.
+      peel = vecNormalize({
+        x: sx * size.width * (0.64 + 0.06 * p),
+        y: sy * size.height * (0.96 + 0.06 * p),
+      });
+    }
+  } else if (book) {
+    const sx = corner.endsWith("left") ? 1 : -1;
+    const sy = corner.startsWith("top") ? 1 : -1;
+    // Two-page spreads sweep across 2*width onto the opposite page; single-page
+    // layouts ("contained") sweep across just past 1*width so the curling sheet
+    // stays visibly on-screen for the full 0 -> 1 turn instead of vanishing at 0.5.
+    const bookSpan = motion.projection === "spread" ? 2 * size.width : 1.12 * size.width;
     let dx: number, dy: number;
     if (pointer) {
       // The corner follows the finger anywhere the paper can reach while it
@@ -584,20 +654,20 @@ function resolveCurlFold(
       if (dx * sx < 0) dx = 0;
       // A leaf brought over the spine squares up to its binding, as a turned
       // page does, rather than lying across the facing page folded askew.
-      const across = Math.abs(dx) / (2 * size.width);
+      const across = Math.abs(dx) / bookSpan;
       dy *= 1 - CURL_BOOK_SQUARE * smoothPageProgress(clampPageProgress((across - 0.3) / 0.5));
     } else {
       const p = progress;
       const liftLimit = Math.min(size.height * .1, size.width * .2) * Math.sin(Math.PI * p);
-      dx = sx * 2 * size.width * p;
+      dx = sx * bookSpan * p;
       dy = sy * liftLimit;
     }
     travel = Math.hypot(dx, dy);
-    drive = pointer ? clampPageProgress(travel / (2 * size.width)) : progress;
+    drive = pointer ? clampPageProgress(travel / bookSpan) : progress;
     peel = travel > .001 ? { x: dx / travel, y: dy / travel } : { x: sx, y: 0 };
   }
-  const foldDistance = book ? travel / 2 : Math.min(travel / 2, CURL_MAX_FOLD_RATIO * diagonal);
-  return getCurlFoldFields(corner, peel, foldDistance, drive, motion, size, book);
+  const foldDistance = (book || notepad) ? travel / 2 : Math.min(travel / 2, CURL_MAX_FOLD_RATIO * diagonal);
+  return getCurlFoldFields(corner, peel, foldDistance, drive, motion, size, book || notepad, !notepad);
 }
 
 /**
@@ -612,7 +682,8 @@ function getCurlFoldFields(
   drive: number,
   motion: PageMotionPreset,
   size: PageSize,
-  book: boolean
+  book: boolean,
+  boundSpine = true
 ): CurlGeometryFields {
   const cornerPoint = getCurlCornerPoint(corner, size);
   const foldFoot = {
@@ -782,9 +853,10 @@ function getCurlFoldFields(
     curlCylinder: getCurlCylinder(foldFoot, peel, foldDistance, book
       ? {
           radius: Math.max(motion.curlRadiusMaxPx ?? CURL_RADIUS_MAX_PX, size.width * CURL_BOOK_ROLL) * Math.sqrt(lift),
-          sweep: Math.PI * (1 - CURL_BOOK_STAND * lift)
+          sweep: Math.PI * (1 - CURL_BOOK_STAND * lift),
+          landing: smoothPageProgress(clampPageProgress((1 - drive) / CURL_BOOK_LAND_SPAN))
         }
-      : { radius, sweep: Math.PI }, book ? getCurlSpine(corner, size) : null)
+      : { radius, sweep: Math.PI }, book && boundSpine ? getCurlSpine(corner, size) : null)
   };
 }
 
@@ -830,7 +902,7 @@ function getCurlCylinder(
   foldFoot: PagePoint,
   peel: PagePoint,
   foldDistance: number,
-  roll: { radius: number; sweep: number },
+  roll: { radius: number; sweep: number; landing?: number },
   spine: readonly PagePoint[] | null
 ): PageCurlCylinder {
   let { radius } = roll;
@@ -839,12 +911,14 @@ function getCurlCylinder(
   if (spine) {
     // A bound leaf never lifts at its spine. The fold line already keeps clear
     // of it; the roll's bend line sits further in, so where it would reach the
-    // spine the roll tightens, though never into a crease, and past that the
-    // bend holds at the spine and the corner falls just short of the finger.
-    // The leaf stays a rolled sheet of paper rather than folding flat.
+    // spine the roll tightens, though mid-turn never into a crease: past that
+    // the bend holds at the spine and the corner falls just short of the
+    // finger, the leaf a rolled sheet of paper rather than folded flat. Only
+    // as the leaf comes to lie on the facing page does the bend close up into
+    // the gutter, so the corner meets the outer edge as the leaf lands.
     const allowed = Math.max(0, Math.min(...spine.map((point) => vecDot({ x: point.x - foldFoot.x, y: point.y - foldFoot.y }, peel))) - CURL_SPINE_CLEARANCE_PX);
     if (inset > allowed) {
-      const tightest = Math.min(radius, Math.max(CURL_ROLL_MIN_PX, radius * 0.5));
+      const tightest = Math.min(radius, Math.max(CURL_ROLL_MIN_PX, radius * 0.5)) * (roll.landing ?? 1);
       let low = tightest, high = radius;
       for (let step = 0; step < 24; step += 1) {
         const middle = (low + high) / 2;

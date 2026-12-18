@@ -18,11 +18,11 @@
 }
 :where(:scope) :is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):not(:is([data-nse-part="header"],[data-nse-style="grouped"]))>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])),
 :where(:scope):is(:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):not(:is([data-nse-part="header"],[data-nse-style="grouped"])))>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])) {
-  line-height: 50px;
+  line-height: 1.2;
 }
 :where(:scope) [data-nse-control="button"]:where([data-nse-bezel-style="texturedRounded"]):where([data-nse-image-position]):is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])),
 :where(:scope):is([data-nse-control="button"]:where([data-nse-bezel-style="texturedRounded"]):where([data-nse-image-position]):is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"]))) {
-  line-height:50px;
+  line-height:1.2;
 }
 :where(:scope) :is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])),
 :where(:scope):is(:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"]))>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])) {
@@ -106,14 +106,14 @@
   font:inherit;
   font-size:13px;
   font-weight:700;
-  line-height:50px;
+  line-height:1.2;
   text-transform:uppercase;
 }
 :where(:scope) [data-nse-control="tab-view"]>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])),
 :where(:scope):is([data-nse-control="tab-view"])>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])) {
   font-size: 13px;
   font-weight: 700;
-  line-height: 50px;
+  line-height: 1.2;
   text-transform: uppercase;
 }
 :where(:scope) [data-nse-part="title"]:where([data-nse-control="box"][data-nse-part="bezel"]>*),
@@ -1491,7 +1491,7 @@
 }
 :where(:scope) [data-nse-control="tab-view"]>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:first-child:not(:last-child)>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])),
 :where(:scope):is([data-nse-control="tab-view"])>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:first-child:not(:last-child)>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])) {
-  border-width: 0 2px 0 15px;
+  border-width: 0 2px 0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.3);
   border-image: var(--nse-atmo-radio-group) 0 2 550 15 fill stretch;
 }
 :where(:scope) [data-nse-control="tab-view"]>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:first-child:not(:last-child)>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"]))[data-nse-selected]:where(:not([data-nse-button-type])),
@@ -1517,7 +1517,7 @@
 }
 :where(:scope) [data-nse-control="tab-view"]>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:last-child:not(:first-child)>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])),
 :where(:scope):is([data-nse-control="tab-view"])>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:last-child:not(:first-child)>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])) {
-  border-width: 0 15px 0 1px;
+  border-width: 0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.3) 0 1px;
   border-image: var(--nse-atmo-radio-group) 300 15 250 1 fill stretch;
 }
 :where(:scope) [data-nse-control="tab-view"]>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:last-child:not(:first-child)>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"]))[data-nse-selected]:where(:not([data-nse-button-type])),
@@ -1530,7 +1530,7 @@
 }
 :where(:scope) [data-nse-control="tab-view"]>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:only-child>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])),
 :where(:scope):is([data-nse-control="tab-view"])>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:only-child>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])) {
-  border-width: 0 15px;
+  border-width: 0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.3);
   border-image: var(--nse-atmo-radio-group) 450 15 100 15 fill stretch;
 }
 :where(:scope) [data-nse-control="tab-view"]>:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])):is([data-nse-part="header"],[data-nse-style="grouped"])>[data-nse-part="tab-item"]:only-child>:is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"]))[data-nse-selected]:where(:not([data-nse-button-type])),
@@ -3502,19 +3502,32 @@
 :where(:scope) [data-nse-part="toolbar"][data-nse-colour-scheme-resolved]:where([data-nse-control="window"][data-nse-part="header"]:not([data-nse-style]) *)::after,
 :where(:scope):is([data-nse-part="toolbar"][data-nse-colour-scheme-resolved]:where([data-nse-control="window"][data-nse-part="header"]:not([data-nse-style]) *)::after) { background: none; }
 /* Bottom titlebar accessories continue the strip under the toolbar, which hands them its foot rule. */
-:where(:scope) [data-nse-part="titlebar-accessories"],
-:where(:scope):is([data-nse-part="titlebar-accessories"]) {
+:where(:scope) [data-nse-part="titlebar-accessories"]:empty,
+:where(:scope):is([data-nse-part="titlebar-accessories"]:empty) {
+  display: none;
+}
+:where(:scope) [data-nse-part="titlebar-accessories"]:not(:empty),
+:where(:scope):is([data-nse-part="titlebar-accessories"]:not(:empty)) {
   min-height: 30px;
   padding: 0 6px;
   color: #1d1d1f;
   background: #d9dbde;
   border-bottom: 1px solid rgba(0, 0, 0, 0.26);
 }
-:where(:scope) [data-nse-part="titlebar-accessories"][data-nse-colour-scheme-resolved="dark"],
-:where(:scope):is([data-nse-part="titlebar-accessories"][data-nse-colour-scheme-resolved="dark"]) {
+:where(:scope) [data-nse-part="titlebar-accessories"]:not(:empty)[data-nse-colour-scheme-resolved="dark"],
+:where(:scope):is([data-nse-part="titlebar-accessories"]:not(:empty)[data-nse-colour-scheme-resolved="dark"]) {
   color: #ececee;
   background: #2d2e31;
   border-bottom-color: #000;
+}
+/* Inside a Cumulus or Metal header bar, bottom accessories sit directly on the bar's own material & grain. */
+:where(:scope) [data-nse-control="window"][data-nse-part="header"] > [data-nse-part="titlebar-accessories"]:not(:empty),
+:where(:scope):is([data-nse-control="window"][data-nse-part="header"] > [data-nse-part="titlebar-accessories"]:not(:empty)) {
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border-bottom: 0;
 }
 :where(:scope) [data-nse-part="toolbar"]:has(+[data-nse-part="titlebar-accessories"]),
 :where(:scope):is([data-nse-part="toolbar"]:has(+[data-nse-part="titlebar-accessories"])) { border-bottom-color: transparent; }

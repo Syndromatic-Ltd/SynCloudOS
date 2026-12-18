@@ -66,6 +66,7 @@ type WebspringPersistencePort = Pick<
 interface WebspringStateDependencies {
   persistence?: WebspringPersistencePort;
   completeLaunchStage?: WebspringLaunchStageCompletion;
+  holdLaunchStages?: () => () => void;
   completeLaunchCover?: WebspringLaunchCoverCompletion;
   completeReturnRole?: WebspringReturnRoleCompletion;
 }
@@ -227,7 +228,7 @@ const webspringState = {
     RuntimeStore.mutate((draft) => {
       setWorkingPreference(draft, getWorkingLayout(getProjection(draft)), "user");
       draft.webspring.layout.isEditing = true;
-      draft.webspring.layout.draggingItemId = itemId ?? null;
+      draft.webspring.layout.draggingItemId = null;
       draft.webspring.layout.dropTargetId = null;
       draft.webspring.layout.keyboardAppId = itemId ?? normalizeBundleIdentifier(draft.webspring.focusedAppId);
       draft.webspring.layout.launchSuppressedUntil = Date.now() + 650;
@@ -574,6 +575,9 @@ const webspringState = {
 
   completeLaunchStage(launchTransitionId: string, appId?: string | null) {
     return dependencies.completeLaunchStage?.(launchTransitionId, appId, "frame") ?? false;
+  },
+  holdLaunchStages() {
+    return dependencies.holdLaunchStages?.() ?? (() => {});
   },
 
   completeLaunchCover(launchTransitionId: string, appId?: string | null) {

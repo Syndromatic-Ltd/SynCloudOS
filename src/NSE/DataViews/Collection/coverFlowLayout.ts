@@ -111,6 +111,11 @@ export interface NSECollectionViewCoverFlowLayout {
   readonly itemAspectRatio: number;
   /** The selected item's height as a fraction of the view's height (default 0.62). */
   readonly itemHeightFraction: number;
+  /**
+   * The widest the selected item may be, as a fraction of the view's width (default 0.5). A tall, narrow view
+   * shrinks the item to this, so the items either side of it stay in sight on a phone.
+   */
+  readonly itemWidthFraction: number;
   /** The selected item's centre, as a fraction of the view's height from the top (default 0.47). */
   readonly itemCentreFraction: number;
   /** The camera's distance from the selected item, in item widths. Nearer is more dramatic (default 4). */
@@ -144,6 +149,7 @@ export function createCoverFlowCollectionLayout(options: NSECollectionViewCoverF
     kind: "coverFlow" as const,
     itemAspectRatio: positive(options.itemAspectRatio ?? 16 / 10, "item aspect ratio"),
     itemHeightFraction: fraction(options.itemHeightFraction ?? .62, "item height fraction"),
+    itemWidthFraction: fraction(options.itemWidthFraction ?? .5, "item width fraction"),
     itemCentreFraction: fraction(options.itemCentreFraction ?? .47, "item centre fraction"),
     cameraDistance: positive(options.cameraDistance ?? 4, "camera distance"),
     cameraPitch,

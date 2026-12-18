@@ -42,7 +42,7 @@ export const webspringBoardLaunchTiming = Object.freeze({
   /** Seconds the icons take to fly past the viewer. */
   iconExitDuration: webspringIconExitDuration,
   /** The app's zoom out of the screen centre. */
-  appZoom: Object.freeze({ delay: 0.04, duration: 0.5, easing: "decelerate" as const }),
+  appZoom: Object.freeze({ delay: 0.02, duration: 0.44, easing: "decelerate" as const }),
   /** How far the icon field grows as it flies past: each icon moves away from
    * the centre as though the whole page scaled by this factor about it. */
   iconExitScale: 2.4,

@@ -83,6 +83,8 @@
 :where(:scope):is([data-nse-part="title"]:where(:is([data-nse-control="button"]:not([data-nse-button-type="switch"]),[data-nse-image-position])>*)) {
   overflow:hidden;
   white-space:nowrap;
+  padding-inline:2px;
+  margin-inline:-2px;
 }
 :where(:scope) :is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"])),
 :where(:scope):is(:is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"]))) {
@@ -447,9 +449,17 @@
 :where(:scope) [data-nse-part="image"]:where([data-nse-control="image-view"] *):where([data-nse-control="image-view"]>*),
 :where(:scope):is([data-nse-part="image"]:where([data-nse-control="image-view"] *):where([data-nse-control="image-view"]>*)) {
   position:relative;
+  width:100%;
+  height:100%;
   overflow:hidden;
   touch-action:none;
   user-select:none;
+}
+:where(:scope) [data-nse-control="image-view"]:not([data-image-scaling="none"]) .nse-control-sizeable-image[data-zoomed="false"] > .nse-control-sizeable-image-media,
+:where(:scope):is([data-nse-control="image-view"]:not([data-image-scaling="none"])) .nse-control-sizeable-image[data-zoomed="false"] > .nse-control-sizeable-image-media {
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
 }
 :where(:scope) .nse-control-sizeable-image[data-pannable="true"],
 :where(:scope):is(.nse-control-sizeable-image[data-pannable="true"]) {
@@ -1850,7 +1860,7 @@
   inset: 0;
   pointer-events: none;
   position: absolute;
-  z-index: -1;
+  z-index: 0;
 }
 :scope [data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*):is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"]))[data-nse-control-size="large"][data-nse-control-size="large"][data-nse-control-size="large"]>[data-nse-part="cell"]:where([data-nse-role="tab"]):is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])):focus-visible::after,
 :scope:is([data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*):is([data-nse-control="toolbar"]:where([data-nse-part="background"]):where([data-nse-position]),[data-nse-control="tab-view"]:where([data-nse-part="header"]):where([data-nse-style="capsule"]),[data-nse-part="header"]:where([data-nse-control="tab-view"][data-nse-style="navigation"]>[data-nse-part="viewport"]>*),[data-nse-control="segmented-control"]:where([data-nse-part="content"]):where([data-nse-position="inline"]))[data-nse-control-size="large"][data-nse-control-size="large"][data-nse-control-size="large"])>[data-nse-part="cell"]:where([data-nse-role="tab"]):is([data-nse-control="button"]:where(:not([data-nse-bezel-style="disclosure"])):where([data-nse-bezel-style]):where(:not([data-nse-button-type="switch"])),[data-nse-part="cell"]:where([data-nse-role="tab"]),[data-nse-control="route-picker-view"]:where([data-nse-part="background"])):focus-visible::after,
@@ -2570,12 +2580,6 @@ meter:scope[data-nse-control="level-indicator"]::-moz-meter-bar {
 :scope[data-nse-control="toolbar-item"]:where([data-nse-part="custom"])[data-nse-style="labelled"]>:is([data-nse-part="background"]:where([data-nse-part="background"] *):where([data-nse-control="toolbar"] *):where(:not([data-nse-control="button"])),[data-nse-part="border"]:where([data-nse-control="toolbar"] *),[data-nse-part="highlight"]:where(:not([data-nse-style="roundedRect"] *)),[data-nse-part="shadow"]:where([data-nse-control="toolbar"] *),[data-nse-part="separator"]:where([data-nse-part="background"] *):where(:not([data-nse-role="overlay"] *)):where(:not([data-nse-part="background"]>*)))[data-nse-style="surface"]:where([data-nse-part="background"]) {
   display: none;
 }
-:scope:where([data-nse-role="appearance-provider"])::before {
-  position: absolute;
-  overflow: hidden;
-  pointer-events: none;
-}
-
 /* chrome.css */
 :scope[data-nse-style="separator"]:where([data-nse-part="separator"]) {
   inset-block: 9px;
@@ -2620,6 +2624,48 @@ meter:scope[data-nse-control="level-indicator"]::-moz-meter-bar {
 :scope.nse-toolbar-item[data-nse-toolbar-bordered="false"] .nse-toolbar-item-icon>svg {
   inline-size: 100%;
   block-size: 100%;
+}
+
+/* #13: radio segmented-control cells keep full control height and flex-centred text in select-one mode. */
+:where(:scope) [data-nse-control="segmented-control"] [data-nse-part="cell"][data-nse-button-type="radio"],
+:where(:scope):is([data-nse-control="segmented-control"]) [data-nse-part="cell"][data-nse-button-type="radio"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  block-size: var(--nse-control-height, var(--nse-atmo-bar-h, 34px));
+  min-block-size: var(--nse-control-height, var(--nse-atmo-bar-h, 34px));
+  box-sizing: border-box;
+}
+
+/* #28: NSEButton title/image alignment (NSButton.alignment). */
+:where(:scope) [data-nse-control="button"][data-nse-alignment="left"],
+:where(:scope):is([data-nse-control="button"][data-nse-alignment="left"]) {
+  justify-content: start;
+}
+:where(:scope) [data-nse-control="button"][data-nse-alignment="centre"],
+:where(:scope):is([data-nse-control="button"][data-nse-alignment="centre"]) {
+  justify-content: center;
+}
+:where(:scope) [data-nse-control="button"][data-nse-alignment="right"],
+:where(:scope):is([data-nse-control="button"][data-nse-alignment="right"]) {
+  justify-content: end;
+}
+:where(:scope) [data-nse-control="button"][data-nse-alignment="justified"],
+:where(:scope):is([data-nse-control="button"][data-nse-alignment="justified"]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+}
+
+/* #36: borderless & inline NSEButton geometry. */
+:where(:scope) [data-nse-control="button"]:is([data-nse-bordered="false"], [data-nse-bezel-style="inline"]),
+:where(:scope):is([data-nse-control="button"]:is([data-nse-bordered="false"], [data-nse-bezel-style="inline"])) {
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: auto;
+  padding: 0;
+  border: 0;
 }
 }
 }

@@ -37,6 +37,7 @@ import { ControlImage } from "../Controls/Images/NSEControlImage";
 import { NSEButton } from "../Controls/Buttons/NSEButton";
 import { projectNSEAppearance, useNSEAppearance } from "../Appearance";
 import { useIsSystemSurfaceAppearance } from "../Appearance/NSEAppearanceProvider";
+import { useNSEModalOcclusion } from "../Overlays/modalOcclusion";
 
 /**
  * Preferences, as a panel that glides up from the lower screen and settles in
@@ -186,6 +187,7 @@ export function PreferencesToast({ open, focusScopeId, title, panes, initialPane
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [direction, setDirection] = useState<PaneDirection>("forward");
+  useNSEModalOcclusion(open);
 
   // The panel grows and shrinks to the pane it is showing, the way a System
   // Preferences window does.

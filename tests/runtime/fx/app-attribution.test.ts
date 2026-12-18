@@ -11,8 +11,12 @@ const unavailable = (reason: string) => Object.assign(new Error(reason), { name:
 class Probe {
   static readonly [fxAttributedClass] = true;
   static identity() { return fxApplicationID(this); }
-  readonly appID = fxApplicationID(new.target);
-  readonly session = createFXSessionBinding(new.target, unavailable);
+  readonly appID: string;
+  readonly session: ReturnType<typeof createFXSessionBinding>;
+  constructor() {
+    this.appID = fxApplicationID(new.target);
+    this.session = createFXSessionBinding(new.target, unavailable);
+  }
   use() { return this.session.resolve().context.runtimeInfo.id; }
 }
 function mount(appID = "com.example.first", runtimeID = "runtime:first") {

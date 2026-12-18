@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { ChronosphereShotCopy, chronosphereShotBackground, type ChronosphereShot } from "./ChronosphereShot";
 import {
   memo,
   useCallback,
@@ -46,6 +47,10 @@ import { projectChronosphereDepth, significantChronosphereIndex } from "./chrono
 import { ChronosphereTimeline } from "./ChronosphereTimeline";
 import { ChronosphereReflection } from "./ChronosphereReflection";
 import { ChronosphereArrow } from "./ChronosphereArrow";
+import { AlertBackdrop } from "../Components/NSEAlertBackdrop";
+import { AlertSurface } from "../Components/NSEAlertSurface";
+import { Presence } from "../Animation/NSEPresentation";
+import { nsePrefersStackSheet, StackSheetSurface } from "../Windows/StackSheetSurface";
 import type { VortexImages } from "./Vortex/loadVortexImages";
 import { defaultChronosphereLabels, type ChronosphereDetailRenderer, type ChronosphereFaceContext, type ChronosphereFaceRenderer, type ChronosphereLabels } from "./chronosphereViewTypes";
 import "./chronosphere.css";
@@ -76,12 +81,12 @@ export interface ChronosphereStageProps<TDetail = unknown> {
    * Becomes the face of the present ("Now") card — the real view that flew into
    * the vortex (Time Machine-style).
    */
-  originImage?: string;
+  originImage?: ChronosphereShot;
   /**
    * Captured bitmap of the complete launching foreground, independently of
    * the archived subject's present card. The presenter requires both captures.
    */
-  curtainImage?: string;
+  curtainImage?: ChronosphereShot;
   preparedImages?: VortexImages;
   /** Skip the entry/exit choreography (e.g. when the host already animated). */
   immediate?: boolean;
@@ -142,6 +147,7 @@ export interface ChronospherePushButtonProps {
   title?: ReactNode;
   appearance?: "dark";
   isEnabled?: boolean;
+  keyEquivalent?: string;
   className?: string;
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   "aria-label"?: string;
@@ -168,6 +174,14 @@ export interface ChronospherePlatformPort {
 const CHRONOSPHERE_VORTEX_OVERRIDES = {
   core: { anchorY: 0.15, glowRadius: 0.16 },
   swirl: { screenScale: 0.82 }
+} as const;
+/** Mobile-tuned vortex preset: 4x smaller FBO & lower star/cloud batch for smooth 60fps on Adreno/Mali GPUs. */
+const CHRONOSPHERE_VORTEX_COMPACT_OVERRIDES = {
+  fboSize: 256,
+  core: { anchorY: 0.15, glowRadius: 0.16 },
+  swirl: { screenScale: 0.82 },
+  stars: { count: 520 },
+  cloud: { count: 120 },
 } as const;
 
 /** One-frame reveal ceiling; scheduling remains owned by the injected platform port. */
@@ -202,11 +216,11 @@ function CardStatusBar({ entry }: { entry: ChronosphereVersion }) {
 
 function DocumentFaceContent<TDetail>({ entry, renderer, active, detail, pane, faceWidth, aspectRatio, width, fallbackImage }: {
   entry: ChronosphereVersion<TDetail>; renderer: ChronosphereFaceRenderer<TDetail>; active: boolean; detail: boolean;
-  pane: "present" | "past"; faceWidth: number; aspectRatio: number; width: number; fallbackImage?: string;
+  pane: "present" | "past"; faceWidth: number; aspectRatio: number; width: number; fallbackImage?: ChronosphereShot;
 }) {
   const content = renderer(entry, { active, detail, pane });
   if (content === null || content === undefined || content === false) return fallbackImage ?
-    <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={{ backgroundImage: `url(${fallbackImage})` }} /> : <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />;
+    <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={chronosphereShotBackground(fallbackImage)}><ChronosphereShotCopy shot={fallbackImage} /></span> : <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />;
   return <span className="chronosphere-card-face" data-nse-part="face" data-nse-role="stack" inert aria-hidden="true" style={{ width: faceWidth, height: faceWidth / aspectRatio, transform: `scale(${width / faceWidth})` }}>{content}</span>;
 }
 const DocumentFace = memo(DocumentFaceContent) as typeof DocumentFaceContent;
@@ -263,6 +277,7 @@ export function ChronosphereStage<TDetail = unknown>({
   const geometry = shape && viewport ? cardGeometry(shape, viewport, twoPane) : null;
   const faceWidth = shape?.faceWidth ?? DEFAULT_FACE_WIDTH;
   const [detailOpen, setDetailOpen] = useState(false);
+  const lastDetailEntryRef = useRef<ChronosphereVersion<TDetail> | null>(null);
   const [currentElement, setCurrentElement] = useState<HTMLElement | null>(null);
   const [selectedElement, setSelectedElement] = useState<HTMLElement | null>(null);
   const [reflectionReady, setReflectionReady] = useState(false);
@@ -272,7 +287,6 @@ export function ChronosphereStage<TDetail = unknown>({
     immediate || prefersReducedMotion(environment) ? "open" : "entering"
   );
   const [restoredId, setRestoredId] = useState<string | null>(null);
-  const detailRef = useRef<HTMLDivElement>(null);
   const navLockRef = useRef(0);
   const detailTitleId = useId();
   const detailBodyId = useId();
@@ -332,17 +346,22 @@ export function ChronosphereStage<TDetail = unknown>({
     if (node) node.focus({ preventScroll: true });
   }, []);
 
-  // Move focus into the detail dialog when it opens; restore it on close.
+  // Restore focus to the archive container after the NSE sheet dismisses.
   useEffect(() => {
-    if (detailOpen) {
-      detailRef.current?.focus({ preventScroll: true });
-    } else {
+    if (!detailOpen) {
       containerRef.current?.focus({ preventScroll: true });
     }
   }, [detailOpen]);
 
   const onKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (stage !== "open" && event.key !== "Escape") return;
+    if (detailOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDetailOpen(false);
+      }
+      return;
+    }
     switch (event.key) {
       case "ArrowDown":
       case "ArrowRight":
@@ -382,7 +401,7 @@ export function ChronosphereStage<TDetail = unknown>({
   }, [stage, detailOpen, goTo, requestExit, browsed.length, step]);
 
   const onWheel = useCallback((event: ReactWheelEvent<HTMLDivElement>) => {
-    if (stage !== "open") return;
+    if (stage !== "open" || detailOpen) return;
     const now = typeof performance !== "undefined" ? performance.now() : 0;
     if (now - navLockRef.current < 260) return;
     if (Math.abs(event.deltaY) < 8) return;
@@ -390,20 +409,23 @@ export function ChronosphereStage<TDetail = unknown>({
     step(event.deltaY > 0 ? 1 : -1);
   }, [stage, step]);
 
+  const compact = (viewport?.width ?? 1000) < VERSIONS_MINIMUM_WIDTH;
   const shownIndex = Math.max(0, Math.min(browsed.length - 1, Math.round(travel.position)));
   const front = { x: geometry?.stackX ?? (viewport?.width ?? 1000) / 2, y: geometry?.stackY ?? (viewport?.height ?? 800) * 0.58 };
   const core = { x: (viewport?.width ?? 1000) * 0.5, y: (viewport?.height ?? 800) * CHRONOSPHERE_VORTEX_OVERRIDES.core.anchorY };
-  // Keep real pages throughout the visible archive. Beyond 24 planes they are
-  // subpixel; the decorative tail begins only after the actual oldest version.
+  // Keep real pages throughout the visible archive while bounding GPU
+  // layer counts so Adreno/Mali tile compositors and desktop VRAM stay lean.
+  const maxVisibleCards = compact ? 6 : 18;
+  const maxStackDepth = compact ? 8 : 22;
   const slots: ChronosphereDepthSlot<TDetail>[] = [];
-  for (let index = Math.max(0, Math.floor(travel.position) - 1); index < Math.min(browsed.length, Math.floor(travel.position) + 24); index++) {
+  for (let index = Math.max(0, Math.floor(travel.position) - 1); index < Math.min(browsed.length, Math.floor(travel.position) + maxVisibleCards); index++) {
     const depth = index - travel.position;
     slots.push({ entry: browsed[index], index, relativeIndex: depth, translateY: 0, translateZ: 0, scale: 1,
       opacity: depth < 0 ? Math.max(0, 1 + depth) : Math.exp(-Math.max(0, depth - 3) * 0.19), blur: 0, zIndex: 1000 - Math.floor(depth),
       isActive: index === shownIndex, isPlaceholder: depth > 6 });
   }
   const tailStart = Math.max(1, browsed.length - travel.position);
-  const backFrames = Array.from({ length: Math.max(0, 28 - Math.ceil(tailStart)) }, (_, k) => ({ key: `tail-${k}`, depth: tailStart + k }));
+  const backFrames = Array.from({ length: Math.max(0, maxStackDepth - Math.ceil(tailStart)) }, (_, k) => ({ key: `tail-${k}`, depth: tailStart + k }));
   const depthTransform = (depth: number, introY = 0) => {
     const projected = projectChronosphereDepth(depth, front, core);
     return `translate(-50%, -50%) translate3d(${projected.x - front.x}px, ${projected.y - front.y + introY}px, 0) scale(${projected.scale})`;
@@ -482,8 +504,8 @@ export function ChronosphereStage<TDetail = unknown>({
           <span
             className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack"
             aria-hidden="true"
-            style={{ backgroundImage: `url(${cardShot})` }}
-          />
+            style={chronosphereShotBackground(cardShot)}
+          ><ChronosphereShotCopy shot={cardShot} /></span>
         ) : (
           <>
             <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />
@@ -526,8 +548,9 @@ export function ChronosphereStage<TDetail = unknown>({
         preparedImages={preparedImages}
         active={!detailOpen}
         eager
+        maxDpr={compact ? 1 : 1.5}
         preset="chronosphere"
-        presetOverrides={CHRONOSPHERE_VORTEX_OVERRIDES}
+        presetOverrides={compact ? CHRONOSPHERE_VORTEX_COMPACT_OVERRIDES : CHRONOSPHERE_VORTEX_OVERRIDES}
         reducedMotion={reducedMotion ? "static" : "system"}
         className="chronosphere-vortex"
         travelImpulse={travel.journey}
@@ -560,33 +583,77 @@ export function ChronosphereStage<TDetail = unknown>({
       <ChronosphereTimeline entries={browsed} activeIndex={shownIndex} onSelect={goTo} reducedMotion={reducedMotion}
         visible={stage === "open"} label={labels.timeline} />
 
-      {/* Detail overlay for the active version */}
-      {detailOpen && activeEntry ? (
-        <DetailFocusScopeComponent scopeId={`chronosphere:version-detail:${activeEntry.id}`}>
-        <div
-          className="chronosphere-detail" data-nse-part="backdrop" data-nse-role="details"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={detailTitleId}
-          aria-describedby={detailBodyId}
-          ref={detailRef}
-          tabIndex={-1}
-        >
-          <div className="chronosphere-detail-card" data-nse-part="bezel" data-nse-role="details" style={{ "--chronosphere-tint": rgb(activeEntry.tint) } as CSSProperties}>
-            {renderDetail ? renderDetail(activeEntry, { titleId: detailTitleId, bodyId: detailBodyId }) : <>
-            <header className="chronosphere-detail-head">
-              <h2 className="chronosphere-detail-title" data-nse-part="title" data-nse-role="details" id={detailTitleId}>{activeEntry.title}</h2>
-              <span className="chronosphere-detail-date" data-nse-part="subtitle" data-nse-role="details">{[activeEntry.displayLabel, activeEntry.dateLabel].filter(Boolean).join(" · ")}</span>
-            </header>
-            <p className="chronosphere-detail-body" data-nse-part="content" data-nse-role="details" id={detailBodyId}>{activeEntry.summary}</p>
-            </>}
-            <button type="button" className="chronosphere-detail-close" data-nse-part="button" data-nse-role="details" onClick={() => setDetailOpen(false)}>
-              {labels.close}
-            </button>
-          </div>
-        </div>
-        </DetailFocusScopeComponent>
-      ) : null}
+      {/* Canonical NSE Sheet for the active version (adaptive stack sheet on phones, attached NSE sheet on desktop), wrapped in Presence so close animations always play. */}
+      <Presence>
+      {detailOpen && activeEntry ? (() => {
+        lastDetailEntryRef.current = activeEntry;
+        const sheetEntry = activeEntry;
+        const detailContent = (
+          <>
+            <div className="chronosphere-detail-content">
+              {renderDetail ? renderDetail(sheetEntry, { titleId: detailTitleId, bodyId: detailBodyId }) : <>
+                <header className="chronosphere-detail-head">
+                  <h2 className="chronosphere-detail-title" data-nse-part="title" data-nse-role="details" id={detailTitleId}>{sheetEntry.title}</h2>
+                  <span className="chronosphere-detail-date" data-nse-part="subtitle" data-nse-role="details">{[sheetEntry.displayLabel, sheetEntry.dateLabel].filter(Boolean).join(" · ")}</span>
+                </header>
+                <p className="chronosphere-detail-body" data-nse-part="content" data-nse-role="details" id={detailBodyId}>{sheetEntry.summary}</p>
+              </>}
+            </div>
+            <div className="chronosphere-detail-actions nse-alert-actions">
+              <PushButtonComponent
+                appearance="dark"
+                keyEquivalent={"\r"}
+                title={labels.close}
+                className="nse-system-alert-action-button chronosphere-detail-close"
+                data-nse-alert-primary=""
+                onClick={() => setDetailOpen(false)}
+              />
+            </div>
+          </>
+        );
+        const scopeId = `chronosphere:version-detail:${sheetEntry.id}`;
+        if (nsePrefersStackSheet(viewport?.width ?? null) && containerRef.current) {
+          return (
+            <StackSheetSurface
+              key={`stack:${sheetEntry.id}`}
+              scopeId={scopeId}
+              titleId={detailTitleId}
+              labelledBy={detailTitleId}
+              describedBy={detailBodyId}
+              appearance="dark"
+              layerClassName="chronosphere-detail-sheet-layer"
+              dialogClassName="chronosphere-detail"
+              reducedMotion={reducedMotion}
+              portalContainer={containerRef.current}
+              onCancel={() => setDetailOpen(false)}
+            >
+              {detailContent}
+            </StackSheetSurface>
+          );
+        }
+        return (
+          <DetailFocusScopeComponent key={`sheet:${sheetEntry.id}`} scopeId={scopeId}>
+            <AlertBackdrop
+              motion="sheet"
+              className="nse-window-sheet-backdrop chronosphere-detail-sheet-backdrop"
+              onSafeDismiss={() => setDetailOpen(false)}
+            >
+              <AlertSurface
+                role="dialog"
+                motion="sheet"
+                appearance="dark"
+                className="nse-sheet chronosphere-detail"
+                labelledBy={detailTitleId}
+                describedBy={detailBodyId}
+                initialFocusSelector="[data-nse-alert-primary]"
+              >
+                {detailContent}
+              </AlertSurface>
+            </AlertBackdrop>
+          </DetailFocusScopeComponent>
+        );
+      })() : null}
+      </Presence>
 
       {twoPane && present && geometry ? <div className="chronosphere-pane-caption" data-nse-part="label" data-nse-role="caption" style={{ left: geometry.presentX, top: geometry.stackY + geometry.height / 2 + 16 }}>
         <strong>{labels.now}</strong><span data-nse-part="subtitle">{present.dateLabel}</span>
@@ -611,9 +678,11 @@ export function ChronosphereStage<TDetail = unknown>({
       </div>
       <div className="chronosphere-controls chronosphere-floor" data-nse-part="actions" data-nse-role="archive" inert={stage !== "open"} style={{ opacity: stage === "open" ? 1 : 0 }} role="group" aria-label={labels.controls}>
         <div className="chronosphere-floor-glass" data-nse-part="background" data-nse-role="archive" aria-hidden="true">
-          <ChronosphereReflection currentElement={currentElement} selectedElement={selectedElement}
-            active={stage === "open"} settledKey={reflectionReady && !travel.travelling ? `${activeEntry?.id}:${viewport?.width}:${viewport?.height}` : null}
-            style={{ position: "absolute", inset: 0, height: "100%" }} />
+          {!compact ? (
+            <ChronosphereReflection currentElement={currentElement} selectedElement={selectedElement}
+              active={stage === "open"} settledKey={reflectionReady && !travel.travelling ? `${activeEntry?.id}:${viewport?.width}:${viewport?.height}` : null}
+              style={{ position: "absolute", inset: 0, height: "100%" }} />
+          ) : null}
         </div>
         <PushButtonComponent appearance="dark" title={twoPane ? labels.done : labels.exit} className="chronosphere-floor-action chronosphere-floor-exit" data-nse-position="leading" data-nse-role="archive-action" onClick={requestExit} />
         <button className="chronosphere-floor-date" data-nse-part="button" data-nse-role="archive" type="button" onClick={() => goTo(0)} aria-label={labels.jumpToPresent}>
@@ -632,16 +701,17 @@ export function ChronosphereStage<TDetail = unknown>({
       </div>
 
       {/* The complete launching foreground recedes down and into the galaxy,
-          then returns to its original plane once on exit. */}
-      {motion ? (
+          then returns to its original plane once on exit. Release its full-screen
+          GPU layer once the entrance glide has settled. */}
+      {motion && (stage !== "open" || !reflectionReady) ? (
         <div
           className="chronosphere-curtain" data-nse-part="surface" data-nse-role="transition"
           aria-hidden="true"
           data-nse-type={curtainShot ? "captured" : undefined}
           // The window glides straight down out of the way, full size, as Lion's did; depth comes
           // from what lifts off it, not from shrinking it.
-          style={{ transform: stage === "open" ? "translate3d(0, 104%, 0)" : "translate3d(0, 0, 0)", ...(curtainShot ? { backgroundImage: `url(${curtainShot})` } : {}) }}
-        />
+          style={{ transform: stage === "open" ? "translate3d(0, 104%, 0)" : "translate3d(0, 0, 0)", ...chronosphereShotBackground(curtainShot) }}
+        ><ChronosphereShotCopy shot={curtainShot} /></div>
       ) : null}
 
       {twoPane && present && geometry ? (
@@ -664,7 +734,7 @@ export function ChronosphereStage<TDetail = unknown>({
           }}
         >
           {face(present, { active: true, detail: true, pane: "present" }) ?? (originImage
-            ? <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={{ backgroundImage: `url(${originImage})` }} />
+            ? <span className="chronosphere-card-shot" data-nse-part="image" data-nse-role="stack" aria-hidden="true" style={chronosphereShotBackground(originImage)}><ChronosphereShotCopy shot={originImage} /></span>
             : <span className="chronosphere-card-surface" data-nse-part="surface" data-nse-role="stack" aria-hidden="true" />)}
         </div>
       ) : null}

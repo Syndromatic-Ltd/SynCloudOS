@@ -142,6 +142,7 @@ export {
 } from "./Controls/Buttons/NSEButton";
 export type {
   NSEBezelStyle,
+  NSEButtonAlignment,
   NSEButtonControlSize,
   NSEButtonProps,
   NSEButtonType,
@@ -180,6 +181,11 @@ export {
 export {
   NSESegmentedControl,
 } from "./Controls/Values/NSESegmentedControl";
+export {
+  NSEPickerView,
+} from "./Controls/Values/NSEPickerView";
+export { GroupedRow } from "./Controls/Selection/GroupedRow";
+export { GroupedRows } from "./Controls/Selection/GroupedRows";
 export {
   NSESlider,
 } from "./Controls/Values/NSESlider";
@@ -492,6 +498,8 @@ export type {
 export type { NSEMetalSurfaceProps } from "./Material";
 export { snapshotNSEView } from "./Graphics/snapshotNSEView";
 export type { NSEViewSnapshotOptions } from "./Graphics/snapshotNSEView";
+export { copyNSEView, isNSEViewCopy, mountNSEViewCopy } from "./Graphics/copyNSEView";
+export type { NSEViewCopy, NSEViewCopyOptions } from "./Graphics/copyNSEView";
 export { NSEShadow } from "./Graphics/NSEShadow";
 export type { NSEShadowOptions } from "./Graphics/NSEShadow";
 export {
@@ -571,6 +579,8 @@ export {
  * Use presentAsPopover for the view-controller presentation's adaptive policy. */
 export { NSEPopover } from "./Overlays/NSEPopover";
 export type { NSEPopoverProps } from "./Overlays/NSEPopover";
+export { StandaloneControlHost } from "./Overlays/NSEStandaloneControlHost";
+export type { StandaloneControlHostProps } from "./Overlays/NSEStandaloneControlHost";
 export { useNSEOverlayProvider } from "./Overlays/OverlayProvider";
 export type {
   NSEPopupProps,
@@ -715,6 +725,15 @@ export type {
   NSETokenFieldProps,
 } from "./Controls/Completion/completionTypes";
 export type {
+  NSEPickerViewComponent,
+  NSEPickerViewDetentEvent,
+  NSEPickerViewHandle,
+  NSEPickerViewProps,
+  NSEPickerViewRow,
+} from "./Controls/Values/NSEPickerView";
+export type { GroupedRowProps } from "./Controls/Selection/GroupedRow";
+export type { GroupedRowsEdge, GroupedRowsProps } from "./Controls/Selection/GroupedRows";
+export type {
   NSENumericValueContract,
   NSEStepperValueContract,
   NSEUndoManagerPort,
@@ -744,6 +763,19 @@ export { observes } from "./Objects/observes";
 export type { NSEObservationOptions } from "./Objects/observes";
 
 export type { NSENavigationRestorationDescriptor } from "./Navigation/navigationRestoration";
+export {
+  nseNavigationPaneAttributes,
+  nseNavigationTransitionAttributes,
+  nseNavigationTransitionSpecs,
+  useNSENavigationTransition,
+  useNSENavigationTransitionAnimation,
+} from "./Navigation/nseNavigationTransition";
+export type {
+  NSENavigationTransition,
+  NSENavigationTransitionDirection,
+  NSENavigationTransitionSpecOptions,
+  NSENavigationTransitionSpecs,
+} from "./Navigation/nseNavigationTransition";
 
 export { actionRef } from "./Controls/Core/actionReference";
 export type { NSEActionReference, NSEActionPayloadCheck } from "./Controls/Core/actionReference";

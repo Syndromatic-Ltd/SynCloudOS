@@ -43,6 +43,20 @@
   display: contents;
 }
 
+@keyframes webspring-quickswitch-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.webspring-quickswitch-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 144;
+  background: rgba(0, 0, 0, 0.34);
+  pointer-events: auto;
+  animation: webspring-quickswitch-backdrop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .webspring-quickswitch {
   --webspring-quickswitch-height: 114.5px;
   --webspring-quickswitch-left-cap-width: 52.5px;
@@ -81,6 +95,7 @@
   pointer-events: auto;
   transform-origin: center;
   translate: -50% -50%;
+  backface-visibility: hidden;
   isolation: isolate;
 }
 
@@ -192,6 +207,26 @@
   height: 68px;
 }
 
+/* The running app's slot: a textured rounded tool button drawn as a perfect
+   circle (its size is set inline from the diameter below). Its visible disc
+   matches a circular app icon's, whose circle spans 90.2% of the 68px
+   artwork; Atmo's capsule draws its body across 84% of the button's box. */
+.webspring-quickswitch-home {
+  --webspring-quickswitch-home-diameter: calc(68px * 0.902 / 0.84);
+}
+.webspring-quickswitch-home-button {
+  position: relative;
+  z-index: 3;
+}
+.webspring-quickswitch-home-glyph {
+  display: block;
+  width: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
+  height: calc(var(--webspring-quickswitch-home-diameter) * 0.42);
+  background-color: currentColor;
+  -webkit-mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
+  mask: var(--webspring-quickswitch-home-glyph) center / contain no-repeat;
+}
+
 .webspring-quickswitch-item [data-nse-control="progress-indicator"]:where([data-nse-style="spinning"]),
 .webspring-quickswitch-item [data-nse-control="badge"] {
   z-index: 5;
@@ -213,7 +248,21 @@
 }
 
 @media (max-width: 560px) {
-  .webspring-quickswitch {
+  @keyframes webspring-quickswitch-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.webspring-quickswitch-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 144;
+  background: rgba(0, 0, 0, 0.34);
+  pointer-events: auto;
+  animation: webspring-quickswitch-backdrop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.webspring-quickswitch {
     --webspring-quickswitch-height: 94px;
     --webspring-quickswitch-left-cap-width: 43px;
     --webspring-quickswitch-right-cap-width: 41px;
@@ -332,9 +381,9 @@
   right: 0;
   overflow: hidden;
   border-radius: var(--syncloudos-notification-cube-radius);
-  transform-style: preserve-3d;
   transform-origin: 50% 50%;
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .syncloudos-notification-banner-face {
@@ -358,10 +407,10 @@
   border-radius: var(--syncloudos-notification-cube-radius);
 
   cursor: pointer;
-  transform-style: preserve-3d;
   transform: translateZ(0);
   transform-origin: 50% 50%;
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   will-change: opacity, filter;
   /* The banner drags vertically; horizontal panning stays with the page. */
   touch-action: pan-x;
@@ -893,8 +942,6 @@
   inset: 0;
   z-index: 42;
   pointer-events: none;
-  perspective: 640px;
-  perspective-origin: 50% calc(18vh + 68vh);
 }
 
 /* The apps container is the single shared 3D stage during a MultiSwitch:
@@ -909,6 +956,25 @@
   overflow: hidden;
   perspective: 1000px;
   perspective-origin: 50% 46%;
+}
+
+/* During a 3D MultiSwitch, app launch/close zoom, or full-screen modal, suspend
+   live backdrop-filter readbacks on transitioning/occluded planes so mobile tile
+   GPUs never stall or stack blur passes across scaling frames. */
+.webspring-apps-container[data-multiswitching="true"] *,
+.webspring-apps-container[data-multiswitching="true"] *::before,
+.webspring-apps-container[data-multiswitching="true"] *::after,
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *,
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *::before,
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) *::after,
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame *,
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame *::before,
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame *::after,
+:root[data-nse-modal-open="true"] .webspring-apps-container *,
+:root[data-nse-modal-open="true"] .webspring-apps-container *::before,
+:root[data-nse-modal-open="true"] .webspring-apps-container *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .webspring-multiswitch-backdrop {
@@ -929,6 +995,7 @@
   transform-style: preserve-3d;
   transform-origin: center bottom;
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   will-change: transform, opacity;
 }
 
@@ -984,17 +1051,24 @@
   overflow: hidden;
 }
 
-/* The stage is the launcher's sibling, so it reads the launch phase through :has(). */
-:where(:root):has(.webspring-view[data-launch-phase="launching"]) .webspring-app-view-frame,
-:where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
-  animation: webspring-launch-frame-blackout 360ms 300ms linear both;
+/* Promote the app surface to a single GPU texture during launch zoom and close
+   shrink so mobile browsers scale the frame smoothly instead of re-rasterizing
+   DOM content on every frame. */
+.webspring-app-view-frame:is([data-launch-staged="true"], [data-nse-exiting="true"]) > .webspring-app-view-surface,
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-surface {
+  will-change: transform, opacity;
+}
+
+/* The stage carries the Board's launch phase; a :has() on the root would restyle the whole page. */
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame {
+  animation: webspring-launch-frame-blackout 240ms 240ms linear both;
 }
 
 /* On the Board the wallpaper stays visible while the app grows out of its
-   icon, and darkens only as the zoom lands. */
-:where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
+   icon, and darkens only as the zoom lands. Total 440ms matches launchCompletionDelay. */
+.webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame {
   animation-duration: 180ms;
-  animation-delay: 380ms;
+  animation-delay: 260ms;
 }
 
 @property --webspring-launch-frame-shade {
@@ -1009,8 +1083,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(:root):has(.webspring-view[data-launch-phase="launching"]) .webspring-app-view-frame,
-  :where(:root):has([data-nse-control="board"][data-nse-presentation="launching"]) .webspring-app-view-frame {
+  .webspring-apps-container[data-board-phase="launching"] .webspring-app-view-frame {
     animation-duration: 120ms;
     animation-delay: 0ms;
   }
@@ -1039,11 +1112,34 @@
   overflow: hidden;
 
   transform-origin: 50% 50%;
-  will-change: transform, opacity, filter;
 }
 
 .webspring-app-view-surface:is([data-nse-transition="incoming"], [data-nse-transition="outgoing"]) {
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  clip-path: inset(0);
+  -webkit-clip-path: inset(0);
+  will-change: transform, opacity;
+}
+
+/* Hardware-composited darkening scrim for the receding MultiSwitch plane
+   (avoids CSS filter: brightness() on 3D-rotated full-viewport surfaces,
+   which corrupts Skia GPU tiles on Android Chrome). */
+@keyframes webspring-multiswitch-outgoing-scrim {
+  from { opacity: 0; }
+  40% { opacity: 0.36; }
+  to { opacity: 0.56; }
+}
+
+.webspring-app-view-surface[data-nse-transition="outgoing"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background: #000;
+  opacity: 0.56;
+  animation: webspring-multiswitch-outgoing-scrim 720ms cubic-bezier(0.25, 0.1, 0.25, 1) both;
 }
 
 /* Centre origins: both planes scale/lean around their own centre so they
@@ -1176,12 +1272,53 @@
   min-height: 0;
 }
 
+.webspring-window-watchdog-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .webspring-app-watchdog-frame {
   display: grid;
   place-items: center;
-  padding: clamp(18px, 5vw, 46px);
-
+  padding: clamp(24px, 5vw, 48px);
+  box-sizing: border-box;
   pointer-events: none;
+}
+
+.webspring-app-watchdog-artwork {
+  position: relative;
+  width: clamp(96px, 14vmin, 136px);
+  height: clamp(96px, 14vmin, 136px);
+}
+
+.webspring-app-watchdog-logo,
+.webspring-app-watchdog-caution {
+  display: block;
+  object-fit: contain;
+  object-position: center;
+}
+
+.webspring-app-watchdog-logo {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 8px 18px rgb(0 0 0 / 0.32));
+}
+
+.webspring-app-watchdog-caution {
+  position: absolute;
+  right: -4%;
+  bottom: -4%;
+  width: 48%;
+  height: 48%;
+  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.36));
+}
+
+.webspring-app-watchdog-artwork.is-caution-only .webspring-app-watchdog-caution {
+  position: static;
+  width: 100%;
+  height: 100%;
 }
 
 @media (max-width: 1180px) {

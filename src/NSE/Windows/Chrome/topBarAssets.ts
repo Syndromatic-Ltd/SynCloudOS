@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import back from "./Resources/AtmoTopBar/back.svg?url&no-inline";
 import home from "./Resources/AtmoTopBar/home.svg?url&no-inline";
 import settings from "./Resources/AtmoTopBar/settings.svg?url&no-inline";
 import userInfo from "./Resources/AtmoTopBar/user-info.svg?url&no-inline";
@@ -27,6 +28,7 @@ import userInfo from "./Resources/AtmoTopBar/user-info.svg?url&no-inline";
  * A single-shape SVG supplied by a toolbar item uses the same mask treatment.
  */
 export const nseTopBarGlyphs = Object.freeze({
+  back,
   webspring: home,
   userInfo,
   settings

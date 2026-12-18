@@ -29,11 +29,16 @@ import { AFXTiledLayer } from "../../FX/AnimationFX/AFXTiledLayer";
 import type { AnimationLayerHost, AnimationLayerKinds } from "../HostServices/PlatformAdapterRuntimePorts";
 import { BrowserAnimationLayerSurface } from "./BrowserAnimationAdapter";
 import { BrowserAFXCanvasRenderer } from "./BrowserAFXCanvasRenderer";
-import { AFXRenderer } from "../../FX/AnimationFX/AFXRenderer";
+import { BrowserAFXWebGPURenderer, getReadyBrowserAFXWebGPU, prewarmBrowserAFXWebGPU } from "./BrowserAFXWebGPURenderer";
+import { BrowserAFXRenderServerTarget, afxRenderServerAvailable, prewarmAFXRenderServer } from "./BrowserAFXRenderServer";
+import { AFXRenderer, type AFXRendererTarget } from "../../FX/AnimationFX/AFXRenderer";
 import { registerRenderedCanvasCapture } from "../HostServices/PlatformAdapterRuntimeServices";
 
 const boundElements = new WeakSet<object>();
 export function createBrowserAnimationLayerHost(document: Document, scheduler: AFXFrameScheduler): AnimationLayerHost {
+  // Eagerly warm WebGPU at runtime startup so video-heavy canvases (e.g. AnimationFX) can bind zero-copy
+  // importExternalTexture synchronously: on the render server's thread where it can draw, else here.
+  prewarmAFXRenderServer();
   return Object.freeze({
     createRenderer(target: object, options: Parameters<AnimationLayerHost["createRenderer"]>[1], signal: AbortSignal,
       residency?: Parameters<AnimationLayerHost["createRenderer"]>[3]): AFXRenderer {
@@ -43,10 +48,35 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
         throw new TypeError("Layer renderer target must be a canvas from the owning browser document.");
       if (boundElements.has(target)) throw new DOMException("Canvas already has a live layer binding.", "InvalidStateError");
       boundElements.add(target);
-      let renderer: BrowserAFXCanvasRenderer | null = null;
+      type ManagedAFXRenderer = AFXRendererTarget & {
+        measureResidency(): Iterable<{ readonly key: unknown; readonly bytes: number; readonly state: "active" | "idle" }>;
+        releaseIdle(targetBytes: number): number;
+      };
+      let renderer: ManagedAFXRenderer | null = null;
       try {
-        const { layout, ...rendererOptions } = options;
-        renderer = new BrowserAFXCanvasRenderer(target, { layout });
+        const { layout, backend, ...rendererOptions } = options;
+        // WebGPU is opt-in: it draws image, video and particle quads only, and a
+        // canvas cannot fall back to WebGL once drawn to. Everything else, such as
+        // the Chronosphere vortex with its IFXShader filters, keeps WebGL.
+        // A WebGPU canvas is drawn by the render server's thread where it has a device, else here as before.
+        if (backend === "webgpu" && afxRenderServerAvailable()) {
+          renderer = new BrowserAFXRenderServerTarget(target, { layout }, async () => {
+            const state = await prewarmBrowserAFXWebGPU();
+            if (state) {
+              try { return new BrowserAFXWebGPURenderer(target, state, { layout }); } catch { /* WebGL below. */ }
+            }
+            return new BrowserAFXCanvasRenderer(target, { layout });
+          });
+        }
+        const webgpuState = backend === "webgpu" && !renderer ? getReadyBrowserAFXWebGPU() : null;
+        if (webgpuState) {
+          try {
+            renderer = new BrowserAFXWebGPURenderer(target, webgpuState, { layout });
+          } catch {
+            renderer = null;
+          }
+        }
+        renderer ??= new BrowserAFXCanvasRenderer(target, { layout });
         const layerRenderer = new AFXRenderer({
           target: renderer, scheduler, width: target.width, height: target.height,
           ...rendererOptions, signal,
@@ -54,7 +84,8 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
         const dispose = layerRenderer.dispose.bind(layerRenderer);
         const canvasRenderer = renderer;
         const releaseCapture = registerRenderedCanvasCapture(target, () => {
-          if (!canvasRenderer.available) return false;
+          // The render server presents its canvas itself, so this thread has nothing to capture.
+          if (!canvasRenderer.available || (canvasRenderer instanceof BrowserAFXRenderServerTarget && canvasRenderer.drawsOffMainThread)) return false;
           layerRenderer.render();
           return canvasRenderer.available;
         });
@@ -144,11 +175,16 @@ function readAuthoredLayerStyle(element: HTMLElement): { anchorPoint?: { x: numb
   if (!computed) return { clipsToBounds: false };
   const width = element.offsetWidth;
   const height = element.offsetHeight;
-  // Browsers resolve the origin to pixels; percentages are accepted as well.
-  const [x, y] = computed.transformOrigin.split(" ").map((part, axis) =>
-    part.endsWith("%") ? Number.parseFloat(part) / 100 : Number.parseFloat(part) / (axis === 0 ? width : height));
+  const parts = computed.transformOrigin.split(" ");
+  // Browsers resolve the origin to pixels when laid out, or keep percentages
+  // while display:none; resolve percentages independently of box dimensions.
+  const [x, y] = parts.slice(0, 2).map((part, axis) => {
+    if (part.endsWith("%")) return Number.parseFloat(part) / 100;
+    const extent = axis === 0 ? width : height;
+    return extent > 0 ? Number.parseFloat(part) / extent : Number.NaN;
+  });
   const clips = [computed.overflowX, computed.overflowY, computed.overflow].some(value => value === "hidden" || value === "clip");
   // Origins outside the box have no anchor-point equivalent; those keep the centre.
-  const inside = width > 0 && height > 0 && Number.isFinite(x) && Number.isFinite(y) && x! >= 0 && x! <= 1 && y! >= 0 && y! <= 1;
+  const inside = Number.isFinite(x) && Number.isFinite(y) && x! >= 0 && x! <= 1 && y! >= 0 && y! <= 1;
   return { ...(inside ? { anchorPoint: { x: x!, y: y! } } : {}), clipsToBounds: clips };
 }

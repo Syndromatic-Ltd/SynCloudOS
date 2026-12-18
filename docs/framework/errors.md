@@ -110,6 +110,7 @@ This table lists every stable uppercase code in the offline catalogue. Lowercase
 | `APP_NOT_FOUND` | Requested application is not registered. |
 | `ROUTE_NOT_FOUND` | No registered application route matches the address. |
 | `APP_LAUNCH_FAILED` | Application launch or lifecycle transition failed. |
+| `LAUNCH_TIMEOUT` | The headless launch check did not settle within 60 seconds. |
 | `APP_NOT_RESPONDING` | Application response deadline expired. |
 | `SITE_NOT_RESPONDING` | Host response deadline expired. |
 | `CONNECTION_ERROR` | Network operation failed or the browser is offline. |

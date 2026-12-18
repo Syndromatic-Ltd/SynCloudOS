@@ -262,8 +262,10 @@ describe("portable SynWare SDK packages", () => {
     const expectedPeerDependencies = {
       react: JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8")).dependencies.react,
       "react-dom": JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8")).dependencies["react-dom"],
+      vite: "^8.0.0",
     };
     expect(packageManifest.peerDependencies).toEqual(expectedPeerDependencies);
+    expect(packageManifest.peerDependenciesMeta).toEqual({ vite: { optional: true } });
 
     const fixture = temporaryDirectory();
     writeFileSync(join(fixture, "package.json"), `${JSON.stringify({ name: "external-synware-fixture", private: true, type: "module" }, null, 2)}\n`, "utf8");

@@ -6,12 +6,33 @@ const printSources = new WeakMap<Element, HTMLElement>();
 /** @internal A clone's remapped IDs are accessibility identity, not new print. */
 export function rememberPagePrintSource(replica: Element, source: HTMLElement): void { printSources.set(replica, source); }
 
+function appearanceSignature(element: Element): string {
+  const mode = element.closest("[data-mode]")?.getAttribute("data-mode") ?? "";
+  const scheme = element.closest("[data-nse-colour-scheme-resolved]")?.getAttribute("data-nse-colour-scheme-resolved") ?? "";
+  const view = element.ownerDocument.defaultView;
+  const computed = view ? view.getComputedStyle(element) : null;
+  const child = element.firstElementChild;
+  const childComputed = child && view ? view.getComputedStyle(child) : null;
+  return `${mode}|${scheme}|${computed?.backgroundColor ?? ""}|${childComputed?.backgroundColor ?? ""}|${computed?.color ?? ""}`;
+}
+
 export function pageSurfaceKey(container: HTMLElement): string {
   if (container.classList.contains("nse-page__inside") || container.classList.contains("nse-page__face--front")) {
     const page = container.querySelector(".nse-page-controller__page");
     const source = page ? printSources.get(page) ?? page : null;
     const view = source?.querySelector("[data-nse-view-controller]");
-    if (view) return `controller-print:${view.innerHTML}`;
+    if (view) return `controller-print:${appearanceSignature(view)}:${view.innerHTML}`;
   }
-  return container.innerHTML;
+  return `${appearanceSignature(container)}:${container.innerHTML}`;
+}
+
+/** Semantic front-face key of the reversed page inside a two-page spread's back face,
+ *  so un-mirroring the rendered back canvas warms the facing leaf's next front for free. */
+export function pageBackFrontSurfaceKey(back: HTMLElement): string | null {
+  const reverse = back.querySelector(".nse-page-controller__reverse");
+  if (!reverse) return null;
+  const page = reverse.querySelector(".nse-page-controller__page");
+  const source = page ? printSources.get(page) ?? page : null;
+  const view = source?.querySelector("[data-nse-view-controller]");
+  return view ? `controller-print:${appearanceSignature(view)}:${view.innerHTML}` : null;
 }

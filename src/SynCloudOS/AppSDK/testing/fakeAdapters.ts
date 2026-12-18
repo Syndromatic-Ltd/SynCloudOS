@@ -247,9 +247,13 @@ function control<TOperation extends string>(clock: SynWareTestClock, options: Fa
   const history: SynWareFakeCall<TOperation>[] = [];
   const listeners = new Set<() => void>();
   const changed = () => { for (const listener of [...listeners]) listener(); };
-  const assertAllowed = (signal: AbortSignal | undefined) => {
+  const assertAllowed = (signal: AbortSignal | undefined, operation?: TOperation) => {
     if (signal?.aborted) throw abortError("The fake adapter received an aborted operation.");
-    if (mode === "deny") throw new DOMException(reason, "SecurityError");
+    if (mode === "deny") {
+      const capability = operation ? `Fake capability "${operation}" is denied. ` : "";
+      const message = capability && !reason.includes(String(operation)) ? `${capability}${reason}` : reason;
+      throw new DOMException(message, "SecurityError");
+    }
     if (mode === "fail") throw failure;
     if (mode === "interrupt") throw abortError(reason);
   };
@@ -270,12 +274,12 @@ function control<TOperation extends string>(clock: SynWareTestClock, options: Fa
     },
     async run<T>(operation: TOperation, signal: AbortSignal | undefined, action: () => T | Promise<T>): Promise<T> {
       history.push(Object.freeze({ operation, at: clock.now() }));
-      assertAllowed(signal);
+      assertAllowed(signal, operation);
       return await action();
     },
     runSync<T>(operation: TOperation, action: () => T): T {
       history.push(Object.freeze({ operation, at: clock.now() }));
-      assertAllowed(undefined);
+      assertAllowed(undefined, operation);
       return action();
     },
   });

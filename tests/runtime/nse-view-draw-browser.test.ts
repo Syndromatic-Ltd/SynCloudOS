@@ -1,29 +1,24 @@
-import { build } from "esbuild";
+import { build as viteBuild } from "vite";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { decoratorEsbuildOptions } from "../../scripts/synware/decorators.mjs";
+import { standardDecoratorsPlugin } from "../../scripts/synware/decorators.mjs";
 
 let script: string;
 let styles: string;
 let browser: Awaited<ReturnType<typeof chromium.launch>>;
 
 beforeAll(async () => {
-  const bundle = await build({
-    ...decoratorEsbuildOptions,
-    // Root-relative asset URLs are the host's to serve, as they stay in the SDK's built CSS.
-    external: ["/assets/*"],
-    loader: { ".jpg": "dataurl", ".png": "dataurl", ".svg": "dataurl", ".webp": "dataurl" },
-    stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
+  const entrySource = `
       import React, { useState } from "react";
       import { createRoot } from "react-dom/client";
-      import { NSEView } from "./src/NSE/Views/NSEView";
-      import { NSEAppearance } from "./src/NSE/Appearance/NSEAppearance";
-      import { ViewDrawingEnvironmentContext } from "./src/NSE/Views/NSEViewDrawingEnvironment";
-      import { createOwnedGFXIdentifierIssuer } from "./src/FX/GraphicsFX/identifierAuthority";
-      import { GFXColour } from "./src/FX/GraphicsFX/GFXColour";
-      import { GFXPath } from "./src/FX/GraphicsFX/GFXPath";
-      import "./src/NSE/Views/nse-view.css";
+      import { NSEView } from "${process.cwd().replaceAll("\\", "/")}/src/NSE/Views/NSEView";
+      import { NSEAppearance } from "${process.cwd().replaceAll("\\", "/")}/src/NSE/Appearance/NSEAppearance";
+      import { ViewDrawingEnvironmentContext } from "${process.cwd().replaceAll("\\", "/")}/src/NSE/Views/NSEViewDrawingEnvironment";
+      import { createOwnedGFXIdentifierIssuer } from "${process.cwd().replaceAll("\\", "/")}/src/FX/GraphicsFX/identifierAuthority";
+      import { GFXColour } from "${process.cwd().replaceAll("\\", "/")}/src/FX/GraphicsFX/GFXColour";
+      import { GFXPath } from "${process.cwd().replaceAll("\\", "/")}/src/FX/GraphicsFX/GFXPath";
+      import "${process.cwd().replaceAll("\\", "/")}/src/NSE/Views/nse-view.css";
       let sequence = 0;
       const environment = {
         createGraphicsIdentifierIssuer: () => createOwnedGFXIdentifierIssuer(() => () => "browserFigure" + ++sequence),
@@ -45,13 +40,39 @@ beforeAll(async () => {
         </ViewDrawingEnvironmentContext.Provider>;
       }
       createRoot(document.getElementById('root')).render(<Figures />);
-    ` },
-    bundle: true, format: "iife", platform: "browser", jsx: "automatic", target: "es2022", write: false, outfile: "figure.js",
-    // An IIFE has no import.meta: the theme resolves its resource files against a module URL.
-    define: { "process.env.NODE_ENV": '"production"', "import.meta.env.DEV": "false", "import.meta.url": JSON.stringify(new URL("../../src/NSE/Appearance/atmoTheme.ts", import.meta.url).href) },
-  });
-  script = bundle.outputFiles!.find(file => file.path.endsWith(".js"))!.text;
-  styles = bundle.outputFiles!.find(file => file.path.endsWith(".css"))!.text;
+  `;
+  const bundle = await viteBuild({
+    configFile: false,
+    publicDir: false,
+    mode: "production",
+    logLevel: "silent",
+    oxc: { jsx: { development: false } },
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "import.meta.env.DEV": "false",
+      "import.meta.url": JSON.stringify(new URL("../../src/NSE/Appearance/atmoTheme.ts", import.meta.url).href),
+    },
+    plugins: [
+      standardDecoratorsPlugin(),
+      {
+        name: "virtual-figure-entry",
+        resolveId(id) { return (id === "virtual:figure.tsx" || id.replaceAll("\\", "/").endsWith("/virtual:figure.tsx")) ? "\0virtual:figure.tsx" : null; },
+        load(id) { return id === "\0virtual:figure.tsx" ? entrySource : null; },
+      },
+    ],
+    build: {
+      write: false,
+      minify: false,
+      cssCodeSplit: false,
+      assetsInlineLimit: 10_000_000,
+      lib: { entry: "virtual:figure.tsx", formats: ["iife"], name: "FigureTest", fileName: () => "figure.js" },
+      rolldownOptions: { external: [/^\/assets\//u] },
+    },
+  }) as { output: Array<{ type: string; fileName: string; code?: string; source?: string | Uint8Array }> }[];
+  const outputs = (Array.isArray(bundle) ? bundle : [bundle])[0].output;
+  script = outputs.find(file => file.type === "chunk" && file.fileName.endsWith(".js"))!.code!;
+  const cssAsset = outputs.find(file => file.type === "asset" && file.fileName.endsWith(".css"));
+  styles = typeof cssAsset?.source === "string" ? cssAsset.source : "";
   browser = await chromium.launch({ headless: true });
 }, 30_000);
 
@@ -68,9 +89,15 @@ describe("NSEView.draw browser composition", () => {
         .foreground { display:inline-block; width:70px; height:40px; background:#cc2222; color:white; }
       </style><div id="root"></div>`);
       await page.addScriptTag({ content: script });
+      if (errors.length) throw new Error(`pageerror: ${errors.join("; ")}`);
       for (const name of ["light", "dark"]) {
         const figure = page.locator(`#${name}`);
-        await page.getByRole("img", { name: `${name} figure`, exact: true }).waitFor();
+        try {
+          await page.getByRole("img", { name: `${name} figure`, exact: true }).waitFor({ timeout: 5_000 });
+        } catch (err) {
+          const html = await page.evaluate(() => document.body.innerHTML.slice(0, 500));
+          throw new Error(`errors=${JSON.stringify(errors)} html=${html}`, { cause: err });
+        }
         expect(await figure.evaluate(element => getComputedStyle(element).position)).toBe("absolute");
         expect(await figure.locator("svg").getAttribute("viewBox")).toBe("0 0 300 140");
         const png = await figure.screenshot();

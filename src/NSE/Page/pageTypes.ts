@@ -77,8 +77,8 @@ export interface PageMotionPreset {
   curlStrength: number;
   shadowStrength: number;
   revealThreshold: number;
-  /** How a curl travels: peeling from a corner, or turning a book leaf. */
-  curlPath?: "peel" | "book";
+  /** How a curl travels: peeling from a corner, turning a book leaf, or peeling a top-bound notepad sheet. */
+  curlPath?: "peel" | "book" | "notepad";
   /** Roll radius of the curl cylinder at rest / fully curled, in px. */
   curlRadiusMinPx?: number;
   curlRadiusMaxPx?: number;
@@ -117,6 +117,13 @@ export interface PageInteractionPreset {
   /** Render the built-in folded-corner trigger (curl mode only). */
   dogEar?: boolean;
   dogEarSizePx?: number;
+  /**
+   * Screen margins a touch leaves to the system's own gestures: the bottom
+   * (beyond the screen's safe-area inset) and the leading edge.
+   */
+  touchExclusion?: { bottomPx: number; leadingPx: number };
+  /** What a finger gets in place of a mouse's thresholds. */
+  touch?: Partial<{ snapThreshold: number; edgeActivationSize: number; dragSlopPx: number }>;
 }
 
 export interface PagePreset {
@@ -414,6 +421,11 @@ export interface UsePageOptions {
    * is skipped meanwhile rather than run in a stand-in renderer.
    */
   surfacePending?: () => boolean;
+  /**
+   * True when the page can't be drawn in 3D for this motion. While the 2D fold is
+   * switched off, such a turn completes at once instead of folding in 2D.
+   */
+  surfaceFellBack?: () => boolean;
 }
 
 export interface PageDogEarHandlers {
@@ -469,6 +481,12 @@ export interface PageProps extends Omit<HTMLAttributes<HTMLElement>, "children" 
   tearStubs?: boolean;
   /** Static front/back snapshots used for a flexible book leaf during the turn. */
   turnSurface?: PageTurnSurface;
+  /** @internal Shared curl surface cache owned by an enclosing page controller. */
+  surfaceCache?: Map<string, unknown>;
+  /** @internal Changes synchronously when the page controller swaps the leaf's content. */
+  pageKey?: string;
+  /** @internal Whether a pageKey swap holds the cached flat WebGL surface over the DOM (default true). */
+  holdOnPageSwap?: boolean;
   as?: PageElement;
   preset?: PagePresetName | PagePreset;
   presetOverrides?: PagePresetOverrides;

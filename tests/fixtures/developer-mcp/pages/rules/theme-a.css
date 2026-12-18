@@ -1,0 +1,27 @@
+/* A compact desktop-like fixture theme. */
+body { margin: 0; font: 13px/18px system-ui, sans-serif; }
+.bar { position: fixed; top: 0; left: 0; right: 0; height: 28px; display: flex; align-items: center; justify-content: center; z-index: 5; }
+.bar [data-nse-part="backdrop"] { position: absolute; inset: 0; background: rgba(240,240,240,.9); }
+.bar [data-nse-part="shadow"] { position: absolute; left: 0; right: 0; top: 1px; bottom: -1px; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.bar [data-nse-part="title"] { position: relative; margin: 0; font: 600 13px/18px system-ui, sans-serif; }
+#scroller { position: fixed; inset: 0; overflow: auto; padding-top: 28px; }
+.spacer { height: 40px; }
+button { display: block; margin: 8px 12px; min-height: 24px; min-width: 24px; font: inherit; }
+.segmented { display: flex; margin: 8px 12px; height: 24px; }
+.segmented [data-nse-part="segment"] { padding: 0 10px; line-height: 24px; border: 1px solid #aaa; }
+.ellipsis { width: 140px; margin: 8px 12px; }
+.ellipsis [data-nse-part="content"] { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.level { position: relative; display: block; width: 160px; height: 11px; margin: 8px 12px; background: #ccc; }
+.level [data-nse-part="fill"] { position: absolute; left: 0; top: 0; bottom: 0; width: 60%; background: #39f; }
+.ruled { width: 240px; margin: 13px 10px; font: 17px/28px Georgia, serif; }
+.sheet { margin: 12px; padding: 8px; border: 1px solid #999; }
+.shelf { position: relative; height: 160px; margin: 8px 12px; }
+.widget { height: 40px; }
+.tight { margin: 0; font: 700 22px/0.9 Georgia, serif; }
+.colophon { position: absolute; left: 0; bottom: 0; margin: 0; font-size: 11px; }
+.article { width: 230px; margin: 8px 12px; white-space: pre-wrap; font: 15px/21px Georgia, serif; }
+.tail { height: 400px; }
+.clamp { width: 200px; margin: 8px 12px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.carousel { display: flex; width: 200px; margin: 8px 12px; overflow: hidden; }
+.slide { flex: 0 0 200px; }
+.collapsed { height: 0; overflow: hidden; }

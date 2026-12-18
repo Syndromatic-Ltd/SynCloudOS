@@ -11,6 +11,42 @@
     drop-shadow(0 4px 5px rgba(0, 0, 0, 0.74));
 }
 
+@media (max-width: 799px), (hover: none) and (pointer: coarse) {
+  [data-nse-control="quick-switch"][data-nse-part="background"] > [data-nse-part="bezel"],
+  :where(:scope):is([data-nse-control="quick-switch"][data-nse-part="background"]) > [data-nse-part="bezel"] {
+    /* Pure box-shadow on the inset pill avoids Adreno/Skia offscreen drop-shadow tile clipping. */
+    filter: none;
+  }
+
+  /* Match the exact opaque pill bounds inside the 229px-tall PNGs (top 14px, bottom 26px,
+     left 22/105px, right 17/100px) so the shadow hugs the glass rim without a ghost halo. */
+  [data-nse-control="quick-switch"][data-nse-part="background"]::before,
+  :where(:scope):is([data-nse-control="quick-switch"][data-nse-part="background"])::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: calc(var(--webspring-quickswitch-height) * 0.061);
+    bottom: calc(var(--webspring-quickswitch-height) * 0.114);
+    left: calc(var(--webspring-quickswitch-left-cap-width) * 0.21);
+    right: calc(var(--webspring-quickswitch-right-cap-width) * 0.17);
+    border-radius: 999px;
+    pointer-events: none;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.56), 0 3px 6px rgba(0, 0, 0, 0.68);
+  }
+
+  /* Avoid nested offscreen drop-shadow filter passes on mobile QuickSwitch icons
+     which can evict adjacent Skia tiles on Adreno GPUs. */
+  [data-nse-control="quick-switch"][data-nse-part="background"] [data-nse-control="app-icon"][data-nse-part="cell"][data-nse-selected] [data-nse-control="icon-well"],
+  :where(:scope):is([data-nse-control="quick-switch"][data-nse-part="background"]) [data-nse-control="app-icon"][data-nse-part="cell"][data-nse-selected] [data-nse-control="icon-well"] {
+    filter: none;
+  }
+
+  [data-nse-control="quick-switch"][data-nse-part="background"] [data-nse-control="app-icon"][data-nse-part="cell"][data-nse-selected] [data-nse-part="image"][data-nse-role="artwork"] > [data-nse-part="image"],
+  :where(:scope):is([data-nse-control="quick-switch"][data-nse-part="background"]) [data-nse-control="app-icon"][data-nse-part="cell"][data-nse-selected] [data-nse-part="image"][data-nse-role="artwork"] > [data-nse-part="image"] {
+    filter: brightness(1.04) saturate(1.08);
+  }
+}
+
 [data-nse-control="quick-switch"][data-nse-part="background"] > [data-nse-part="bezel"] > :is([data-nse-part="leading"], [data-nse-part="background"], [data-nse-part="trailing"]),
 :where(:scope):is([data-nse-control="quick-switch"][data-nse-part="background"]) > [data-nse-part="bezel"] > :is([data-nse-part="leading"], [data-nse-part="background"], [data-nse-part="trailing"]) {
   background-position: top left;

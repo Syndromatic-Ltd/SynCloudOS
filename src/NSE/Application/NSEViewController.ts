@@ -50,7 +50,7 @@ import type { NSEWindow } from "./NSEWindowController";
 import { NSEAnimationContext } from "../Animation/NSEAnimationContext";
 import { flushSync } from "react-dom";
 import { startBrowserViewTransition } from "../../SynCloudOS/nseRuntimeContracts";
-import { nseChildTransition, nseReleaseChildViewSlot, NSEViewControllerTransitionOptions, type ChildTransition } from "./viewControllerTransition";
+import { nseChildTransition, nseReleaseChildViewSlot, nseTransitionEffectMask, NSEViewControllerTransitionOptions, type ChildTransition } from "./viewControllerTransition";
 import { createNSEViewAnimator, type NSEViewAnimator } from "../Animation/NSEViewAnimator";
 import { captureAFXTransactionAnimationStart } from "../../FX/AnimationFX/AFXTransaction";
 
@@ -90,6 +90,11 @@ export interface NSEViewControllerPresentationAnimator {
   animatePresentation(of: NSEViewController<unknown>, from: NSEViewController<unknown>): void | Promise<void>;
   animateDismissal(of: NSEViewController<unknown>, from: NSEViewController<unknown>): void | Promise<void>;
 }
+
+/** @internal Notifies a kept-mounted child (such as a tab) when its container hides or shows it again (#33). */
+export const nseNotifyVisibilityChange: unique symbol = Symbol("nse.notifyVisibilityChange");
+/** How `presentAsSheet` presents a view controller on compact vs regular windows (#48). */
+export type NSESheetPresentationStyle = "automatic" | "attached" | "stack";
 
 /** @internal A host invokes a custom animator only after both views mount. */
 export const nseAnimatePresentation: unique symbol = Symbol("nse.animatePresentation");
@@ -382,8 +387,8 @@ export class NSEViewController<TSnapshot = number> extends NSEObject<TSnapshot> 
   transition(from: NSEViewController<unknown>, to: NSEViewController<unknown>, options: NSEViewControllerTransitionOptions = NSEViewControllerTransitionOptions.none, completionHandler?: () => void): void {
     this.#assertLive("transition", "call");
     if (from.parent !== this || to.parent !== this || from.isDisposed || to.isDisposed) throw new TypeError("A transition requires two live children of this controller.");
-    const effect = options & 127;
-    if (!Number.isInteger(options) || options < 0 || options > 255 || (effect && (effect & (effect - 1)))) throw new TypeError("A transition takes at most one effect, optionally with allowUserInteraction.");
+    const effect = options & nseTransitionEffectMask;
+    if (!Number.isInteger(options) || options < 0 || options > 1023 || (effect && (effect & (effect - 1)))) throw new TypeError("A transition takes at most one effect, optionally with allowUserInteraction.");
     if (completionHandler !== undefined && typeof completionHandler !== "function") throw new TypeError("The completion handler must be callable.");
     if (this.#transitioning) throw new Error("A child transition is already in progress.");
     if (from === to) { completionHandler?.(); return; }
@@ -519,6 +524,25 @@ export class NSEViewController<TSnapshot = number> extends NSEObject<TSnapshot> 
    */
   sheetHasFullSizeContentView = false;
 
+  #sheetPresentationStyle: NSESheetPresentationStyle = "automatic";
+
+  /**
+   * How this view controller is presented by `presentAsSheet(_:)` (#48):
+   * - `"automatic"` (default): uses the full-width bottom-rising `"stack"` presentation on compact
+   *   phone widths (`< 600px`) and the classic `"attached"` drop-down sheet on wider windows.
+   * - `"stack"`: always rises full-width from the bottom over a scaled, dimmed window.
+   * - `"attached"`: always drops down beneath the window's titlebar/toolbar.
+   */
+  get sheetPresentationStyle(): NSESheetPresentationStyle { return this.#sheetPresentationStyle; }
+  set sheetPresentationStyle(style: NSESheetPresentationStyle) {
+    if (style !== "automatic" && style !== "attached" && style !== "stack") {
+      throw new TypeError(`Unknown sheetPresentationStyle "${String(style)}". Expected "automatic", "attached", or "stack".`);
+    }
+    if (style === this.#sheetPresentationStyle) return;
+    this.#sheetPresentationStyle = style;
+    this.notifyObservers();
+  }
+
   /**
    * The size the view prefers when it is presented (NSViewController.preferredContentSize): a sheet is
    * this wide, up to the window's width. `null` lets the content decide.
@@ -544,11 +568,18 @@ export class NSEViewController<TSnapshot = number> extends NSEObject<TSnapshot> 
   get presentingViewController(): NSEViewController<unknown> | null { return this.#presenting; }
 
   /** NSViewController.present(_:animator:). The presenter remains mounted underneath. */
-  present<TController extends NSEViewController<unknown>>(viewController: TController, animator: NSEViewControllerPresentationAnimator): TController {
+  present<TController extends NSEViewController<unknown>>(viewController: TController, animator: NSEViewControllerPresentationAnimator): TController;
+  /** Creates the view controller in this controller's ownership, as `presentAsSheet` does, and presents it with `animator` (#48). */
+  present<TController extends NSEViewController<unknown>, TArgs extends unknown[]>(Controller: new (...args: TArgs) => TController, animator: NSEViewControllerPresentationAnimator, ...args: TArgs): TController;
+  present<TController extends NSEViewController<unknown>, TArgs extends unknown[]>(
+    viewController: TController | (new (...args: TArgs) => TController),
+    animator: NSEViewControllerPresentationAnimator,
+    ...args: TArgs
+  ): TController {
     if (!animator || typeof animator.animatePresentation !== "function" || typeof animator.animateDismissal !== "function")
       throw new TypeError("present needs an NSViewControllerPresentationAnimator with presentation and dismissal methods.");
-    if (viewController.presentingViewController === this) return viewController;
-    const result = this.#present("present", "custom", null, viewController, []);
+    if (typeof viewController !== "function" && viewController.presentingViewController === this) return viewController;
+    const result = this.#present("present", "custom", null, viewController, args);
     (result as NSEViewController<unknown>).#presentationAnimator = animator;
     return result;
   }
@@ -759,6 +790,23 @@ export class NSEViewController<TSnapshot = number> extends NSEObject<TSnapshot> 
         if (this.#pendingDetach === token) this.#flushDetach();
       });
     };
+  }
+
+  /** @internal Notifies a kept-mounted child (such as a tab) when its container hides or shows it again (#33). */
+  [nseNotifyVisibilityChange](appearing: boolean): void {
+    if (this.isDisposed || !this.#loaded || !this.#binding) return;
+    if (appearing) {
+      if (this.#appeared) return;
+      this.viewWillAppear();
+      this.#appeared = true;
+      this.#activity.present(this.#active);
+      this.viewDidAppear();
+    } else {
+      if (!this.#appeared) return;
+      this.viewWillDisappear();
+      this.#appeared = false;
+      this.viewDidDisappear();
+    }
   }
 
   #rebind(binding: ViewControllerBinding): void {

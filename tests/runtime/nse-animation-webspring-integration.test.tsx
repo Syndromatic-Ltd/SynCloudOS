@@ -225,6 +225,36 @@ describe("Webspring owner-local choreography", () => {
     view.unmount();
   });
 
+  it("stops its slots measuring once an app is zooming over the Board", async () => {
+    // An app zooming in covers the Board: no icon can move, and each slot read restyles the page.
+    const { runtime } = runtimeWithStagePresentations();
+    const launching = launchingSnapshot(runtime, ["com.example.first", "com.example.second", "com.example.third"], "launch:zoom");
+    const idle = { ...launching, webspring: { ...launching.webspring, launchPhase: "idle" as const, launchingAppId: null, launchTransitionId: null } };
+    const controller = new WebspringController(runtime, webspring, undefined);
+    const host = (snapshot: typeof launching, hovered: string | null) => (
+      <SynCloudOSProvider runtime={runtime}>
+        <TestLauncherHost shell={webspring} model={{ ...controller.model(snapshot, "mobile"), hoveredAppId: hovered }} actions={controller.actions} />
+      </SynCloudOSProvider>
+    );
+    const view = render(host(launching, null));
+    const offsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop")!;
+    let slotReads = 0;
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get(this: HTMLElement) {
+      if (this.classList.contains("webspring-board-slot")) slotReads++;
+      return offsetTop.get!.call(this);
+    } });
+    try {
+      view.rerender(host(launching, "com.example.second"));
+      view.rerender(host(launching, "com.example.third"));
+      expect(slotReads).toBe(0);
+      view.rerender(host(idle, null));
+      expect(slotReads).toBeGreaterThan(0);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetTop", offsetTop);
+      view.unmount();
+    }
+  });
+
   it("completes reduced app entry immediately without bypassing the launch-cover gate", () => {
     stageHost.stubbed = false;
     onTestFinished(() => { stageHost.stubbed = true; });

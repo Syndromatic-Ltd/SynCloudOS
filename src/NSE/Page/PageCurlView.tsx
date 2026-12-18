@@ -1,6 +1,5 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { useObserve } from "../Objects/useObserve";
 import type { NSEPageController } from "./NSEPageController";
 import { pageCurlConnection } from "./pageCurlConnection";
 import { rememberPagePrintSource } from "./pageSurfaceKey";
@@ -60,16 +59,60 @@ function PrintReplica({ source, name }: { source: () => HTMLElement | undefined;
 
 /** @internal The existing book-curl leaves, composed from child controller views. */
 export function PageCurlView({ controller }: { readonly controller: NSEPageController<unknown> }) {
-  useObserve(controller);
+  // Re-render only when discrete pagination/turn-direction state changes, never
+  // on 60fps turnProgress ticks (which would reconcile the whole page tree mid-curl
+  // and clobber fast-path DOM/WebGL frames). Keep data-turn-progress synced imperatively.
+  const subscribe = useCallback((listener: () => void) => controller.subscribe(listener), [controller]);
+  useSyncExternalStore(
+    subscribe,
+    () => {
+      const s = controller.getSnapshot();
+      return `${s.selectedIndex}:${s.count}:${controller.spineLocation}:${s.turnDirection ?? ""}:${controller.title}`;
+    },
+  );
+  const controllerHostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => controller.subscribe(() => {
+    const host = controllerHostRef.current;
+    if (host) host.dataset.turnProgress = String(controller.getSnapshot().turnProgress);
+  }), [controller]);
   const state = controller.getSnapshot();
   const bridge = pageCurlConnection(controller);
   const objects = controller.arrangedObjects;
   const spread = controller.spineLocation === "mid";
+  const notepad = !spread && controller.curlStyle === "notepad";
   const index = controller.selectedIndex;
   const base = spread ? index - index % 2 : index;
   const [corners, setCorners] = useState<{ forward: PageCorner; backward: PageCorner }>({ forward: "bottom-right", backward: "bottom-left" });
   const sources = useRef(new Map<unknown, HTMLElement>());
-  const swipe = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const surfaceCacheRef = useRef(new Map<string, unknown>());
+  const swipe = useRef<{ pointerId: number; x: number; y: number; triggered: boolean } | null>(null);
+  const singlePagePresetOverrides = useMemo(() => ({
+    interaction: {
+      snapThreshold: 0.18,
+      edgeActivationSize: 120,
+      touch: { snapThreshold: 0.16, edgeActivationSize: 120, dragSlopPx: 4 },
+    },
+  }), []);
+  const notepadPresetOverrides = useMemo(() => ({
+    corner: "bottom-right" as const,
+    motion: {
+      curlPath: "notepad" as const,
+      durationMs: 760,
+    },
+    interaction: {
+      snapThreshold: 0.18,
+      edgeActivationSize: 120,
+      dogEar: false,
+      touch: { snapThreshold: 0.16, edgeActivationSize: 120, dragSlopPx: 4 },
+    },
+  }), []);
+  const spreadPresetOverrides = useMemo(() => ({
+    interaction: {
+      snapThreshold: 0.34,
+      edgeActivationSize: 140,
+      touch: { snapThreshold: 0.22, edgeActivationSize: 140, dragSlopPx: 4 },
+    },
+  }), []);
   // A surface keeps its source callback across progress renders, so replicas
   // never restart or run React views during a drag frame.
   const readers = useRef(new Map<unknown, () => HTMLElement | undefined>());
@@ -114,55 +157,79 @@ export function PageCurlView({ controller }: { readonly controller: NSEPageContr
   };
   function leaf(direction: Direction) {
     const forward = direction === "forward";
+    const reverseUncurl = notepad && !forward;
     const canTurn = forward ? controller.canNavigateForward : controller.canNavigateBack;
-    const front = forward ? frontForward : frontBack;
-    const inside = spread ? base + (forward ? 3 : -2) : index + (forward ? 1 : -1);
+    const front = reverseUncurl ? clamp(index - 1) : forward ? frontForward : frontBack;
+    const inside = reverseUncurl ? index : spread ? base + (forward ? 3 : -2) : index + (forward ? 1 : -1);
     const back = spread ? base + (forward ? 2 : -1) : inside;
+    const leafEdge = reverseUncurl ? "right" : forward ? "right" : "left";
+    const leafCorner: PageCorner = notepad ? "bottom-right" : corners[direction];
     return <PageCurlLeaf
       ref={forward ? attachForward : attachBackward}
       preset="bookCurl"
+      presetOverrides={spread ? spreadPresetOverrides : notepad ? notepadPresetOverrides : singlePagePresetOverrides}
       curlUnderside={spread ? "back" : "print-through"}
-      edge={forward ? "right" : "left"}
-      corner={corners[direction]}
-      onPointerDownCapture={event => captureCorner(direction, event)}
+      edge={leafEdge}
+      corner={leafCorner}
+      onPointerDownCapture={notepad ? undefined : event => captureCorner(direction, event)}
       direction={direction}
       reducedMotion={controller.traitCollection.reducedMotion}
       className={`nse-page-controller__leaf nse-page-controller__leaf--${direction}`}
+      data-reverse-uncurl={reverseUncurl ? "true" : undefined}
+      surfaceCache={surfaceCacheRef.current}
+      pageKey={reverseUncurl ? `notepad-back:${front}` : `${spread ? "mid" : notepad ? "notepad" : "min"}:${front}:${back}`}
+      holdOnPageSwap={!reverseUncurl}
       front={face(front, `${direction}-front`)}
-      inside={face(inside, `${direction}-inside`)}
+      inside={reverseUncurl ? null : face(inside, `${direction}-inside`)}
       back={<>
         <div className="nse-page-controller__reverse">{face(back, `${direction}-back`)}</div>
         <div className="nse-page__curl-ghost" data-nse-part="face" data-nse-role="page-ghost" aria-hidden="true">{face(front, `${direction}-ghost`)}</div>
       </>}
-      dogEar={canTurn}
+      dogEar={!notepad && canTurn}
       dogEarLabel={forward ? "Next page" : "Previous page"}
       disabled={!canTurn || (state.turnDirection != null && state.turnDirection !== direction)}
-      interactive={{ edges: [forward ? "right" : "left"], edgeActivationSize: 72, snapThreshold: spread ? 0.42 : 0.22, preventScroll: true }}
+      // A notepad turns by swipe or button only, always as a whole turn, never under the finger.
+      interactive={notepad ? false : { edges: [leafEdge], edgeActivationSize: spread ? 140 : 120, snapThreshold: spread ? 0.34 : 0.18, preventScroll: true }}
       onProgressChange={bridge.progress}
       onTurnEnd={bridge.end}
     />;
   }
-  return <div className="nse-page-controller nse-page-controller--curl" aria-label={controller.title}
+  return <div ref={controllerHostRef} className="nse-page-controller nse-page-controller--curl" aria-label={controller.title}
     data-nse-control="page-controller" data-nse-part="content" data-transition-style="pageCurl" data-spine-location={controller.spineLocation}
     data-selected-index={index} data-turn-progress={state.turnProgress} data-turn-direction={state.turnDirection ?? undefined}
     onPointerDown={event => {
       // Edge drags already belong to the leaf. A swipe over ordinary page
-      // content uses the same curl, without also committing the edge gesture.
+      // content (middle of page or opposite direction, including the last
+      // page) uses the same curl cleanly without breaking center taps.
       swipe.current = null;
       if (!event.isPrimary || event.button !== 0 || event.defaultPrevented || state.turnDirection) return;
       if ((event.target as Element).closest("button, a, input, select, textarea, [contenteditable='true'], [data-nse-page-no-drag]")) return;
-      swipe.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+      swipe.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, triggered: false };
+    }}
+    onPointerMove={event => {
+      const start = swipe.current;
+      if (!start || start.triggered || start.pointerId !== event.pointerId) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy) * 1.15) return;
+      start.triggered = true;
+      swipe.current = null;
+      if (dx < 0) {
+        if (controller.canNavigateForward) controller.navigateForward();
+      } else if (controller.canNavigateBack) {
+        controller.navigateBack();
+      }
     }}
     onPointerUp={event => {
       const start = swipe.current;
       swipe.current = null;
-      if (!start || start.pointerId !== event.pointerId) return;
+      if (!start || start.triggered || start.pointerId !== event.pointerId) return;
       const dx = event.clientX - start.x;
-      if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(event.clientY - start.y)) return;
+      if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(event.clientY - start.y)) return;
       if (dx < 0) controller.navigateForward(); else controller.navigateBack();
     }}
     onPointerCancel={() => { swipe.current = null; }}>
-    {spread || controller.canNavigateBack ? leaf("backward") : null}
     {objects.length ? leaf("forward") : null}
+    {spread || controller.canNavigateBack ? leaf("backward") : null}
   </div>;
 }

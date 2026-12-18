@@ -159,16 +159,20 @@ function WindowSurfaceLayer({ contentRegistry, onDiagnostic, binding }: WindowLa
           const state = controller.contentState;
           const request = state.status === "loaded" ? contentRegistry.surface(state.mountKey)?.request : null;
           if (request?.behavior && request.behavior !== "transient") continue;
+          const escapeAttr = (value: string) => {
+            const cssEscape = documentPort.defaultView?.CSS?.escape;
+            return typeof cssEscape === "function" ? cssEscape(value) : value.replace(/["\\]/gu, "\\$&");
+          };
           const anchor = request?.anchor
-            ?? (controller.record.anchor ? ownerRoot.querySelector(`[data-window-anchor="${CSS.escape(controller.record.anchor.id)}"]`) : null);
+            ?? (controller.record.anchor ? ownerRoot.querySelector(`[data-window-anchor="${escapeAttr(controller.record.anchor.id)}"]`) : null);
           if (anchor && anchor.contains(target)) dismissedAnchors.push(anchor);
         }
       }
       dismissTransients("outside-pointer", except);
       if (dismissedAnchors.length > 0) {
-        let cleanupTimer: ReturnType<typeof setTimeout> | null = null;
+        let cleanupTimer: unknown = null;
         const cleanup = () => {
-          if (cleanupTimer !== null) { clearTimeout(cleanupTimer); cleanupTimer = null; }
+          if (cleanupTimer !== null) { runtime.environment.clearTimeout(cleanupTimer); cleanupTimer = null; }
           documentPort.removeEventListener("click", suppressAnchorClick, true);
           documentPort.removeEventListener("pointerup", scheduleCleanup, true);
           documentPort.removeEventListener("pointercancel", cleanup, true);
@@ -183,8 +187,8 @@ function WindowSurfaceLayer({ contentRegistry, onDiagnostic, binding }: WindowLa
           cleanup();
         };
         const scheduleCleanup = () => {
-          if (cleanupTimer !== null) clearTimeout(cleanupTimer);
-          cleanupTimer = setTimeout(cleanup, 0);
+          if (cleanupTimer !== null) runtime.environment.clearTimeout(cleanupTimer);
+          cleanupTimer = runtime.environment.setTimeout(cleanup, 0);
         };
         clearSuppressedAnchorClickRef.current = cleanup;
         documentPort.addEventListener("click", suppressAnchorClick, true);

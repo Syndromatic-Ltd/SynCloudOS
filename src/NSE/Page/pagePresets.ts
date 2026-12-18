@@ -162,7 +162,11 @@ export const pagePresets = {
     className: "nse-page-preset-book-curl",
     motion: { ...standardMotion, durationMs: 560, curlPath: "book", projection: "spread", restProgress: 0, peekDelta: 0.025, revealThreshold: 1, shadowStrength: 0.22, curlRadiusMinPx: 2, curlRadiusMaxPx: 24 },
     material: pageMaterialPresets.bookPaper,
-    interaction: { snapThreshold: 0.42, openProgress: 1, velocityThreshold: 0.26, edgeActivationSize: 72, preventScroll: true, haptics: false, dogEar: true, dogEarSizePx: 72 }
+    interaction: {
+      snapThreshold: 0.42, openProgress: 1, velocityThreshold: 0.08, edgeActivationSize: 72, preventScroll: true, haptics: false, dogEar: true, dogEarSizePx: 72,
+      touchExclusion: { bottomPx: 44, leadingPx: 24 },
+      touch: { snapThreshold: 0.3, edgeActivationSize: 104, dragSlopPx: 4 }
+    }
   },
   settingsPeel: {
     name: "settingsPeel",

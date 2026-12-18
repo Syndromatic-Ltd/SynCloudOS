@@ -200,8 +200,7 @@
       "src/SynCloudOS/PlatformAdapters/lumina-index.worker.ts",
       "src/SynCloudOS/PlatformAdapters/video-processing.worker.ts",
       "src/SynCloudOS/Server/Auth/handler.ts",
-      "src/SynCloudOS/PlatformAdapters/BrowserDocumentAssetEnvironment.ts",
-      "src/SynCloudOS/PlatformAdapters/browserResponsiveness.worker.ts"
+      "src/SynCloudOS/PlatformAdapters/BrowserDocumentAssetEnvironment.ts"
     ],
     "globals": [
       "window",
@@ -1213,14 +1212,6 @@
         "browser-host"
       ],
       "reason": "Kernel and React host bootstrap for application classes and sessions. Not an SDK package export."
-    },
-    {
-      "path": "src/NSE/Controls/Selection/GroupedRow.tsx",
-      "consumers": [
-        "nse",
-        "webspring"
-      ],
-      "reason": "The row part that NSE menus, tab bars and the system preference panes draw their choice rows with. Not a public control: lists are NSETableView."
     }
   ]
 }

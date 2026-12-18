@@ -390,12 +390,9 @@ Setting a property to a different value publishes one change, and React batches 
 
 ## Decorators toolchain
 
-SynCloudOS uses standard (TC39) decorators. TypeScript compiles them without a flag as long as the project doesn't set `experimentalDecorators`. Three tools in the build chain need a setting (esbuild, the React plugin's Babel pass and Vitest), and the `synCloudOS()` Vite plugin supplies it:
+SynCloudOS uses standard (TC39 Stage 3) decorators (`@observable accessor`, `@action`, `@observes`). TypeScript compiles them without a flag as long as the project doesn't set `experimentalDecorators`. Because Vite 8's OXC transformer does not yet lower TC39 Stage 3 decorators or `accessor` fields, the `synCloudOS()` Vite plugin lowers decorated modules cleanly in a pre-transform pass via TypeScript's compiler API while preserving JSX for `@vitejs/plugin-react` Fast Refresh.
 
-- esbuild leaves decorators in the output for `esnext` targets, which no browser or Node release parses yet. The plugin marks the feature unsupported, so esbuild lowers it for every target. The dev server, the application build and Vitest (which reads the project's Vite configuration) all go through this.
-- `@vitejs/plugin-react` runs a Babel pass over `.tsx` files in the dev server for Fast Refresh. The plugin adds the `decorators` and `decoratorAutoAccessors` parser plugins to that pass, so a decorated class in a `.tsx` file parses.
-
-If your application uses a different Vite setup, apply the same helpers from `scripts/synware/decorators.mjs`: `decoratorEsbuildOptions` for the `esbuild` option and `addDecoratorParserPlugins` for `api.reactBabel`.
+If your application uses a custom Vite or Vitest setup without `synCloudOS()`, apply `standardDecoratorsPlugin()` from `scripts/synware/decorators.mjs` in `plugins`.
 
 ## Hot reload
 

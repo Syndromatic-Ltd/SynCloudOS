@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { VFXDecodeCapacity } from "./VFXDecodeCapacity";
 import type { VFXContentFilter } from "./VFXContentFilter";
 
 export type VFXCaptureAuthorizationStatus = "unknown" | "prompt" | "granted" | "denied" | "unavailable";
@@ -150,6 +151,10 @@ export type VFXMountedFrameProcessorOptions = Pick<VFXFrameProcessorOptions, "ma
 export interface VFXVideoClient {
   createCaptureSession(signal?: AbortSignal): VFXCaptureSession;
   queryDecoder(input: VFXDecoderConfigInput, signal?: AbortSignal): Promise<VFXDecoderCapability>;
+  /** What this device decodes in real time, shared by every app: size working sets from it. */
+  decodeCapacity(): VFXDecodeCapacity;
+  /** Called when live measurement or device facts change the capacity. */
+  subscribeDecodeCapacity(listener: () => void): () => void;
   createDecoder(options: VFXMountedDecoderOptions, signal?: AbortSignal): VFXDecoderSession;
   queryEncoder(input: VFXEncoderConfigInput, signal?: AbortSignal): Promise<VFXEncoderCapability>;
   createEncoder(options: VFXMountedEncoderOptions, signal?: AbortSignal): VFXEncoderSession;

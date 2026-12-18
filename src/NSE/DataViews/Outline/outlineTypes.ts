@@ -112,8 +112,14 @@ export interface NSEOutlineViewProps<T, TId extends NSEDataViewKey>
    * field. Rows scroll beneath them.
    */
   readonly floatingSubviews?: ReactNode;
-  /** The scroll viewport's height in pixels, or `"fill"` to take the container's height. */
-  readonly viewportBlockSize?: number | "fill";
+  /**
+   * Whether the outline paints its own background pane (NSOutlineView/NSTableView background).
+   * Pass `false` for a pane-less source list sitting directly on a page without metal fill, grain,
+   * or seam shadow (#41). Defaults to `true`.
+   */
+  readonly drawsBackground?: boolean;
+  /** The scroll viewport's height in pixels, `"fill"` to take the container's height, or `"content"` to size to all rows (#41). */
+  readonly viewportBlockSize?: number | "fill" | "content";
   readonly onValidateDrop?: (proposal: NSEOutlineViewDropProposal<TId>) => boolean | Promise<boolean>;
   readonly onAcceptDrop?: (proposal: NSEOutlineViewDropProposal<TId>) => void | Promise<void>;
   readonly dragBinding?: NSEDataViewDragBinding<TId>;

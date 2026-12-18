@@ -423,48 +423,84 @@ describe("layout view", () => {
   );
   const at = (left: number, top: number) => ({ "data-left": left, "data-top": top });
 
-  it("plays a move from the old place to the new one, and animates any shift without a key", withLayout(() => {
+  // Moves start in a microtask once the whole update is measured, still before paint.
+  it("plays a move from the old place to the new one, and animates any shift without a key", withLayout(async () => {
     const { animator, played } = controlledAnimator();
     const view = (left: number, top: number) => environment(animator, <LayoutView layoutTransition={reorder} {...at(left, top)} />);
     const rendered = render(view(0, 0));
     expect(played).toHaveLength(0);
-    rendered.rerender(view(120, 40));
+    await act(async () => { rendered.rerender(view(120, 40)); });
     expect(played).toHaveLength(1);
     expect(played[0]!.definition).toMatchObject({ duration: 0.74, timing: { kind: "spring" }, fill: "backwards" });
     expect(played[0]!.definition.animations[0]).toMatchObject({ keyPath: "transform", from: "translate(-120px, -40px) scale(1)", to: "none" });
     // An update that leaves the view in place moves nothing.
-    rendered.rerender(view(120, 40));
+    await act(async () => { rendered.rerender(view(120, 40)); });
     expect(played).toHaveLength(1);
   }));
 
-  it("measures a keyed view only when its key changes", withLayout(() => {
+  it("measures a keyed view only when its key changes", withLayout(async () => {
     const { animator, played } = controlledAnimator();
     const view = (key: number, left: number) => environment(animator, <LayoutView layoutKey={key} layoutTransition={reorder} {...at(left, 0)} />);
     const rendered = render(view(0, 0));
-    rendered.rerender(view(0, 50));
+    await act(async () => { rendered.rerender(view(0, 50)); });
     expect(played).toHaveLength(0);
-    rendered.rerender(view(1, 90));
+    await act(async () => { rendered.rerender(view(1, 90)); });
     expect(played[0]!.definition.animations[0]).toMatchObject({ from: "translate(-40px, 0px) scale(1)" });
   }));
 
-  it("continues an interrupted move from where the view is drawn, and moves at once without a transition", withLayout(() => {
+  it("continues an interrupted move from where the view is drawn, and moves at once without a transition", withLayout(async () => {
     const { animator, played } = controlledAnimator();
     const view = (left: number, transition: LayoutTransitionTiming | null = reorder) =>
       environment(animator, <LayoutView data-testid="slot" layoutTransition={transition} {...at(left, 0)} />);
     const rendered = render(view(0));
-    rendered.rerender(view(100));
+    await act(async () => { rendered.rerender(view(100)); });
     // Part-way home, the view is drawn 30px short of its new place.
     rendered.getByTestId("slot").style.transform = "matrix(1, 0, 0, 1, -30, 0)";
-    rendered.rerender(view(200));
+    await act(async () => { rendered.rerender(view(200)); });
     expect(played[0]!.handle.state).toBe("cancelled");
     expect(played[1]!.definition.animations[0]).toMatchObject({ from: "translate(-130px, 0px) scale(1)", to: "none" });
     rendered.getByTestId("slot").style.transform = "";
-    rendered.rerender(view(0, null));
+    await act(async () => { rendered.rerender(view(0, null)); });
     expect(played[1]!.handle.state).toBe("cancelled");
     expect(played).toHaveLength(2);
   }));
 
-  it("keeps a reordered view's move through StrictMode's effect replay", withLayout(() => {
+  it("plays one move from the first place when two updates land before it starts", withLayout(async () => {
+    const { animator, played } = controlledAnimator();
+    const view = (left: number) => environment(animator, <LayoutView layoutTransition={reorder} {...at(left, 0)} />);
+    const rendered = render(view(0));
+    // Separate synchronous commits, with no await between them for the moves to start.
+    act(() => { rendered.rerender(view(100)); });
+    act(() => { rendered.rerender(view(250)); });
+    await act(async () => {});
+    expect(played).toHaveLength(1);
+    expect(played[0]!.definition.animations[0]).toMatchObject({ from: "translate(-250px, 0px) scale(1)" });
+  }));
+
+  it("measures every moved view in an update before starting any move", withLayout(async () => {
+    const { animator, played } = controlledAnimator();
+    const events: string[] = [];
+    const animate = animator.animations.animate.bind(animator.animations);
+    animator.animations.animate = ((target, definition, lease, generation) => {
+      events.push("animate");
+      return animate(target, definition, lease, generation);
+    }) as Animator["animations"]["animate"];
+    const read = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetLeft")!;
+    Object.defineProperty(HTMLElement.prototype, "offsetLeft", {
+      configurable: true, get(this: HTMLElement) { events.push("read"); return read.get!.call(this); },
+    });
+    const list = (order: readonly string[]) => environment(animator, order.map((id, index) => (
+      <LayoutView key={id} layoutTransition={reorder} {...at(index * 100, 0)} />
+    )));
+    const rendered = render(list(["a", "b", "c"]));
+    events.length = 0;
+    await act(async () => { rendered.rerender(list(["c", "b", "a"])); });
+    expect(played).toHaveLength(2);
+    // A read after a move starts makes the browser restyle again, once per view.
+    expect(events.lastIndexOf("read")).toBeLessThan(events.indexOf("animate"));
+  }));
+
+  it("keeps a reordered view's move through StrictMode's effect replay", withLayout(async () => {
     const { animator, played } = controlledAnimator();
     const list = (order: readonly string[]) => (
       <React.StrictMode>
@@ -474,7 +510,7 @@ describe("layout view", () => {
       </React.StrictMode>
     );
     const rendered = render(list(["a", "b"]));
-    rendered.rerender(list(["b", "a"]));
+    await act(async () => { rendered.rerender(list(["b", "a"])); });
     for (const id of ["a", "b"]) {
       const moves = played.filter(({ target }) => target === rendered.getByTestId(id));
       expect(moves.at(-1)!.handle.state).toBe("running");

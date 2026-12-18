@@ -37,7 +37,9 @@ export type NSEStepperProps<T = number> = (NumericStepperOptions | GenericSteppe
   /** NSControl.isEnabled. */
   readonly isEnabled?: boolean;
   readonly readOnly?: boolean;
-  readonly size?: "regular" | "small" | "mini";
+  readonly size?: "regular" | "small" | "mini" | "large";
+  /** AppKit alias for `size`; `"large"` renders a touch-sized horizontal `− | +` stepper (#18). */
+  readonly controlSize?: "regular" | "small" | "mini" | "large";
   readonly pageStep?: number;
   readonly name?: string;
   readonly undoManager?: NSEUndoManagerPort;
@@ -195,11 +197,18 @@ function StepperControl<T = number>(props: NSEStepperProps<T> & ValueBindingCont
     props.__nseBindingEditor.cancel();
   };
 
+  const resolvedSize = props.controlSize ?? props.size ?? "regular";
+  const horizontal = resolvedSize === "large";
+
   const isExpandedTarget = ({ target, currentTarget }: { target: EventTarget; currentTarget: HTMLElement }) =>
     target === currentTarget || target === bezel.current || target === hitArea.current;
 
   const expandedPart = (event: { target: EventTarget; currentTarget: HTMLElement; clientX: number; clientY: number }): "increment" | "decrement" | null => {
     if (props.isEnabled === false || props.readOnly || !isExpandedTarget(event) || !increment.current || !decrement.current) return null;
+    if (horizontal) {
+      const rect = (bezel.current ?? event.currentTarget).getBoundingClientRect();
+      return event.clientX >= rect.left + rect.width / 2 ? "increment" : "decrement";
+    }
     const distance = (button: HTMLButtonElement) => {
       const { left, right, top, bottom } = button.getBoundingClientRect();
       const x = Math.max(left - event.clientX, 0, event.clientX - right);
@@ -209,6 +218,9 @@ function StepperControl<T = number>(props: NSEStepperProps<T> & ValueBindingCont
     return distance(increment.current) < distance(decrement.current) ? "increment" : "decrement";
   };
 
+  const incrementButton = <button ref={increment} type="button" aria-label={`Increment ${props["aria-label"]}`} data-nse-part="increment" {...nseStateHooks({ enabled: props.isEnabled !== false, highlighted: pressedPart === "increment", hovered: hoveredPart === "increment", focused: focusedPart === "increment" })} tabIndex={-1} disabled={(props.isEnabled === false)}  onFocus={() => setFocusedPart("increment")} onBlur={() => { setFocusedPart((current) => current === "increment" ? null : current); endPresentation("increment"); }} onPointerEnter={() => setHoveredPart("increment")} onPointerLeave={() => setHoveredPart((current) => current === "increment" ? null : current)} onPointerDown={(event) => { setPressedPart("increment"); startHold(1, event); }} onPointerUp={() => endPresentation("increment")} onPointerCancel={() => cancelPresentation("increment")} onLostPointerCapture={() => cancelPresentation("increment")} onClick={() => click(1)}>+</button>;
+  const decrementButton = <button ref={decrement} type="button" aria-label={`Decrement ${props["aria-label"]}`} data-nse-part="decrement" {...nseStateHooks({ enabled: props.isEnabled !== false, highlighted: pressedPart === "decrement", hovered: hoveredPart === "decrement", focused: focusedPart === "decrement" })} tabIndex={-1} disabled={(props.isEnabled === false)}  onFocus={() => setFocusedPart("decrement")} onBlur={() => { setFocusedPart((current) => current === "decrement" ? null : current); endPresentation("decrement"); }} onPointerEnter={() => setHoveredPart("decrement")} onPointerLeave={() => setHoveredPart((current) => current === "decrement" ? null : current)} onPointerDown={(event) => { setPressedPart("decrement"); startHold(-1, event); }} onPointerUp={() => endPresentation("decrement")} onPointerCancel={() => cancelPresentation("decrement")} onLostPointerCapture={() => cancelPresentation("decrement")} onClick={() => click(-1)}>−</button>;
+
   return (
     <span onPointerDown={event => { const part = expandedPart(event); if (!part || event.button !== 0) return; setPressedPart(part); startHold(part === "increment" ? 1 : -1, event); }}
       onPointerMove={event => { const part = expandedPart(event); if (part) setHoveredPart(part); }}
@@ -217,7 +229,7 @@ function StepperControl<T = number>(props: NSEStepperProps<T> & ValueBindingCont
       onPointerCancel={event => { if (isExpandedTarget(event)) { cancelPresentation("increment"); cancelPresentation("decrement"); } }}
       onLostPointerCapture={event => { if (isExpandedTarget(event)) { cancelPresentation("increment"); cancelPresentation("decrement"); } }}
       onClick={event => { if (event.detail === 0) return; const part = expandedPart(event); if (part) click(part === "increment" ? 1 : -1); }}
-      role="spinbutton" aria-label={props["aria-label"]} aria-valuenow={typeof props.value === "number" ? props.value : undefined} aria-valuetext={props.formatValue?.(props.value)} tabIndex={(props.isEnabled === false) ? -1 : 0} data-nse-part="content" {...theme.events} {...nseControlHooks({ control: "stepper", enabled: props.isEnabled !== false, highlighted: pressedPart !== null, hovered: theme.hovered, focused: theme.focused, variants: { "control-size": props.size ?? "regular" } })} data-state={(props.isEnabled === false) ? "disabled" : props.readOnly ? "read-only" : "ready"} data-size={props.size ?? "regular"}  onKeyDown={(event) => {
+      role="spinbutton" aria-label={props["aria-label"]} aria-valuenow={typeof props.value === "number" ? props.value : undefined} aria-valuetext={props.formatValue?.(props.value)} tabIndex={(props.isEnabled === false) ? -1 : 0} data-nse-part="content" {...theme.events} {...nseControlHooks({ control: "stepper", enabled: props.isEnabled !== false, highlighted: pressedPart !== null, hovered: theme.hovered, focused: theme.focused, variants: { "control-size": resolvedSize, ...(horizontal ? { orientation: "horizontal" } : {}) } })} data-state={(props.isEnabled === false) ? "disabled" : props.readOnly ? "read-only" : "ready"} data-size={resolvedSize} onKeyDown={(event) => {
       if (event.key === "ArrowUp" || event.key === "ArrowRight") { event.preventDefault(); valueRef.current = props.value; move(1); }
       else if (event.key === "ArrowDown" || event.key === "ArrowLeft") { event.preventDefault(); valueRef.current = props.value; move(-1); }
       else if ((event.key === "PageUp" || event.key === "PageDown") && typeof props.value === "number" && !props.contract) { event.preventDefault(); const direction = event.key === "PageUp" ? 1 : -1; const next = Math.max((props as NumericStepperOptions).minimum, Math.min((props as NumericStepperOptions).maximum, props.value + direction * (props.pageStep ?? (props as NumericStepperOptions).step * 10))); publishCommit(props.value, next as T); }
@@ -226,8 +238,7 @@ function StepperControl<T = number>(props: NSEStepperProps<T> & ValueBindingCont
     }}>
       <span ref={hitArea} className="nse-stepper-hit-area" aria-hidden="true" />
       <span ref={bezel} data-nse-part="bezel">
-      <button ref={increment} type="button" aria-label={`Increment ${props["aria-label"]}`} data-nse-part="increment" {...nseStateHooks({ enabled: props.isEnabled !== false, highlighted: pressedPart === "increment", hovered: hoveredPart === "increment", focused: focusedPart === "increment" })} tabIndex={-1} disabled={(props.isEnabled === false)}  onFocus={() => setFocusedPart("increment")} onBlur={() => { setFocusedPart((current) => current === "increment" ? null : current); endPresentation("increment"); }} onPointerEnter={() => setHoveredPart("increment")} onPointerLeave={() => setHoveredPart((current) => current === "increment" ? null : current)} onPointerDown={(event) => { setPressedPart("increment"); startHold(1, event); }} onPointerUp={() => endPresentation("increment")} onPointerCancel={() => cancelPresentation("increment")} onLostPointerCapture={() => cancelPresentation("increment")} onClick={() => click(1)}>+</button>
-      <button ref={decrement} type="button" aria-label={`Decrement ${props["aria-label"]}`} data-nse-part="decrement" {...nseStateHooks({ enabled: props.isEnabled !== false, highlighted: pressedPart === "decrement", hovered: hoveredPart === "decrement", focused: focusedPart === "decrement" })} tabIndex={-1} disabled={(props.isEnabled === false)}  onFocus={() => setFocusedPart("decrement")} onBlur={() => { setFocusedPart((current) => current === "decrement" ? null : current); endPresentation("decrement"); }} onPointerEnter={() => setHoveredPart("decrement")} onPointerLeave={() => setHoveredPart((current) => current === "decrement" ? null : current)} onPointerDown={(event) => { setPressedPart("decrement"); startHold(-1, event); }} onPointerUp={() => endPresentation("decrement")} onPointerCancel={() => cancelPresentation("decrement")} onLostPointerCapture={() => cancelPresentation("decrement")} onClick={() => click(-1)}>−</button>
+      {horizontal ? <>{decrementButton}{incrementButton}</> : <>{incrementButton}{decrementButton}</>}
       </span>
       {props.name ? <input type="hidden" name={props.name} value={String(props.value)} /> : null}
     </span>

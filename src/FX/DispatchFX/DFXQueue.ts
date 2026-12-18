@@ -48,7 +48,7 @@ function mainQueueForLifetime(Base: typeof DFXQueue, lifetime: DispatchLifetime)
   const queues = cache(lifetime);
   if (!queues.main) {
     const Queue = classForLifetime(Base, lifetime);
-    queues.main = new Queue("com.apple.main-thread", { qos: DFXQoS.userInteractive });
+    queues.main = new Queue("com.syndromatic.main-thread", { qos: DFXQoS.userInteractive });
     objectState(queues.main).main = true;
   }
   return queues.main;
@@ -113,6 +113,29 @@ function releaseWorkerInFlight(held: readonly HeldWorkerQueue[]): void {
     }
     if (changed) objectChanged(queue);
   }
+}
+const dedicatedPools = new WeakMap<DFXQueue, WorkerPool>();
+/** The worker of the first dedicated-thread queue in `chain`, made on first use and ended with the lifetime. */
+function dedicatedPoolFor(chain: readonly DFXQueue[], lifetime: DispatchLifetime): WorkerPool | null {
+  const owner = chain.find(queue => objectState(queue).dedicatedThread);
+  if (!owner) return null;
+  let pool = dedicatedPools.get(owner);
+  if (!pool) {
+    const created = new WorkerPool({ maxWorkers: 1, idleTimeoutMs: Number.POSITIVE_INFINITY });
+    dedicatedPools.set(owner, created);
+    onLifetimeEnd(lifetime, () => { created.terminateAll(); dedicatedPools.delete(owner); });
+    pool = created;
+  }
+  return pool;
+}
+/** Captures that cannot be copied, only moved: message ports and canvases go to the worker that runs the work. */
+function movableCaptures(captures: readonly unknown[]): Transferable[] {
+  const moved: Transferable[] = [];
+  for (const capture of captures) {
+    if (typeof MessagePort !== "undefined" && capture instanceof MessagePort) moved.push(capture);
+    else if (typeof OffscreenCanvas !== "undefined" && capture instanceof OffscreenCanvas) moved.push(capture);
+  }
+  return moved;
 }
 function ensureAppWorkerCancellation(lifetime: DispatchLifetime): void {
   if (observedWorkerLifetimes.has(lifetime)) return;
@@ -183,12 +206,14 @@ function submitScheduledAsync(params: {
         cleanupTracking(job, false);
       });
       const mainBase = queue.constructor as typeof DFXQueue;
-      WorkerPool.shared.submit({
+      const pool = dedicatedPoolFor(activeChain, lifetime) ?? WorkerPool.shared;
+      pool.submit({
         appId: lifetime.appId,
         sessionKey: lifetime,
         closureId: workerTarget.sendable.id,
         chunkURL: workerTarget.chunkURL,
         captures: workerCaptures!,
+        transfer: movableCaptures(workerCaptures!),
         qos: resolveQoS(activeChain, assigned, captured, savedFlags),
         queueKey: serialQueue,
         onResult(_values, continuations) {
@@ -217,6 +242,16 @@ function submitScheduledAsync(params: {
           settled = true;
           stopRelease();
           releaseWorkerInFlight(held);
+          const errorMessage = error instanceof Error ? error.message : String(error ?? "");
+          const isChunkImportFailure = /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/iu.test(errorMessage);
+          if (isChunkImportFailure && !lifetime.ended && !itemData?.cancelled) {
+            try {
+              runInRealm();
+            } finally {
+              cleanupTracking(job, false);
+            }
+            return;
+          }
           const wrapped = new Error(`DispatchFX queue "${queue.label}": work item threw`, { cause: error });
           if (item && !lifetime.ended) {
             performWorkItem(item, () => reportDispatchError(wrapped), lifetime);
@@ -260,13 +295,17 @@ export class DFXQueue extends DFXObject {
     const attributes = options.attributes ?? [];
     if (
       !Array.isArray(attributes) ||
-      attributes.some(value => value !== DFXQueueAttributes.concurrent && value !== DFXQueueAttributes.initiallyInactive)
+      attributes.some(value => value !== DFXQueueAttributes.concurrent && value !== DFXQueueAttributes.initiallyInactive &&
+        value !== DFXQueueAttributes.dedicatedThread)
     )
       clientError("invalid queue attributes");
+    if (attributes.includes(DFXQueueAttributes.concurrent) && attributes.includes(DFXQueueAttributes.dedicatedThread))
+      clientError("a dedicated-thread queue is serial");
     if (options.autoreleaseFrequency !== undefined && !Object.values(DFXQueueAutoreleaseFrequency).includes(options.autoreleaseFrequency))
       clientError("invalid autorelease frequency");
     state.concurrent = attributes.includes(DFXQueueAttributes.concurrent);
     state.initiallyInactive = attributes.includes(DFXQueueAttributes.initiallyInactive);
+    state.dedicatedThread = attributes.includes(DFXQueueAttributes.dedicatedThread);
     state.active = !state.initiallyInactive;
     if (options.target != null) {
       for (const target of queueChain(options.target)) assertOwner(target);
@@ -290,7 +329,7 @@ export class DFXQueue extends DFXObject {
     let queue = globals.get(qos);
     if (!queue) {
       const Queue = classForLifetime(this, lifetime);
-      queue = new Queue(`com.apple.root.${qos}`, { qos: new DFXQoS(qos, 0), attributes: [DFXQueueAttributes.concurrent] });
+      queue = new Queue(`com.syndromatic.root.${qos}`, { qos: new DFXQoS(qos, 0), attributes: [DFXQueueAttributes.concurrent] });
       objectState(queue).global = true;
       globals.set(qos, queue);
     }

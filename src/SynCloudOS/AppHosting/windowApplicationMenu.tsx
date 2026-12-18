@@ -30,9 +30,11 @@ import { applicationMenuLabels, ApplicationMenuOverlayHost } from "./application
 
 export const WindowApplicationMenuHostContext = createContext<SynCloudOSRuntime | null>(null);
 
-export function WindowApplicationMenu({ app, destination, children }: PropsWithChildren<{
+export function WindowApplicationMenu({ app, destination, hasApplicationMenuToolbarItem = false, children }: PropsWithChildren<{
   readonly app: NSEApplication;
   readonly destination?: HTMLElement | null;
+  /** Whether the window's toolbar already exposes an `NSEToolbarItem.applicationMenu(...)` button. */
+  readonly hasApplicationMenuToolbarItem?: boolean;
 }>) {
   useObserve(app);
   const runtime = useContext(SynWareRuntimeContext);
@@ -51,12 +53,39 @@ export function WindowApplicationMenu({ app, destination, children }: PropsWithC
   const appId = runtime?.app.bundleIdentifier ?? "";
   const name = runtime?.app.displayName ?? "";
   const preferencesCommand = `${appId.toLowerCase()}.showPreferences`;
-  const hasAppPreferences = useSyncExternalStore(kernel?.commands.subscribe ?? noSubscribe,
-    () => kernel?.commands.inspect().registrations.some(item => item.commandId === preferencesCommand) ?? false, () => false);
+  const appPreferencesLabel = useSyncExternalStore(
+    kernel?.commands.subscribe ?? noSubscribe,
+    () => {
+      if (!kernel) return null;
+      const registered = kernel.commands.inspect().registrations.some(item => item.commandId === preferencesCommand);
+      if (!registered) return null;
+      const declaration = kernel.commands.getDeclarations().find(item => item.id === preferencesCommand);
+      const declaredTitle = declaration?.title;
+      let resolved: string | undefined;
+      if (typeof declaredTitle === "string") {
+        resolved = declaredTitle;
+      } else if (typeof declaredTitle === "function") {
+        try {
+          const produced = (declaredTitle as (context: unknown) => unknown)({ runtime: kernel, payload: undefined, responderId: responder || undefined });
+          resolved = typeof produced === "string" ? produced : (produced as { readonly fallback?: string } | null)?.fallback;
+        } catch {
+          resolved = undefined;
+        }
+      } else if (declaredTitle && typeof declaredTitle === "object" && "fallback" in declaredTitle) {
+        resolved = declaredTitle.fallback;
+      }
+      const trimmed = resolved?.trim();
+      if (!trimmed || trimmed === "showPreferences" || trimmed === "Show Preferences") return "Preferences…";
+      return trimmed;
+    },
+    () => null,
+  );
   const mainMenu = app.mainMenu;
   const [store] = useState(createApplicationMenuStore);
   const state = useApplicationMenuSnapshot(store);
   const instance = useId();
+  const compact = presentation?.horizontalSizeClass === "compact";
+  const foldMainMenuIntoSheet = Boolean(mainMenu) && compact && hasApplicationMenuToolbarItem;
   const model = useMemo(() => {
     const labels = applicationMenuLabels(name, (_key, fallback, values) => fallback.replace("{app}", String(values?.app ?? name)));
     const createPayload = runtime?.commands.createPayload;
@@ -67,25 +96,29 @@ export function WindowApplicationMenu({ app, destination, children }: PropsWithC
     const dock = kernel ? null : app.delegate?.applicationDockMenu?.(app);
     const extensions: MenuSection[] = [
       ...(kernel ? installedApplicationMenuSections(kernel, appId, app) : dock ? [{ id: "dock-menu", beforeId: "preferences", entries: dock.model.entries }] : []),
+      ...(foldMainMenuIntoSheet && mainMenu ? [{ id: "main-menu", beforeId: "quit", entries: [
+        { kind: "separator" as const, id: "main-menu-divider" },
+        ...mainMenu.model.entries,
+      ] }] : []),
       ...(hasSignIn && !login?.isAuthorised ? [{ id: "sign-in", entries: [
         { kind: "command" as const, id: "sign-in", commandId: "session.requestSignIn", labelOverride: "Sign In" },
       ] }] : []),
       { id: "quit", entries, weight: 100 },
     ];
-    return createApplicationMenuModel({ appId, labels, appPreferences: hasAppPreferences ? { commandId: preferencesCommand, label: "Preferences…" } : undefined, includeLogOut: hasSignIn && Boolean(login?.isAuthorised), extensions, createPayload });
-  }, [app, appId, hasAppPreferences, hasSignIn, kernel, login?.isAuthorised, name, preferencesCommand, runtime]);
+    return createApplicationMenuModel({ appId, labels, appPreferences: appPreferencesLabel ? { commandId: preferencesCommand, label: appPreferencesLabel } : undefined, includeLogOut: hasSignIn && Boolean(login?.isAuthorised), extensions, createPayload });
+  }, [app, appId, appPreferencesLabel, foldMainMenuIntoSheet, hasSignIn, kernel, login?.isAuthorised, mainMenu, name, preferencesCommand, runtime]);
   const menu = useMemo(() => createReactOwnedNSEMenu({ ownerSignal: port.signal, runtime: port, [nseMenuModel]: model }), [model, port]);
   const composed = useMemo(() => {
-    if (!mainMenu) return null;
+    if (!mainMenu || foldMainMenuIntoSheet) return null;
     const applicationItem: MenuEntryInput = { kind: "submenu", id: "nse-application", label: name,
       entries: orderMenuEntries(model.entries, model.sections) };
-    const entries = presentation?.horizontalSizeClass === "compact"
+    const entries = compact
       ? [{ kind: "submenu" as const, id: "nse-compact-menu", label: "Menu", entries: [applicationItem, ...mainMenu.model.entries] }]
       : [applicationItem, ...mainMenu.model.entries];
     return createReactOwnedNSEMenu({ ownerSignal: port.signal, runtime: port, [nseMenuModel]: {
       id: `window-menu-bar:${instance}`, label: name, entries,
     } });
-  }, [instance, mainMenu, model, name, port, presentation?.horizontalSizeClass]);
+  }, [compact, foldMainMenuIntoSheet, instance, mainMenu, model, name, port]);
   useMenuLifetime(menu);
   const barMenus = useMemo(() => composed ? [composed] : [], [composed]);
   useMenuLifetime(barMenus);

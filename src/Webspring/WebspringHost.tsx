@@ -83,6 +83,13 @@ function equalHostSnapshot(left: RuntimeSnapshot, right: RuntimeSnapshot) {
     left.webspring === right.webspring;
 }
 
+/** How long the boot screen waits for a directly addressed application's first paint. */
+const bootLaunchWaitMs = 6000;
+
+function selectBootPathname(snapshot: RuntimeSnapshot) {
+  return snapshot.bootPathname;
+}
+
 function selectRuntimePresentationReady(snapshot: RuntimeSnapshot) {
   return snapshot.booted || snapshot.statechart.currentState !== "booting";
 }
@@ -111,6 +118,9 @@ class WebspringViewBoundary extends Component<ViewBoundaryProps, ViewBoundarySta
 }
 
 /** Gives the launcher this render's state, then renders it inside its root view. */
+/** Dispatched on `.webspring-entrance-surface` to build the home screen behind a covered application. */
+const WEBSPRING_HOME_REQUEST_EVENT = "webspring-home-request";
+
 function HostedLauncher({ launcher, state }: {
   readonly launcher: WSLauncherViewController;
   readonly state: WSLauncherHostState;
@@ -211,13 +221,53 @@ export function WebspringHost({
   const stagingAppId = snapshot.webspring.launchPhase === "staging" ? snapshot.webspring.launchingAppId : null;
   const feedback = useNSEFeedback();
   const { reducedMotion } = useNSEAnimationEnvironment();
-  const presentationReady = useRuntimeSelector(selectRuntimePresentationReady);
+  const runtimeReady = useRuntimeSelector(selectRuntimePresentationReady);
+  // A direct application address launches from the boot screen: the screen stays while
+  // the application's window loads and paints behind it, then leaves as the launch plays.
+  const { launchPhase, launchTransitionId, launchStagePrepared } = snapshot.webspring;
+  const launchLoading = launchPhase === "staging" && launchTransitionId !== null && launchStagePrepared !== launchTransitionId;
+  const [launchWaitExpired, setLaunchWaitExpired] = useState(false);
+  useEffect(() => {
+    if (!runtimeReady || !launchLoading || launchWaitExpired) return;
+    const handle = runtime.environment.setTimeout(() => setLaunchWaitExpired(true), bootLaunchWaitMs);
+    return () => runtime.environment.clearTimeout(handle);
+  }, [launchLoading, launchWaitExpired, runtime, runtimeReady]);
+  // Only the boot's own launch waits: once the boot screen has left, a launch from the
+  // shell plays its own choreography and never brings the boot screen back.
+  const [bootPresented, setBootPresented] = useState(false);
+  const presentationReady = runtimeReady && (bootPresented || !launchLoading || launchWaitExpired);
   const [derivedStartupPhase, setStartupPhase] = useState<SystemStartupPhase>("booting");
   useEffect(() => {
     if (startupPhase !== undefined) return;
     setStartupPhase((current) => nextState(systemStartupPhaseMachine.definition, current, presentationReady ? "presentationReady" : "presentationPending") ?? current);
   }, [presentationReady, startupPhase]);
   const phase = startupPhase ?? derivedStartupPhase;
+  const startupCovering = phase !== "complete";
+  if (!startupCovering && !bootPresented) setBootPresented(true);
+  useLayoutEffect(() => startupCovering ? runtime.webspring.holdLaunchStages() : undefined, [runtime, startupCovering]);
+  // The launcher is built when the shell is first wanted: booting to its home, at its
+  // home, or returning to it. An application opened by address never lays out a board
+  // behind itself; the board is built when Home is pressed.
+  const bootPathname = useRuntimeSelector(selectBootPathname);
+  const bootPath = bootPathname?.split(/[?#]/, 1)[0];
+  const state = snapshot.statechart.currentState;
+  const shellWanted = state.startsWith("active.webspring") || state.startsWith("locked") || launchPhase === "returning" ||
+    (state === "booting" && !snapshot.webspring.launchingAppId && (bootPath === undefined || bootPath === shell.info.homeRoute));
+  // Kept once wanted after boot. While booting it follows the request, so a render before
+  // boot records its address never leaves a board behind a directly opened application.
+  const [shellShown, setShellShown] = useState(false);
+  if (shellWanted && state !== "booting" && !shellShown) setShellShown(true);
+  const launcherWanted = shellShown || shellWanted;
+  // A covered application can ask for the home screen behind it (Chronosphere draws it as the
+  // archive's present): the launcher is built there, under the application, and kept.
+  const entranceSurface = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const surface = entranceSurface.current;
+    if (!surface) return;
+    const build = () => setShellShown(true);
+    surface.addEventListener(WEBSPRING_HOME_REQUEST_EVENT, build);
+    return () => surface.removeEventListener(WEBSPRING_HOME_REQUEST_EVENT, build);
+  }, []);
   const authenticationPolicy = typeof authentication === "object" ? authentication.policy : authentication;
   const handleLogOut = useCallback(async () => {
     const result = await runtime.commands.dispatch("session.logOut", undefined, { source: "system" });
@@ -256,7 +306,33 @@ export function WebspringHost({
     setLoginContinuation(false);
     onLoginExited();
   }, [gateRequested, onLoginExited, setLoginContinuation]);
-  const model = controller?.model(runtime.store.getSnapshot(), presentation, entrancePhase) ?? null;
+  // Webspring's entrance and its return both animate from a prior presentation: waiting for
+  // the entrance, covered for the return. A launcher first built as startup completes, or
+  // first built for the return from an application opened by address, would otherwise mount
+  // already ready or already returning, with nothing to animate from. Until its first
+  // presentation has painted it shows that prior state, then the real one.
+  const launcherBuilt = launcherWanted && controller !== null && controller !== undefined;
+  const [launcherPainted, setLauncherPainted] = useState(false);
+  const [builtForReturn, setBuiltForReturn] = useState<boolean | null>(null);
+  if (launcherBuilt && builtForReturn === null) setBuiltForReturn(launchPhase === "returning");
+  useEffect(() => {
+    if (launcherPainted || !launcherBuilt) return;
+    let cancelled = false, outer: unknown = null, inner: unknown = null;
+    outer = runtime.environment.requestAnimationFrame(() => {
+      inner = runtime.environment.requestAnimationFrame(() => { if (!cancelled) setLauncherPainted(true); });
+    });
+    return () => {
+      cancelled = true;
+      if (outer !== null) runtime.environment.cancelAnimationFrame(outer);
+      if (inner !== null) runtime.environment.cancelAnimationFrame(inner);
+    };
+  }, [launcherBuilt, launcherPainted, runtime]);
+  const presentedEntrancePhase = launcherPainted || builtForReturn ? entrancePhase : "waiting";
+  const hostSnapshot = runtime.store.getSnapshot();
+  const modelSnapshot = !launcherPainted && builtForReturn && hostSnapshot.webspring.launchPhase === "returning"
+    ? { ...hostSnapshot, webspring: { ...hostSnapshot.webspring, launchPhase: "covered" as const } }
+    : hostSnapshot;
+  const model = controller?.model(modelSnapshot, presentation, presentedEntrancePhase) ?? null;
   const [notificationCentreRequest, setNotificationCentreRequest] = useState<{ key: number; notificationId?: string | null } | null>(null);
   const [quickSwitchOpen, setQuickSwitchOpen] = useState(false);
   const layoutPreference = snapshot.webspring.layout.preference;
@@ -290,6 +366,9 @@ export function WebspringHost({
     if (quickSwitchOpen && !canUseQuickSwitch) setQuickSwitchOpen(false);
   }, [canUseQuickSwitch, quickSwitchOpen]);
   const launchZoom = usingFallback ? WSBoardViewController.launchZoom : shell.launchZooms[presentation];
+  // The stage carries the Board's phase, so launch styles need no :has() on the root, which restyles the page.
+  const boardShown = Boolean(controller && model && viewActions && application && launcher && launcherWanted) &&
+    (LauncherClass === WSBoardViewController || LauncherClass.prototype instanceof WSBoardViewController);
   const applicationStage = <WebspringLaunchZoomContext.Provider value={launchZoom}><WSStageLayer
     windowContentRegistry={registry}
     apps={snapshot.appInfo}
@@ -299,6 +378,7 @@ export function WebspringHost({
     activeAppId={snapshot.application.activeAppId}
     stagingAppId={stagingAppId}
     launchTransitionId={snapshot.webspring.launchTransitionId}
+    boardPhase={boardShown ? model?.launchPhase : undefined}
     presentationSettlementId={snapshot.webspring.presentationSettlementId}
     quickSwitchOpen={quickSwitchOpen}
     onQuickSwitchRequest={toggleQuickSwitch}
@@ -323,14 +403,14 @@ export function WebspringHost({
     <WebspringHostPresentationContext.Provider value={presentationContext}>
     <div className="webspring-view-host" data-syncloudos-runtime-owner={runtime.runtimeId}>
     {/* Keep entrance-owned inertness separate from the modal focus scope's sibling restoration. */}
-    <div className="webspring-entrance-surface" inert={entrancePhase !== "ready"} aria-hidden={entrancePhase !== "ready" ? true : undefined}>
+    <div ref={entranceSurface} className="webspring-entrance-surface" inert={entrancePhase !== "ready"} aria-hidden={entrancePhase !== "ready" ? true : undefined}>
     {controller && model && viewActions ? <WebspringViewBoundary
       key={`${presentation}:${usingFallback ? "fallback" : "launcher"}`}
       fallbackAvailable={LauncherClass !== WSBoardViewController}
       onFallback={() => setFallback({ shell, presentation })}
     >
       <FocusPortProvider port={viewFocusPort}>
-        {application && launcher ? <HostedLauncher
+        {application && launcher && launcherWanted ? <HostedLauncher
           launcher={launcher}
           state={{ application, model, actions: viewActions, folderPresentation: shell.folderPresentation }}
         /> : null}

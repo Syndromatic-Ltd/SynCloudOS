@@ -6,7 +6,8 @@ import ts from "typescript";
 import { paintProperties } from "./paint-properties.mjs";
 import { optimiseSelectors } from "./selector-performance.mjs";
 const stateHooks = ["highlighted", "hovered", "focused", "selected"];
-function gates(selector) {
+function gates(selector, app = false) {
+  if (app) return "";
   let result = "";
   for (const state of stateHooks) if (!selector.includes(`data-nse-${state}`) && !selector.includes(state === "highlighted" ? ":active" : state === "hovered" ? ":hover" : state === "focused" ? ":focus" : "data-nse-selected")) result += `:not([data-nse-${state}])`;
   if (!selector.includes("data-nse-enabled") && !selector.includes(":disabled")) result += ':not([data-nse-enabled="false"])';
@@ -98,7 +99,7 @@ export function scopeThemeCSS(source, bundleIdentifier, options = {}) {
     let needsControlScope = false;
     for (const selector of node.prelude.children) {
       if (app) confineAppDrawing(selector, root);
-      const text = cssTree.generate(selector), exclusions = gates(text);
+      const text = cssTree.generate(selector), exclusions = gates(text, app);
       if (text.includes(":scope") && !text.includes("data-nse-control") && !text.includes("data-nse-part")) { selectors.push(text); continue; }
       let hasControl = false;
       const carriesControl = child => { let found = false; cssTree.walk(child, node => { if (node.type === "AttributeSelector" && cssTree.ident.decode(cssTree.generate(node.name)) === "data-nse-control") found = true; }); return found; };
@@ -193,11 +194,23 @@ export function referencedThemeIdentifiers(root, bundles) {
         ": Unsupported use of " + moduleName + ". Select a theme directly with themes[id].");
     }
 
+    function unwrapExpression(node) {
+      let current = node;
+      while (current && (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current))) {
+        current = current.expression;
+      }
+      return current;
+    }
+
     function select(registry) {
-      const access = registry.parent;
-      if (!ts.isElementAccessExpression(access) || access.expression !== registry) unsupported(registry);
-      const key = access.argumentExpression;
-      if (!ts.isStringLiteralLike(key)) {
+      let receiver = registry;
+      while (receiver.parent && (ts.isParenthesizedExpression(receiver.parent) || ts.isNonNullExpression(receiver.parent))) {
+        receiver = receiver.parent;
+      }
+      const access = receiver.parent;
+      if (!ts.isElementAccessExpression(access) || access.expression !== receiver) unsupported(registry);
+      const key = unwrapExpression(access.argumentExpression);
+      if (!key || !ts.isStringLiteralLike(key)) {
         for (const id of known) selected.add(id);
         return;
       }

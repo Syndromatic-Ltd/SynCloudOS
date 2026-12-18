@@ -1,11 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { transform as esbuildTransform } from "esbuild";
 import react from "@vitejs/plugin-react";
-import { createServer, type Plugin, type ViteDevServer } from "vite";
+import { createServer, transformWithOxc, type Plugin, type ViteDevServer } from "vite";
 import { afterEach, describe, expect, it } from "vitest";
 import { createApplicationToolchain } from "../../scripts/synware/application-toolchain.mjs";
-import { decoratorEsbuildOptions } from "../../scripts/synware/decorators.mjs";
+import { lowerStandardDecorators } from "../../scripts/synware/decorators.mjs";
 import { analyseApplicationModule } from "../../scripts/synware/hot-applications.mjs";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
@@ -143,9 +142,9 @@ describe("application toolchain hooks", () => {
     expect(toolchain.acceptsHotUpdate({ modules: [{ file: "/project/src/SynWare/Notes/index.tsx" }] })).toBe(false);
   });
 
-  it("asks esbuild to lower decorators and the React plugin's Babel to parse them", () => {
+  it("exposes decorator hooks and the React plugin's Babel parser hook without legacy esbuild config", () => {
     const toolchain = createApplicationToolchain();
-    expect(toolchain.config()).toEqual({ esbuild: decoratorEsbuildOptions });
+    expect(toolchain.config()).toEqual({});
     const options: { parserOpts?: { plugins?: unknown[] } } = { parserOpts: { plugins: ["jsx", ["decorators", {}]] } };
     toolchain.api.reactBabel(options);
     toolchain.api.reactBabel(options);
@@ -156,7 +155,7 @@ describe("application toolchain hooks", () => {
   });
 });
 
-describe("decorators through esbuild", () => {
+describe("standard decorator lowering in Vite 8", () => {
   const decorated = `
 function mark(method, context) { context.addInitializer(function () { this.marked = (this.marked ?? []).concat(String(context.name)); }); }
 function track(target, context) {
@@ -168,16 +167,17 @@ export default class Sample {
 }
 `;
 
-  it("leaves decorators unlowered at esnext, which no runtime can load", async () => {
-    const output = await esbuildTransform(decorated, { loader: "tsx", target: "esnext" });
+  it("leaves decorators unlowered in raw OXC, which no runtime can load directly", async () => {
+    const output = await transformWithOxc(decorated, "Sample.tsx", { lang: "tsx", target: "esnext" });
     expect(output.code).toContain("@track");
   });
 
-  it("lowers them, and the result runs, with the toolchain's esbuild options", async () => {
-    const output = await esbuildTransform(decorated, { loader: "tsx", target: "esnext", ...decoratorEsbuildOptions });
-    expect(output.code).not.toContain("@track");
+  it("lowers them via TypeScript, and the result runs cleanly", async () => {
+    const output = lowerStandardDecorators(decorated, "Sample.tsx");
+    expect(output).not.toBeNull();
+    expect(output!.code).not.toContain("@track");
     // A static import cannot work: the module under test is the output of the transform above.
-    const module = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(output.code).toString("base64")}`) as { default: new () => { value: number; run(): number; marked?: string[] } };
+    const module = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(output!.code).toString("base64")}`) as { default: new () => { value: number; run(): number; marked?: string[] } };
     const sample = new module.default();
     expect(sample.run()).toBe(2);
     expect(sample.marked).toEqual(["run"]);

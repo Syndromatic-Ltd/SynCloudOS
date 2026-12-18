@@ -42,7 +42,8 @@
       ],
       "states": [
         "selected",
-        "state=ready"
+        "state=ready",
+        "state=waiting"
       ],
       "variants": {
         "presentation": [
@@ -195,14 +196,25 @@
         "tracking=true"
       ],
       "variants": {
+        "alignment": [
+          "centre",
+          "justified",
+          "left",
+          "natural",
+          "right"
+        ],
         "appearance-name": [
           "dark",
           "light"
         ],
         "bezel-style": [
           "disclosure",
+          "inline",
           "rounded",
           "texturedRounded"
+        ],
+        "bordered": [
+          "false"
         ],
         "button-type": [
           "momentaryPushIn",
@@ -258,6 +270,7 @@
           "zoom"
         ],
         "style": [
+          "bar",
           "edited"
         ]
       }
@@ -309,7 +322,6 @@
           "archive",
           "caption",
           "current-version",
-          "details",
           "grid",
           "preparation",
           "signal",
@@ -969,6 +981,9 @@
         "selected"
       ],
       "variants": {
+        "draws-background": [
+          "false"
+        ],
         "expanded": [
           "false",
           "true"
@@ -1102,6 +1117,21 @@
           "standard"
         ]
       }
+    },
+    "picker-view": {
+      "parts": [
+        "background",
+        "column",
+        "effects",
+        "lens",
+        "row",
+        "well",
+        "wheel"
+      ],
+      "states": [
+        "selected"
+      ],
+      "variants": {}
     },
     "pop-up-button": {
       "parts": [
@@ -1245,6 +1275,7 @@
     },
     "quick-switch": {
       "parts": [
+        "backdrop",
         "background",
         "bezel",
         "content",
@@ -1482,7 +1513,11 @@
     },
     "sheet": {
       "parts": [
+        "backdrop",
         "content",
+        "handle",
+        "indicator",
+        "sheet",
         "surface",
         "title"
       ],
@@ -1504,7 +1539,8 @@
           "overlay"
         ],
         "style": [
-          "action-sheet"
+          "action-sheet",
+          "stack"
         ]
       }
     },
@@ -1609,8 +1645,13 @@
       ],
       "variants": {
         "control-size": [
+          "large",
+          "mini",
           "regular",
           "small"
+        ],
+        "orientation": [
+          "horizontal"
         ]
       }
     },
@@ -1657,11 +1698,13 @@
         "disclosure",
         "image",
         "label",
+        "subtitle",
         "title"
       ],
       "states": [],
       "variants": {
         "appearance-name": [
+          "dark",
           "light"
         ],
         "chrome": [
@@ -1792,13 +1835,18 @@
       "parts": [
         "background",
         "body",
+        "button",
         "cell",
         "column",
         "column-resize-handle",
         "font-list-label",
         "header",
+        "item",
+        "menu",
         "row",
+        "row-menu",
         "sort-glyph",
+        "swipe-actions",
         "title"
       ],
       "states": [
@@ -1811,6 +1859,8 @@
           "start"
         ],
         "role": [
+          "default",
+          "destructive",
           "sort"
         ],
         "sort-direction": [
@@ -2201,6 +2251,9 @@
           "inline-start",
           "minY"
         ],
+        "exiting": [
+          "true"
+        ],
         "focus-style": [
           "ring"
         ],
@@ -2399,6 +2452,30 @@
     "toolbar.space",
     "window.window-fitting-content"
   ],
+  "geometry": {
+    "contained": [
+      {
+        "part": "fill",
+        "within": "track"
+      },
+      {
+        "part": "segment",
+        "within": "track"
+      },
+      {
+        "part": "knob",
+        "within": "track",
+        "centre": true
+      }
+    ],
+    "layers": [
+      "backdrop",
+      "background",
+      "effects",
+      "shadow",
+      "surface"
+    ]
+  },
   "motion": {
     "roles": [
       "standard",

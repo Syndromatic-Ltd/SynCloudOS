@@ -36,104 +36,99 @@
  */
 
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
+import ts from "typescript";
 
-const requireFromHere = createRequire(import.meta.url);
 const runtimeSpecifier = "@syndromatic/syncloudos/sdk";
 const boundaryExport = "NSEApplicationHotBoundary";
-const sourceFile = /\.(?:[cm]?[jt]sx?)$/u;
-
-let babelParser;
-function loadBabelParser() {
-  if (babelParser) return babelParser;
-  try {
-    // @babel/parser belongs to @babel/core, which belongs to the React plugin
-    // this package already depends on: resolve through that chain, so a strict
-    // package manager finds the copy the React plugin itself uses.
-    const reactRequire = createRequire(requireFromHere.resolve("@vitejs/plugin-react"));
-    const coreRequire = createRequire(reactRequire.resolve("@babel/core"));
-    babelParser = coreRequire("@babel/parser");
-  } catch (error) {
-    throw new Error("SynCloudOS application hot reload needs @babel/parser, which comes with @vitejs/plugin-react.", { cause: error });
-  }
-  return babelParser;
-}
+const sourceFilePattern = /\.(?:[cm]?[jt]sx?)$/u;
 
 function parseModule(code) {
-  return loadBabelParser().parse(code, {
-    sourceType: "module",
-    allowAwaitOutsideFunction: true,
-    plugins: ["typescript", "jsx", "decorators", "decoratorAutoAccessors"],
-  });
+  const sf = ts.createSourceFile("module.tsx", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  if (sf.parseDiagnostics && sf.parseDiagnostics.length > 0) return null;
+  return sf;
 }
 
 const hash = (value) => createHash("sha1").update(value).digest("hex").slice(0, 16);
 
-function classDeclarationOf(statement) {
-  if (statement.type === "ClassDeclaration") return statement;
-  if ((statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration") && statement.declaration?.type === "ClassDeclaration") return statement.declaration;
-  return null;
+function hasModifier(node, kind) {
+  const mods = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
+  return Boolean(mods?.some(mod => mod.kind === kind));
 }
 
-function sourceOf(code, node) {
-  return node ? code.slice(node.start, node.end) : "";
+function decoratorsOf(node) {
+  return ts.canHaveDecorators(node) ? (ts.getDecorators(node) ?? []) : [];
 }
 
-function memberKey(code, member) {
-  return member.computed ? `[${sourceOf(code, member.key)}]` : sourceOf(code, member.key);
+function superClassOf(node) {
+  const clause = node.heritageClauses?.find(item => item.token === ts.SyntaxKind.ExtendsKeyword);
+  return clause?.types?.[0]?.expression ?? null;
+}
+
+function sourceOf(sf, code, node) {
+  return node ? code.slice(node.getStart(sf), node.getEnd()) : "";
+}
+
+function memberKey(sf, code, member) {
+  if (!member.name) return "";
+  if (ts.isComputedPropertyName(member.name)) return `[${sourceOf(sf, code, member.name.expression)}]`;
+  return sourceOf(sf, code, member.name);
 }
 
 /** What a method swap cannot repair, as text. Methods are deliberately absent. */
-function ownShape(code, node) {
-  const parts = [`extends ${sourceOf(code, node.superClass)}`, ...(node.decorators ?? []).map((decorator) => `@${sourceOf(code, decorator.expression)}`)];
-  const dependencies = [node.superClass, ...(node.decorators ?? []).map(decorator => decorator.expression)];
+function ownShape(sf, code, node) {
+  const superExpr = superClassOf(node);
+  const classDecorators = decoratorsOf(node);
+  const parts = [`extends ${sourceOf(sf, code, superExpr)}`, ...classDecorators.map((decorator) => `@${sourceOf(sf, code, decorator.expression)}`)];
+  const dependencies = [superExpr, ...classDecorators.map(decorator => decorator.expression)];
   let unswappable = false;
-  for (const member of node.body.body) {
-    switch (member.type) {
-      case "ClassProperty":
-      case "ClassAccessorProperty":
-        parts.push(`${member.static ? "static " : ""}${member.type === "ClassAccessorProperty" ? "accessor " : ""}${(member.decorators ?? []).map((decorator) => `@${sourceOf(code, decorator.expression)}`).join(" ")} ${memberKey(code, member)} = ${sourceOf(code, member.value)}`);
-        dependencies.push(member.value, ...(member.decorators ?? []).map(decorator => decorator.expression));
-        break;
-      case "ClassMethod":
-        if (member.kind === "constructor" || (member.static && memberKey(code, member) === "viewDependencies")) {
-          parts.push(sourceOf(code, member));
-          dependencies.push(member);
-        } else if (member.decorators?.length) {
-          // Lifetimes and declaration options cannot be repaired by swapping the method body.
-          parts.push(`${member.static ? "static " : ""}method ${memberKey(code, member)} ${(member.decorators ?? []).map(decorator => `@${sourceOf(code, decorator.expression)}`).join(" ")}`);
-          dependencies.push(...member.decorators.map(decorator => decorator.expression));
-        }
-        break;
-      case "ClassPrivateProperty":
-      case "ClassPrivateMethod":
-      case "StaticBlock":
-        unswappable = true;
-        break;
-      default:
-        break;
+  for (const member of node.members) {
+    if (member.name && ts.isPrivateIdentifier(member.name)) {
+      unswappable = true;
+      continue;
+    }
+    if (ts.isClassStaticBlockDeclaration(member)) {
+      unswappable = true;
+      continue;
+    }
+    const isStatic = hasModifier(member, ts.SyntaxKind.StaticKeyword);
+    const memberDecorators = decoratorsOf(member);
+    if (ts.isPropertyDeclaration(member)) {
+      const isAccessor = hasModifier(member, ts.SyntaxKind.AccessorKeyword);
+      parts.push(`${isStatic ? "static " : ""}${isAccessor ? "accessor " : ""}${memberDecorators.map((decorator) => `@${sourceOf(sf, code, decorator.expression)}`).join(" ")} ${memberKey(sf, code, member)} = ${sourceOf(sf, code, member.initializer)}`);
+      dependencies.push(member.initializer, ...memberDecorators.map(decorator => decorator.expression));
+    } else if (ts.isConstructorDeclaration(member)) {
+      parts.push(sourceOf(sf, code, member));
+      dependencies.push(member);
+    } else if (ts.isMethodDeclaration(member)) {
+      if (isStatic && memberKey(sf, code, member) === "viewDependencies") {
+        parts.push(sourceOf(sf, code, member));
+        dependencies.push(member);
+      } else if (memberDecorators.length) {
+        // Lifetimes and declaration options cannot be repaired by swapping the method body.
+        parts.push(`${isStatic ? "static " : ""}method ${memberKey(sf, code, member)} ${memberDecorators.map(decorator => `@${sourceOf(sf, code, decorator.expression)}`).join(" ")}`);
+        dependencies.push(...memberDecorators.map(decorator => decorator.expression));
+      }
+    } else if ((ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member)) && memberDecorators.length) {
+      parts.push(`${isStatic ? "static " : ""}accessor ${memberKey(sf, code, member)} ${memberDecorators.map(decorator => `@${sourceOf(sf, code, decorator.expression)}`).join(" ")}`);
+      dependencies.push(...memberDecorators.map(decorator => decorator.expression));
     }
   }
   return { text: parts.join("\n"), unswappable, dependencies };
 }
 
 /** Resource initializers may refer to a descriptor/helper declared beside the class. */
-function resourceBindingText(code, nodes, bindings) {
+function resourceBindingText(sf, code, nodes, bindings) {
   const found = new Set();
   const scan = node => {
-    if (!node || typeof node !== "object") return;
-    if (node.type === "Identifier" && bindings.has(node.name) && !found.has(node.name)) {
-      found.add(node.name);
-      scan(bindings.get(node.name));
+    if (!node) return;
+    if (ts.isIdentifier(node) && bindings.has(node.text) && !found.has(node.text)) {
+      found.add(node.text);
+      scan(bindings.get(node.text));
     }
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "loc" || key === "extra" || key.endsWith("Comments")) continue;
-      if (Array.isArray(value)) value.forEach(scan);
-      else if (value && typeof value === "object" && typeof value.type === "string") scan(value);
-    }
+    ts.forEachChild(node, scan);
   };
   nodes.forEach(scan);
-  return [...found].sort().map(name => `${name}: ${sourceOf(code, bindings.get(name))}`).join("\n");
+  return [...found].sort().map(name => `${name}: ${sourceOf(sf, code, bindings.get(name))}`).join("\n");
 }
 
 /**
@@ -141,15 +136,16 @@ function resourceBindingText(code, nodes, bindings) {
  * signature includes that of its superclass when the superclass is declared in
  * the same module, since a field change there changes every subclass instance.
  */
-function classSignatures(code, classes, bindings) {
+function classSignatures(sf, code, classes, bindings) {
   const signatures = new Map();
   const visit = (name, active) => {
     if (signatures.has(name)) return signatures.get(name);
     const node = classes.get(name);
-    const shape = ownShape(code, node);
-    const superName = node.superClass?.type === "Identifier" ? node.superClass.name : null;
+    const shape = ownShape(sf, code, node);
+    const superExpr = superClassOf(node);
+    const superName = superExpr && ts.isIdentifier(superExpr) ? superExpr.text : null;
     const inherited = superName && classes.has(superName) && !active.has(superName) ? visit(superName, new Set([...active, name])) : "";
-    const signature = hash(`${shape.unswappable ? sourceOf(code, node) : shape.text}\n${resourceBindingText(code, shape.dependencies, bindings)}\n${inherited}`);
+    const signature = hash(`${shape.unswappable ? sourceOf(sf, code, node) : shape.text}\n${resourceBindingText(sf, code, shape.dependencies, bindings)}\n${inherited}`);
     signatures.set(name, signature);
     return signature;
   };
@@ -164,41 +160,42 @@ function classSignatures(code, classes, bindings) {
  */
 export function analyseApplicationModule(code) {
   if (!/export\s+default\s/u.test(code) || !/\bclass\b/u.test(code)) return null;
-  let program;
-  try {
-    program = parseModule(code).program;
-  } catch {
-    return null;
-  }
+  const sf = parseModule(code);
+  if (!sf) return null;
   const classes = new Map();
   const bindings = new Map();
-  for (const statement of program.body) {
-    const declaration = classDeclarationOf(statement);
-    if (declaration?.id) classes.set(declaration.id.name, declaration);
-    const value = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
-    if (value?.type === "VariableDeclaration") {
-      for (const variable of value.declarations) if (variable.id.type === "Identifier" && variable.init) bindings.set(variable.id.name, variable.init);
-    } else if (value?.type === "FunctionDeclaration" && value.id) bindings.set(value.id.name, value);
+  for (const statement of sf.statements) {
+    if (ts.isClassDeclaration(statement) && statement.name) {
+      classes.set(statement.name.text, statement);
+    } else if (ts.isVariableStatement(statement)) {
+      for (const variable of statement.declarationList.declarations) {
+        if (ts.isIdentifier(variable.name) && variable.initializer) {
+          bindings.set(variable.name.text, variable.initializer);
+        }
+      }
+    } else if (ts.isFunctionDeclaration(statement) && statement.name) {
+      bindings.set(statement.name.text, statement);
+    }
   }
   let defaultClass = null;
   const exportedClasses = new Set();
-  for (const statement of program.body) {
-    if (statement.type === "ExportDefaultDeclaration") {
-      const declaration = statement.declaration;
-      if (declaration.type === "ClassDeclaration" && declaration.id) defaultClass = declaration.id.name;
-      else if (declaration.type === "Identifier" && classes.has(declaration.name)) defaultClass = declaration.name;
-    } else if (statement.type === "ExportNamedDeclaration") {
-      const declaration = statement.declaration;
-      if (declaration?.type === "ClassDeclaration" && declaration.id) exportedClasses.add(declaration.id.name);
-      for (const specifier of statement.specifiers ?? []) {
-        if (specifier.type === "ExportSpecifier" && specifier.local?.type === "Identifier" && classes.has(specifier.local.name)) {
-          exportedClasses.add(specifier.exported.type === "Identifier" ? specifier.exported.name : specifier.exported.value);
-        }
+  for (const statement of sf.statements) {
+    if (ts.isClassDeclaration(statement) && statement.name && hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
+      if (hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) defaultClass = statement.name.text;
+      else exportedClasses.add(statement.name.text);
+    } else if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      if (ts.isIdentifier(statement.expression) && classes.has(statement.expression.text)) {
+        defaultClass = statement.expression.text;
+      }
+    } else if (ts.isExportDeclaration(statement) && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+      for (const specifier of statement.exportClause.elements) {
+        const local = specifier.propertyName ?? specifier.name;
+        if (classes.has(local.text)) exportedClasses.add(specifier.name.text);
       }
     }
   }
-  if (!defaultClass || !classes.get(defaultClass)?.superClass) return null;
-  const signatures = classSignatures(code, classes, bindings);
+  if (!defaultClass || !superClassOf(classes.get(defaultClass))) return null;
+  const signatures = classSignatures(sf, code, classes, bindings);
   return { defaultClass, classes: [...classes.keys()], signatures, ignoredExports: ["default", ...exportedClasses] };
 }
 
@@ -228,7 +225,7 @@ export function createApplicationHotReload() {
     transform(code, id) {
       const file = id.split("?")[0];
       if (this.environment?.mode !== "dev" || this.environment.config?.consumer === "server") return null;
-      if (!sourceFile.test(file) || file.includes("/node_modules/") || file.includes("\\node_modules\\")) return null;
+      if (!sourceFilePattern.test(file) || file.includes("/node_modules/") || file.includes("\\node_modules\\")) return null;
       hotModules.delete(file);
       const analysis = analyseApplicationModule(code);
       if (!analysis) return null;

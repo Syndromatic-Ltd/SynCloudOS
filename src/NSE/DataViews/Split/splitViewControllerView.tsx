@@ -62,6 +62,13 @@ function PaneSlot({ host }: { readonly host: HTMLDivElement }) {
   return <div ref={slot} data-nse-part="split-pane-slot" style={{ display: "contents" }} />;
 }
 
+import {
+  nseNavigationPaneAttributes,
+  nseNavigationTransitionAttributes,
+  useNSENavigationTransition,
+  useNSENavigationTransitionAnimation,
+} from "../../Navigation/nseNavigationTransition";
+
 const labelOf = (item: NSESplitViewItem) => item.viewController.title ?? item.identifier;
 const collapseDuration = 0.2;
 const collapseTiming = new AFXTimingFunction("ease-in-out");
@@ -74,55 +81,76 @@ function usePresentedThicknesses(controller: NSESplitViewController, snapshot: N
     useCallback(() => frames === null || frames.reducedMotion || frames.suspended, [frames]),
     () => true,
   );
-  const [thicknesses, setThicknesses] = useState(() => new Map(snapshot.items.map(item => [item.identifier, item.thickness])));
-  const presented = useRef(thicknesses);
+  const [animatedThicknesses, setAnimatedThicknesses] = useState<Map<string, number> | null>(null);
+  const liveThicknesses = new Map(snapshot.items.map(item => [item.identifier, item.thickness]));
+  const presented = useRef<Map<string, number>>(liveThicknesses);
   const previous = useRef<NSESplitViewSnapshot | null>(null);
   const moving = useRef(false);
   const traitReducedMotion = controller.traitCollection.reducedMotion;
+
+  const prior = previous.current;
+  const sameItems = prior?.items.length === snapshot.items.length
+    && prior.items.every((item, index) => item.identifier === snapshot.items[index]?.identifier);
+  const collapseChanged = Boolean(prior?.items.some((item, index) => item.isCollapsed !== snapshot.items[index]?.isCollapsed));
+  const willAnimate = Boolean(
+    frames && !motionUnavailable && !reducedMotion && !traitReducedMotion && !controller.ownerSignal.aborted
+    && sameItems && prior?.presentation === "split" && snapshot.presentation === "split"
+    && prior.isVertical === snapshot.isVertical && !prior.bookRegions && !snapshot.bookRegions
+    && dataViewPresentsContent(snapshot.state) && (collapseChanged || moving.current)
+  );
+
   useLayoutEffect(() => {
-    const prior = previous.current;
+    const prevSnapshot = previous.current;
     previous.current = snapshot;
     const target = new Map(snapshot.items.map(item => [item.identifier, item.thickness]));
-    const sameItems = prior?.items.length === snapshot.items.length
-      && prior.items.every((item, index) => item.identifier === snapshot.items[index]?.identifier);
-    const collapseChanged = prior?.items.some((item, index) => item.isCollapsed !== snapshot.items[index]?.isCollapsed);
-    const animate = frames && !motionUnavailable && !reducedMotion && !traitReducedMotion && !controller.ownerSignal.aborted
-      && sameItems && prior?.presentation === "split" && snapshot.presentation === "split"
-      && prior.isVertical === snapshot.isVertical && !prior.bookRegions && !snapshot.bookRegions
-      && dataViewPresentsContent(snapshot.state) && (collapseChanged || moving.current);
-    const publish = (value: Map<string, number>) => {
-      presented.current = value;
-      setThicknesses(value);
+    const same = prevSnapshot?.items.length === snapshot.items.length
+      && prevSnapshot.items.every((item, index) => item.identifier === snapshot.items[index]?.identifier);
+    const collapse = Boolean(prevSnapshot?.items.some((item, index) => item.isCollapsed !== snapshot.items[index]?.isCollapsed));
+    const animate = Boolean(
+      frames && !motionUnavailable && !reducedMotion && !traitReducedMotion && !controller.ownerSignal.aborted
+      && same && prevSnapshot?.presentation === "split" && snapshot.presentation === "split"
+      && prevSnapshot.isVertical === snapshot.isVertical && !prevSnapshot.bookRegions && !snapshot.bookRegions
+      && dataViewPresentsContent(snapshot.state) && (collapse || moving.current)
+    );
+    const settle = () => {
+      moving.current = false;
+      presented.current = target;
+      setAnimatedThicknesses(null);
     };
-    const settle = () => { moving.current = false; publish(target); };
     if (!animate) { settle(); return; }
     const from = presented.current;
     if (snapshot.items.every(item => Math.abs((from.get(item.identifier) ?? item.thickness) - item.thickness) < 0.01)) {
       settle(); return;
     }
     moving.current = true;
-    const started = frames.now();
+    setAnimatedThicknesses(from);
+    const started = frames!.now();
     let cancelFrame: (() => void) | null = null;
     let live = true;
     const tick = (time: number) => {
       cancelFrame = null;
       if (!live || controller.ownerSignal.aborted) return;
       const progress = Math.min(1, Math.max(0, (time - started) / collapseDuration));
-      if (progress === 1 || frames.reducedMotion || frames.suspended) { settle(); return; }
+      if (progress === 1 || frames!.reducedMotion || frames!.suspended) { settle(); return; }
       const fraction = collapseTiming.sample(progress);
-      publish(new Map(snapshot.items.map(item => {
+      const next = new Map(snapshot.items.map(item => {
         const origin = from.get(item.identifier) ?? item.thickness;
         return [item.identifier, origin + (item.thickness - origin) * fraction];
-      })));
-      cancelFrame = frames.requestFrame(tick);
+      }));
+      presented.current = next;
+      setAnimatedThicknesses(next);
+      cancelFrame = frames!.requestFrame(tick);
     };
     const stop = () => { cancelFrame?.(); cancelFrame = null; };
     const abort = () => { stop(); if (live) settle(); };
     controller.ownerSignal.addEventListener("abort", abort, { once: true });
-    cancelFrame = frames.requestFrame(tick);
+    cancelFrame = frames!.requestFrame(tick);
     return () => { live = false; stop(); controller.ownerSignal.removeEventListener("abort", abort); };
   }, [controller, frames, motionUnavailable, reducedMotion, snapshot, traitReducedMotion]);
-  return thicknesses;
+
+  const thicknesses = willAnimate ? (animatedThicknesses ?? presented.current) : liveThicknesses;
+  const animating = (willAnimate || animatedThicknesses !== null) && snapshot.presentation === "split";
+  return { thicknesses, animating };
 }
 
 /** The window's outermost split view tracks the title bar (NSTrackingSeparatorToolbarItem), even under a container root. */
@@ -144,7 +172,7 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
   const layout = controller[nseSplitViewLayout];
   const items = controller.splitViewItems;
   const state = snapshot.state;
-  const thicknesses = usePresentedThicknesses(controller, snapshot);
+  const { thicknesses, animating } = usePresentedThicknesses(controller, snapshot);
   const publishSidebarWidth = ownsTitleSlot ? titleSlot.setSidebarWidth : undefined;
   const firstPane = snapshot.items[0];
   const visibleSidebarWidth = snapshot.presentation === "split" && snapshot.isVertical && firstPane && dataViewPresentsContent(state)
@@ -287,7 +315,6 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
   const presentedItems = snapshot.items.filter(item => definitions.has(item.identifier)
     && (!item.isCollapsed || (thicknesses.get(item.identifier) ?? 0) > 0.01))
     .map(item => ({ ...item, thickness: thicknesses.get(item.identifier) ?? item.thickness }));
-  const animating = snapshot.presentation === "split" && snapshot.items.some(item => Math.abs((thicknesses.get(item.identifier) ?? item.thickness) - item.thickness) > 0.01);
   const paneAttributes = (identifier: string) => ({
     "data-pane-behavior": definitions.get(identifier)?.behavior,
     "aria-hidden": snapshot.items.find(item => item.identifier === identifier)?.isCollapsed || undefined,
@@ -310,6 +337,17 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
     restoreFocus.current = true;
     controller.compactItem = controller.splitViewItems.find(item => item.identifier === backItem.identifier)!;
   }, [controller, allowsMutation, backItem?.identifier]);
+  // A compact hierarchy drills in and out of its items as a push/pop, in item order.
+  const compactPage = snapshot.presentation === "single-pane" && hierarchy && presentsContent ? snapshot.activeItemIdentifier : null;
+  const itemOrder = items.map(item => item.identifier).join("\u0000");
+  const compactDirection = useCallback((from: string, to: string) => {
+    const order = itemOrder.split("\u0000");
+    const a = order.indexOf(from), b = order.indexOf(to);
+    return a < 0 || b < 0 || a === b ? null : b > a ? "push" as const : "pop" as const;
+  }, [itemOrder]);
+  const [compactTransition, finishCompactTransition] = useNSENavigationTransition(compactPage, compactDirection);
+  const findPane = useCallback((identifier: string) => paneNodes.current.get(identifier) ?? null, []);
+  useNSENavigationTransitionAnimation(compactTransition, findPane, finishCompactTransition, controller.traitCollection.reducedMotion);
   const chromeId = useId();
   const stageOwnsChrome = useNSEControllerNavigationChrome(presentsContent && hierarchy && visible.length > 1 && snapshot.presentation === "single-pane" ? {
     ownerId: `split:${chromeId}`,
@@ -331,7 +369,8 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
   const keepAlive = presentsContent && ownerDocument
     ? items.map((item) => createPortal(<ChildViewControllerView controller={item.viewController} />, hostFor(item.identifier)!, item.identifier))
     : null;
-  return <ControllerNavigationChromeBoundary>{keepAlive}{renderPresentation()}</ControllerNavigationChromeBoundary>;
+  const content = <>{keepAlive}{renderPresentation()}</>;
+  return visible.length > 1 ? <ControllerNavigationChromeBoundary>{content}</ControllerNavigationChromeBoundary> : content;
 
   function renderPresentation() {
     if (!presentsContent) {
@@ -361,10 +400,20 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
               </button>
             ))}
           </div>}
-          <div ref={paneRef(snapshot.activeItemIdentifier)} role={hierarchy ? "region" : "tabpanel"}
-            aria-label={hierarchy && controller.compactItem ? labelOf(controller.compactItem) : undefined}
-            tabIndex={-1} data-nse-part="split-pane" data-pane-id={snapshot.activeItemIdentifier}>
-            {definitions.has(snapshot.activeItemIdentifier) ? paneContent(snapshot.activeItemIdentifier) : null}
+          <div className="nse-split-pane-stack" {...nseNavigationTransitionAttributes(compactTransition)}>
+            {compactTransition && compactTransition.from !== snapshot.activeItemIdentifier && definitions.has(compactTransition.from)
+              ? <div key={compactTransition.from} ref={paneRef(compactTransition.from)} aria-hidden="true" inert
+                data-nse-part="split-pane" data-pane-id={compactTransition.from}
+                {...nseNavigationPaneAttributes(compactTransition, compactTransition.from)}>
+                {paneContent(compactTransition.from)}
+              </div>
+              : null}
+            <div key={snapshot.activeItemIdentifier} ref={paneRef(snapshot.activeItemIdentifier)} role={hierarchy ? "region" : "tabpanel"}
+              aria-label={hierarchy && controller.compactItem ? labelOf(controller.compactItem) : undefined}
+              tabIndex={-1} data-nse-part="split-pane" data-pane-id={snapshot.activeItemIdentifier}
+              {...nseNavigationPaneAttributes(compactTransition, snapshot.activeItemIdentifier)}>
+              {definitions.has(snapshot.activeItemIdentifier) ? paneContent(snapshot.activeItemIdentifier) : null}
+            </div>
           </div>
           {stateFeedback}
         </div>
@@ -392,7 +441,10 @@ export function SplitViewControllerView({ controller }: { readonly controller: N
           onSidebarWidthChange={(width) => {
             if (!allowsMutation) return;
             if (width === null) layout.resetSizes();
-            else layout.moveDivider(0, width - first.thickness);
+            else {
+              const currentThickness = controller.getSnapshot().items[0]?.thickness ?? first.thickness;
+              layout.moveDivider(0, width - currentThickness);
+            }
           }}
         >
             <div ref={paneRef(second.identifier)} tabIndex={-1} data-pane-id={second.identifier} data-nse-part="split-pane" {...paneAttributes(second.identifier)}>

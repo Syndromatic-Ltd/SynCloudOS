@@ -20,6 +20,8 @@
 export { createSynWareTestHost } from "./createSynWareTestHost";
 export { createSynWare } from "../createSynWare";
 export { createSynWareTesting } from "./createSynWareTesting";
+export { StandaloneControlHost } from "../../../NSE/sdkPackageEntry";
+export type { StandaloneControlHostProps } from "../../../NSE/sdkPackageEntry";
 export type {
   CreateSynWareTestingOptions,
   SynWareTestingDriver,

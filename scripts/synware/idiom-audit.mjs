@@ -6,7 +6,7 @@
 // one. "0 errors" from the structural validator only means the bundle loads;
 // definite misuse is an error; uncertain patterns remain warnings.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, extname, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 import { inspectIdiomErrors, inspectStyleErrors, rendererOwnedRegions, withinRendererRegion, interactiveTable } from "./idiom-errors.mjs";
 import { inspectIdiomWarnings, inspectStyleWarnings, inspectUnusedResources } from "./idiom-warnings.mjs";
@@ -156,10 +156,15 @@ function inspectSource(file, text, regions = []) {
     const values = expr.elements.map(item => unwrap(item)).filter(item => item && ts.isStringLiteralLike(item)).map(item => item.text);
     return values.length > 0 && !values.includes("titled");
   };
-  const visit = (node, inEffect, inConditional) => {
+  const visit = (node, inEffect, inConditional, inTitlebarAccessory) => {
     if (withinRendererRegion(node, source, regions)) return;
+    let titlebarAccessory = inTitlebarAccessory;
     if (ts.isClassLike(node)) {
-      for (const clause of node.heritageClauses ?? []) for (const type of clause.types) if (/(^|\.)NSEApplication$/u.test(type.expression.getText(source))) facts.nseApplication = true;
+      for (const clause of node.heritageClauses ?? []) for (const type of clause.types) {
+        const heritage = type.expression.getText(source);
+        if (/(^|\.)NSEApplication$/u.test(heritage)) facts.nseApplication = true;
+        if (/(^|\.)NSETitlebarAccessoryViewController$/u.test(heritage)) titlebarAccessory = true;
+      }
     }
     if (ts.isPropertyDeclaration(node) || ts.isGetAccessorDeclaration(node)) {
       const name = node.name?.getText(source);
@@ -192,8 +197,9 @@ function inspectSource(file, text, regions = []) {
         const role = stringLiteralAttr(node, "role");
         const part = stringLiteralAttr(node, "data-nse-part");
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-        if (!inConditional && (CUSTOM_TITLEBAR_CLASS.test(className) || part === "header")) facts.customTitlebarLines.push(line);
-        if (!inConditional && role === "toolbar") facts.customToolbarLines.push(line);
+        const structuralBar = tag === "header" || tag === "nav" || role === "banner";
+        if (!inConditional && !titlebarAccessory && ((structuralBar && CUSTOM_TITLEBAR_CLASS.test(className)) || part === "header")) facts.customTitlebarLines.push(line);
+        if (!inConditional && !titlebarAccessory && role === "toolbar") facts.customToolbarLines.push(line);
       }
     }
     let effect = inEffect;
@@ -215,9 +221,9 @@ function inspectSource(file, text, regions = []) {
     if (inEffect && ts.isNewExpression(node) && ts.isIdentifier(node.expression) && ["ResizeObserver", "Worker", "IntersectionObserver"].includes(node.expression.text))
       facts.unmanaged.push({ api: `new ${node.expression.text}`, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 });
     const nextConditional = inConditional || ts.isConditionalExpression(node) || (ts.isBinaryExpression(node) && (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || node.operatorToken.kind === ts.SyntaxKind.BarBarToken));
-    ts.forEachChild(node, child => visit(child, effect, nextConditional));
+    ts.forEachChild(node, child => visit(child, effect, nextConditional, titlebarAccessory));
   };
-  visit(source, false, false);
+  visit(source, false, false, false);
   return facts;
 }
 
@@ -277,12 +283,21 @@ function optOutComments(file, text) {
     comments.push({ line: lineOf(text, pos), rule, reason, valid: /^idiom\.[a-z0-9-]+$/u.test(rule) && reason.length > 0, suppressed: 0 });
   };
   if (file.endsWith(".css")) {
-    // CSS comments use the same directive text, with // inside a block comment.
+    // CSS comments use the same directive text, with or without leading // inside a block comment.
     for (const match of text.matchAll(/\/\*([\s\S]*?)\*\//gu)) {
       const body = match[1].trim();
       if (body.startsWith("// syncloudos-allow")) {
         const offset = match.index + match[0].indexOf("//");
         add(offset, offset + body.length);
+      } else if (body.startsWith("syncloudos-allow")) {
+        const offset = match.index + match[0].indexOf("syncloudos-allow");
+        const ruleMatch = /^syncloudos-allow\s+([^: \r\n]+)\s*(?::(.*))?$/u.exec(body);
+        const rule = ruleMatch?.[1] ?? "";
+        const reason = ruleMatch?.[2]?.trim() ?? "";
+        if (!seen.has(offset)) {
+          seen.add(offset);
+          comments.push({ line: lineOf(text, offset), rule, reason, valid: /^idiom\.[a-z0-9-]+$/u.test(rule) && reason.length > 0, suppressed: 0 });
+        }
       }
     }
   } else {
@@ -427,7 +442,20 @@ export function auditSynWareIdioms({ root, applications, sdkRoot, entries = [] }
   }
   for (const finding of inspectUnusedResources({ root, applications, files: [...scanned, ...stylesheets] })) {
     const file = resolve(root, finding.file);
-    at(file, finding.line, finding.rule, finding.message, finding.severity);
+    const rel = slash(relative(root, file));
+    const name = basename(file);
+    let suppressedByPath = false;
+    for (const [sourceFile, items] of directives.entries()) {
+      const directive = items.find(item => item.valid && item.rule === "idiom.unused-resource" && (item.reason.includes(rel) || item.reason.includes(name)));
+      if (directive) {
+        directive.suppressed++;
+        const recorded = optOuts.find(item => item.file === slash(relative(root, sourceFile)) && item.line === directive.line && item.rule === "idiom.unused-resource");
+        if (recorded) recorded.suppressed++;
+        suppressedByPath = true;
+        break;
+      }
+    }
+    if (!suppressedByPath) at(file, finding.line, finding.rule, finding.message, finding.severity);
   }
   const errors = findings.filter(item => item.severity === "error").length;
   const warnings = findings.filter(item => item.severity === "warning").length;

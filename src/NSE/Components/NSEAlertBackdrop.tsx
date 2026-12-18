@@ -31,6 +31,7 @@ import { useOptionalOverlayProvider } from "../Overlays/OverlayProvider";
 import { PresentingDocumentContext } from "../Overlays/presentingDocument";
 import { useNSEOverlayRegion } from "../Overlays/useNSEOverlayRegion";
 import { nseOverlayRegionInsets, type OverlayPresentationSource } from "../Overlays/overlayRegion";
+import { useNSEModalOcclusion } from "../Overlays/modalOcclusion";
 
 interface AlertBackdropProps {
   readonly children: ReactNode;
@@ -69,6 +70,7 @@ export function AlertBackdrop({
   const { reducedMotion } = useNSEAnimationEnvironment();
   const backdropRef = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => backdropRef.current!, []);
+  useNSEModalOcclusion(motion !== "sheet", presentingDocument);
   useNSEPresentation(backdropRef, motion === "sheet" ? resolveNSESheetBackdropMotion(reducedMotion) : resolveNSEAlertBackdropMotion(reducedMotion));
 
   useEffect(() => {

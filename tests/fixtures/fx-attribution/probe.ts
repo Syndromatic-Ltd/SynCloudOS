@@ -3,8 +3,12 @@ import { fxAttributedClass, fxApplicationID, createFXSessionBinding } from "priv
 class Probe {
   static readonly [fxAttributedClass] = true;
   static identity() { return fxApplicationID(this); }
-  readonly appID = fxApplicationID(new.target);
-  readonly session = createFXSessionBinding(new.target, (reason: string) => Object.assign(new Error(reason), { reason }));
+  readonly appID: string;
+  readonly session: ReturnType<typeof createFXSessionBinding>;
+  constructor() {
+    this.appID = fxApplicationID(new.target);
+    this.session = createFXSessionBinding(new.target, (reason: string) => Object.assign(new Error(reason), { reason }));
+  }
   use() { return this.session.resolve().context.runtimeInfo.id; }
 }
 export { Probe as MFXAttitude };

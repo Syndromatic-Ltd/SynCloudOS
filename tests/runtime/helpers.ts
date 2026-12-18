@@ -515,8 +515,8 @@ export function mountTestSynWareRuntime(
 
 export interface TestHostContributionsInstallation {
   readonly contexts: readonly SynCloudOSHostInstallContext[];
-  readonly runBootNotifications(): Promise<void>;
-  readonly cleanup(): Promise<void>;
+  runBootNotifications(): Promise<void>;
+  cleanup(): Promise<void>;
 }
 
 export interface TestHostServiceResolution<TClient> {
@@ -532,8 +532,8 @@ export async function installTestHostContributions(
   const prepared = await prepareSynCloudOSHostContributions(contributions, runtime.environment);
   const installed: Array<{
     readonly context: SynCloudOSHostInstallContext;
-    readonly runBootNotifications(): Promise<void>;
-    readonly cleanup(): Promise<void>;
+    runBootNotifications(): Promise<void>;
+    cleanup(): Promise<void>;
   }> = [];
   let cleaned = false;
   const cleanupInstalled = async () => {

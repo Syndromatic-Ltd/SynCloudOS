@@ -70,6 +70,7 @@ export function NSEOutlineView<T, TId extends string | number>({
   onSelectionChange,
   rowHeight = 23,
   selectionHighlightStyle = "regular",
+  drawsBackground = true,
   floatingSubviews,
   viewportBlockSize = 460,
   onValidateDrop,
@@ -119,6 +120,7 @@ export function NSEOutlineView<T, TId extends string | number>({
   const sourceListContentRef = useRef<HTMLDivElement>(null);
   const sourceList = selectionHighlightStyle === "sourceList";
   const fills = viewportBlockSize === "fill";
+  const sizesToContent = viewportBlockSize === "content";
   const [measuredBlockSize, setMeasuredBlockSize] = useState<number | null>(null);
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -133,7 +135,9 @@ export function NSEOutlineView<T, TId extends string | number>({
   // Before the first measurement a filling outline assumes the default, so the virtualiser renders rows.
   const outlineBlockSize = fills
     ? (measuredBlockSize !== null && measuredBlockSize > 0 ? measuredBlockSize : 460)
-    : viewportBlockSize;
+    : sizesToContent
+      ? Math.max(rows.length * rowHeight, rowHeight)
+      : viewportBlockSize;
   // A source list scrolls with the system rubber band, as the sidebar rail always has.
   useNSERubberBandScroll(viewportRef, sourceListContentRef);
   const activeIndex = activeId === null ? -1 : rows.findIndex(({ id }) => Object.is(id, activeId));
@@ -455,7 +459,8 @@ export function NSEOutlineView<T, TId extends string | number>({
   });
 
   return (
-    <div className="nse-outline-container" data-state={state.kind} data-fill={fills || undefined} data-style={sourceList ? "source-list" : undefined}
+    <div className="nse-outline-container" data-state={state.kind} data-fill={fills || undefined} data-content-sized={sizesToContent || undefined} data-style={sourceList ? "source-list" : undefined}
+      data-nse-draws-background={drawsBackground ? undefined : "false"}
       data-nse-control={sourceList ? "outline-view" : undefined} data-nse-part={sourceList ? "sidebar" : undefined}
       data-nse-selection-highlight-style={sourceList ? "sourceList" : undefined}>
       <div
@@ -469,10 +474,10 @@ export function NSEOutlineView<T, TId extends string | number>({
         aria-readonly={state.kind === "read-only" || undefined}
         className={`nse-outline-view ${className}`.trim()}
         dir={dir}
-        data-nse-control="outline-view" data-nse-part="background" data-nse-selection-highlight-style={selectionHighlightStyle} data-nse-enabled={dataViewIsDisabled(state) ? "false" : undefined}
+        data-nse-control="outline-view" data-nse-part="background" data-nse-selection-highlight-style={selectionHighlightStyle} data-nse-draws-background={drawsBackground ? undefined : "false"} data-nse-enabled={dataViewIsDisabled(state) ? "false" : undefined}
         data-state={state.kind}
         data-style={sourceList ? "source-list" : undefined}
-        style={{ ...style, position: "relative", overflow: "auto", blockSize: fills ? "100%" : `${viewportBlockSize}px` }}
+        style={{ ...style, position: "relative", overflow: sizesToContent ? "visible" : "auto", blockSize: fills ? "100%" : sizesToContent ? "auto" : `${viewportBlockSize}px` }}
         onKeyDown={handleKey}
       >
         {floatingSubviews != null ? <div className="nse-outline-floating-subviews">{floatingSubviews}</div> : null}

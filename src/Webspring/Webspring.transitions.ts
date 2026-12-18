@@ -133,10 +133,10 @@ const spring = (stiffness: number, damping: number, mass: number) => Object.free
 });
 
 /** Seconds an icon takes to fly past the viewer as an app opens. */
-export const webspringIconExitDuration = 0.5;
+export const webspringIconExitDuration = 0.44;
 
 /** The launch zoom for a launcher that declares none. */
-export const defaultWSLaunchZoom = Object.freeze({ delay: 0.72, duration: 0.68, easing: "accelerate" as const });
+export const defaultWSLaunchZoom = Object.freeze({ delay: 0.42, duration: 0.52, easing: "decelerate" as const });
 
 /** The icon springs, as Framer Motion configured them for the launcher. */
 export const webspringIconSprings = Object.freeze({
@@ -148,7 +148,10 @@ export const webspringIconSprings = Object.freeze({
 const ICON_REVEAL_DELAY = 0.1;
 const ICON_REVEAL_STAGGER = 0.075;
 const ICON_REVEAL_MAX_DELAY = 0.2;
-const LAUNCH_EXIT_STAGGER = 0.045;
+const ICON_RETURN_BASE_DELAY = 0.14;
+const ICON_RETURN_STAGGER = 0.014;
+const ICON_RETURN_MAX_DELAY = 0.22;
+const LAUNCH_EXIT_STAGGER = 0.04;
 const reducedFade = AnimationDefaults.durationSeconds.reducedFade;
 
 interface IconPose {
@@ -196,6 +199,7 @@ export function resolveWebspringIconPresentation({
     : of === "holding" ? holdingPose
       : of === "launching" || of === "covered" ? exitPose : readyPose;
   const revealDelay = Math.min(ICON_REVEAL_DELAY + index * ICON_REVEAL_STAGGER, ICON_REVEAL_MAX_DELAY);
+  const returnDelay = Math.min(ICON_RETURN_BASE_DELAY + index * ICON_RETURN_STAGGER, ICON_RETURN_MAX_DELAY);
   const launchDelay = Math.max(total - index - 1, 0) * exitStagger;
   const move = (from: IconPose, to: IconPose, duration: number, timing: AFXAnimationTiming, delay: number): PresentationSpec => Object.freeze({
     duration, timing, ...(delay > 0 ? { delay } : {}),
@@ -203,6 +207,21 @@ export function resolveWebspringIconPresentation({
       ? [{ keyPath: "opacity" as const, values: [from.opacity, to.opacity] }]
       : [
           { keyPath: "opacity" as const, values: [from.opacity, to.opacity] },
+          { keyPath: "transform" as const, values: [from.transform, to.transform] },
+        ],
+  });
+  const returnMove = (from: IconPose, to: IconPose, duration: number, timing: AFXAnimationTiming, delay: number): PresentationSpec => Object.freeze({
+    duration, timing, ...(delay > 0 ? { delay } : {}),
+    tracks: reducedMotion
+      ? [{ keyPath: "opacity" as const, values: [from.opacity, to.opacity] }]
+      : [
+          // Fade icons back in cleanly once the closing app clears the screen edges.
+          {
+            keyPath: "opacity" as const,
+            values: [from.opacity, to.opacity, to.opacity],
+            keyTimes: [0, 0.35, 1],
+            timingFunctions: ["ease-out", "linear"] as const,
+          },
           { keyPath: "transform" as const, values: [from.transform, to.transform] },
         ],
   });
@@ -227,8 +246,8 @@ export function resolveWebspringIconPresentation({
           : move(from, target, webspringIconSprings.boot.duration, webspringIconSprings.boot.timing, revealDelay);
       case "returning":
         return reducedMotion
-          ? move(from, target, 0.08, framerTween, revealDelay)
-          : move(from, target, webspringIconSprings.boot.duration, webspringIconSprings.boot.timing, revealDelay);
+          ? move(from, target, 0.08, framerTween, 0)
+          : returnMove(from, target, webspringIconSprings.boot.duration, webspringIconSprings.boot.timing, returnDelay);
       case "launching":
         return reducedMotion
           ? move(from, target, reducedFade, framerTween, launchDelay)

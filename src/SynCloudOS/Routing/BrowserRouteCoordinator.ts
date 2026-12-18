@@ -581,6 +581,18 @@ export function createBrowserRouteCoordinator(
     }
     if (destinationUrl.origin !== currentUrl.origin) return;
     if (isHashOnlyNavigation(event, currentUrl, destinationUrl)) return;
+    const isSameHref = destinationUrl.href === currentUrl.href;
+    const currentHistoryState = dependencies.platform.getHistoryState?.();
+    const destinationHistoryState = event.destination.getState?.();
+    if (
+      isSameHref
+      && (
+        (typeof currentHistoryState === "object" && currentHistoryState !== null && "__syncloudosBack" in currentHistoryState)
+        || (typeof destinationHistoryState === "object" && destinationHistoryState !== null && "__syncloudosBack" in destinationHistoryState)
+      )
+    ) {
+      return;
+    }
     const resolution = dependencies.resolveRoute(destinationUrl.pathname);
     if (resolution.kind !== "app" && resolution.kind !== "webspring") return;
     initialHref = null;
@@ -602,14 +614,27 @@ export function createBrowserRouteCoordinator(
 
   const handlePopState = (event: PopStateEvent) => {
     if (dependencies.platform.isRouteSyncInProgress()) return;
-    const targetEntry = readManagedRouteEntry(event.state ?? dependencies.platform.getHistoryState?.());
+    const rawState: unknown = event.state ?? dependencies.platform.getHistoryState?.();
+    const currentHref = getBrowserHref(dependencies.platform.getLocation());
+    if (
+      currentHref === lastCommittedBrowserHref
+      && typeof rawState === "object"
+      && rawState !== null
+      && "__syncloudosBack" in rawState
+    ) {
+      return;
+    }
+    const targetEntry = readManagedRouteEntry(rawState);
     if (compensationTargetEntryKey && targetEntry?.entryKey === compensationTargetEntryKey) {
       compensationTargetEntryKey = null;
       return;
     }
+    if (currentHref === lastCommittedBrowserHref && targetEntry?.entryKey && targetEntry.entryKey === lastCommittedEntry?.entryKey) {
+      return;
+    }
     initialHref = null;
     initialHrefDeferredForAuthorization = false;
-    void enqueueRuntimeRoute(getBrowserHref(dependencies.platform.getLocation()), "traverse", targetEntry).catch(() => undefined);
+    void enqueueRuntimeRoute(currentHref, "traverse", targetEntry).catch(() => undefined);
   };
 
   const handleRuntimeRouteOpen = (payload: {

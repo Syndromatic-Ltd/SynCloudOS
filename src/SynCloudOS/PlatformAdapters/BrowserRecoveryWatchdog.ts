@@ -20,6 +20,7 @@
 
 import type { AuthenticationService } from "../SynCloudOS";
 import type { SynCloudOSRuntime } from "../Runtime/runtimeInstanceTypes";
+import { startResponsivenessHeartbeat } from "./BrowserResponsivenessThread";
 
 interface RecoveryWorker {
   postMessage(message: unknown): void;
@@ -32,10 +33,8 @@ interface RecoveryWatchdogOptions {
   authentication?: Pick<AuthenticationService, "getSnapshot" | "subscribe" | "refresh">;
   createWorker?: () => RecoveryWorker | null;
 }
-function createWorker(): RecoveryWorker | null {
-  return typeof Worker === "undefined" ? null
-    : new Worker(new URL("./browserResponsiveness.worker.ts", import.meta.url), { type: "module", name: "SynCloudOS Recovery Watchdog" });
-}
+// The heartbeat runs on its own DispatchFX dedicated thread.
+const createWorker = (): RecoveryWorker | null => startResponsivenessHeartbeat();
 
 /** Private browser host owner. No global fetch interception or product policy. */
 export function createBrowserRecoveryWatchdog(runtime: SynCloudOSRuntime, options: RecoveryWatchdogOptions) {
@@ -147,13 +146,16 @@ export function createBrowserRecoveryWatchdog(runtime: SynCloudOSRuntime, option
     install() {
       if (installed || runtime.signal.aborted) return this.getStatus();
       installed = true;
+      // The heartbeat runs off the main thread, so it measures a hung main thread, including one
+      // held by many consecutive shorter tasks. A long-task observer runs on the main thread and
+      // reports only a single task once it has ended: it is the fallback when no worker can start.
       try { worker = (options.createWorker ?? createWorker)(); } catch { worker = null; }
       if (worker) {
         mode = "worker";
         worker.addEventListener("message", message);
         worker.addEventListener("error", workerFailed);
         resetProbe();
-      } else startFallback();
+      } else if (mode === "unavailable") startFallback();
       document?.addEventListener("visibilitychange", resetProbe);
       document?.addEventListener("freeze", suspend);
       document?.addEventListener("resume", resume);

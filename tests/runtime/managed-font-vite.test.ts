@@ -66,7 +66,7 @@ describe("managed fonts in Vite", () => {
     writeDeclaration(); const plugin = synCloudOS({ webspringEntry:false, typography:"Typography.mjs" });
     await plugin.configResolved({ root, base:"/nested/", command:"build", mode:"test" });
     await plugin.buildStart.call({ addWatchFile: vi.fn(), emitFile: () => "font-asset", getFileName: () => "assets/Book-hash.woff2" });
-    plugin.generateBundle.handler.call({ getFileName: () => "assets/Book-hash.woff2" });
+    plugin.generateBundle.handler.call({ getFileName: () => "assets/Book-hash.woff2" }, {}, {});
     const tags = await plugin.transformIndexHtml.handler.call({ getFileName: () => "assets/Book-hash.woff2" }, "");
     expect(tags.find((tag: any) => tag.tag === "style").children).toContain("/nested/assets/Book-hash.woff2");
     expect(tags.find((tag: any) => tag.tag === "link").attrs.href).toBe("/nested/assets/Book-hash.woff2");
@@ -85,7 +85,7 @@ describe("managed fonts in Vite", () => {
     writeDeclaration();const plugin=synCloudOS({webspringEntry:false,typography:"Typography.mjs"});
     await plugin.configResolved({root,base:"./",command,mode:"test"});
     await plugin.buildStart.call({addWatchFile:vi.fn(),emitFile:()=>"font",getFileName:()=>"assets/Book-hash.woff2"});
-    if(command === "build") plugin.generateBundle.handler.call({getFileName:()=>"assets/Book-hash.woff2"});
+    if(command === "build") plugin.generateBundle.handler.call({getFileName:()=>"assets/Book-hash.woff2"},{},{});
     const tags=await plugin.transformIndexHtml.handler("",{path:"/nested/routed/index.html"});
     const href=tags.find((tag:any)=>tag.tag==="link").attrs.href;
     expect(new URL(href,"https://example.test/nested/routed/index.html").pathname).toBe(command==="build"?"/assets/Book-hash.woff2":"/Resources/Book.woff2");

@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { ChronosphereShotCopy, chronosphereShotBackground } from "./ChronosphereShot";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useNSEAnimationEnvironment } from "../Animation/NSEAnimationEnvironment";
 import { NSEButton } from "../Controls/Buttons/NSEButton";
@@ -125,7 +126,7 @@ function GridView<TDetail>({ model, actions, renderFace }: ChronosphereViewProps
       }}>{drawn}</span>;
     }
     const shot = present ? model.presentImage : item.screenshotSrc;
-    if (shot) return <span className="chronosphere-grid-shot" data-nse-part="image" data-nse-role="grid" aria-hidden="true" style={{ backgroundImage: `url("${shot}")` }} />;
+    if (shot) return <span className="chronosphere-grid-shot" data-nse-part="image" data-nse-role="grid" aria-hidden="true" style={chronosphereShotBackground(shot)}><ChronosphereShotCopy shot={shot} /></span>;
     return <span className="chronosphere-grid-card" data-nse-part="face" data-nse-role="grid" aria-hidden="true">
       <span className="chronosphere-grid-card-label" data-nse-part="label" data-nse-role="grid">{item.displayLabel}</span>
       <span className="chronosphere-grid-card-title">{item.title}</span>

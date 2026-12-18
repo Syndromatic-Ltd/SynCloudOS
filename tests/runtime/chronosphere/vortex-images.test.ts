@@ -18,7 +18,9 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { resetVortexImageCacheForTesting } from "../../../src/NSE/Chronosphere/Vortex/loadVortexImages";
+beforeEach(() => { resetVortexImageCacheForTesting(); });
 import type { AppImageClient } from "../../../src/SynCloudOS/AppSDK/appEnvironmentClientTypes";
 import { GFXImage } from "../../../src/FX/GraphicsFX/GFXImage";
 import { loadVortexImages } from "../../../src/NSE/Chronosphere/Vortex/loadVortexImages";

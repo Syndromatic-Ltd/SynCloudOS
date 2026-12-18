@@ -10,11 +10,45 @@
   overflow: hidden;
 }
 
-.nse-split-view-controller-view[data-presentation="single-pane"]>[data-nse-part="split-pane"],
-:where(:scope):is(.nse-split-view-controller-view[data-presentation="single-pane"])>[data-nse-part="split-pane"] {
+.nse-split-view-controller-view[data-presentation="single-pane"]>.nse-split-pane-stack,
+:where(:scope):is(.nse-split-view-controller-view[data-presentation="single-pane"])>.nse-split-pane-stack {
   flex: 1 1 auto;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+}
+
+/* One cell: the shown pane, and during a push or pop the pane it replaces. */
+.nse-split-view-controller-view[data-presentation="single-pane"] .nse-split-pane-stack>[data-nse-part="split-pane"],
+:where(:scope):is(.nse-split-view-controller-view[data-presentation="single-pane"] .nse-split-pane-stack)>[data-nse-part="split-pane"] {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.nse-split-view-controller-view .nse-split-pane-stack[data-nse-navigation-transition]>[data-nse-navigation-pane],
+:where(:scope):is(.nse-split-view-controller-view .nse-split-pane-stack[data-nse-navigation-transition])>[data-nse-navigation-pane] {
+  position: relative;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.nse-split-view-controller-view .nse-split-pane-stack[data-nse-navigation-transition]>[data-nse-navigation-layer="top"],
+:where(:scope):is(.nse-split-view-controller-view .nse-split-pane-stack[data-nse-navigation-transition])>[data-nse-navigation-layer="top"] {
+  z-index: 2;
+  background-color: var(--nse-colour-window-background);
+  box-shadow: -12px 0 26px -2px rgb(0 0 0 / 0.34), -1px 0 0 rgb(0 0 0 / 0.14);
+}
+
+.nse-split-view-controller-view .nse-split-pane-stack[data-nse-navigation-transition]>[data-nse-navigation-layer="top"]:dir(rtl),
+:where(:scope):is(.nse-split-view-controller-view .nse-split-pane-stack[data-nse-navigation-transition])>[data-nse-navigation-layer="top"]:dir(rtl) {
+  box-shadow: 12px 0 26px -2px rgb(0 0 0 / 0.34), 1px 0 0 rgb(0 0 0 / 0.14);
 }
 
 .nse-split-view-controller-view>[data-nse-part="split-compact-chrome"],

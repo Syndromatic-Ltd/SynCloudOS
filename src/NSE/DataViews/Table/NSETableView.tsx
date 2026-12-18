@@ -27,6 +27,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 
 import { NSESortDescriptor } from "../../../Foundation/public";
@@ -108,6 +109,10 @@ export function NSETableView<T, TId extends string | number>({
   commands,
   responderId,
   onCommandFocus,
+  rowMenu,
+  trailingSwipeActions,
+  reorderable = false,
+  onMove,
   className = "",
   style,
   onKeyDown,
@@ -135,7 +140,12 @@ export function NSETableView<T, TId extends string | number>({
   });
   const editRequest = useRef<{ generation: number; controller: AbortController } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const [openRowMenuId, setOpenRowMenuId] = useState<TId | null>(null);
+  const [swipedRowId, setSwipedRowId] = useState<TId | null>(null);
+  const swipeStartRef = useRef<{ id: TId; pointerId: number; x: number; y: number } | null>(null);
+  const reorderFromRef = useRef<number | null>(null);
   const fills = viewportBlockSize === "fill";
+  const sizesToContent = viewportBlockSize === "content";
   const [measuredBlockSize, setMeasuredBlockSize] = useState<number | null>(null);
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -150,7 +160,9 @@ export function NSETableView<T, TId extends string | number>({
   // Before the first measurement a filling table assumes the default, so the virtualiser renders rows.
   const tableBlockSize = fills
     ? (measuredBlockSize !== null && measuredBlockSize > 0 ? measuredBlockSize : headerHeight + 460)
-    : headerHeight + viewportBlockSize;
+    : sizesToContent
+      ? headerHeight + Math.max(view.snapshot.items.length * rowHeight, rowHeight)
+      : headerHeight + viewportBlockSize;
 
 
   const orderedColumns = useMemo(() => {
@@ -428,12 +440,29 @@ export function NSETableView<T, TId extends string | number>({
         aria-rowcount={view.snapshot.items.length + (headerHidden ? 0 : 1)}
         aria-colcount={orderedColumns.length}
         className={`nse-table-view ${className}`.trim()}
-        style={{ ...style, blockSize: fills ? "100%" : `${tableBlockSize}px`, overflow: "auto" }}
+        style={{ ...style, blockSize: fills ? "100%" : sizesToContent ? "auto" : `${tableBlockSize}px`, overflow: sizesToContent ? "visible" : "auto" }}
         data-nse-control="table-view" data-nse-part="background" data-nse-enabled={view.rootProps["aria-disabled"] ? "false" : undefined}
 
         data-state={state.kind}
 
-        onKeyDown={handleGridKey}
+        onKeyDown={(event) => {
+          if (reorderable && onMove && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+            const activeIdx = view.snapshot.items.findIndex((candidate) => Object.is(candidate.id, view.snapshot.activeId));
+            if (activeIdx >= 0) {
+              const targetIdx = event.key === "ArrowUp" ? activeIdx - 1 : activeIdx + 1;
+              if (targetIdx >= 0 && targetIdx < view.snapshot.items.length) {
+                event.preventDefault();
+                onMove(activeIdx, targetIdx);
+                return;
+              }
+            }
+          }
+          if (event.key === "Escape" && (openRowMenuId !== null || swipedRowId !== null)) {
+            setOpenRowMenuId(null);
+            setSwipedRowId(null);
+          }
+          handleGridKey(event);
+        }}
       >
       {headerHidden ? null : <NSETableHeaderView
         height={headerHeight}
@@ -463,6 +492,11 @@ export function NSETableView<T, TId extends string | number>({
           const sourceIds = selected
             ? view.snapshot.items.filter(({ id }) => view.snapshot.selection.selectedIds.has(id)).map(({ id }) => id)
             : [entry.id];
+          const rowMenuItems = rowMenu?.(entry.item, entry.id) ?? null;
+          const swipeActions = trailingSwipeActions?.(entry.item, entry.id) ?? null;
+          const isMenuOpen = openRowMenuId !== null && Object.is(openRowMenuId, entry.id);
+          const isSwiped = swipedRowId !== null && Object.is(swipedRowId, entry.id);
+          const canSimpleReorder = Boolean(reorderable && onMove && allowsMutation && !entry.disabled && !(dragBinding && dragEndpoint));
           return (
             <div
               key={virtualItem.key}
@@ -472,12 +506,53 @@ export function NSETableView<T, TId extends string | number>({
               data-nse-selected={selected ? "" : undefined}
               data-nse-part="row"
               data-state={selected ? "selected" : virtualItem.index % 2 === 0 ? "even" : "odd"}
-
-              draggable={Boolean(allowsMutation && !entry.disabled && dragBinding && dragEndpoint)}
-              onDragStart={entry.disabled ? undefined : (event) => dragHost.start(event, sourceIds)}
-              onDragOver={entry.disabled ? undefined : (event) => dragHost.over(event, entry.id, virtualItem.index)}
-              onDrop={entry.disabled ? undefined : (event) => dragHost.drop(event, entry.id, virtualItem.index)}
-              onDragEnd={dragHost.end}
+              data-swipe-open={isSwiped ? "true" : undefined}
+              draggable={Boolean(allowsMutation && !entry.disabled && ((dragBinding && dragEndpoint) || canSimpleReorder))}
+              onDragStart={entry.disabled ? undefined : (event) => {
+                if (canSimpleReorder) {
+                  reorderFromRef.current = virtualItem.index;
+                  event.dataTransfer?.setData("text/plain", String(virtualItem.index));
+                  return;
+                }
+                dragHost.start(event, sourceIds);
+              }}
+              onDragOver={entry.disabled ? undefined : (event) => {
+                if (canSimpleReorder && reorderFromRef.current !== null) {
+                  event.preventDefault();
+                  return;
+                }
+                dragHost.over(event, entry.id, virtualItem.index);
+              }}
+              onDrop={entry.disabled ? undefined : (event) => {
+                if (canSimpleReorder && reorderFromRef.current !== null) {
+                  event.preventDefault();
+                  const from = reorderFromRef.current;
+                  reorderFromRef.current = null;
+                  if (from !== virtualItem.index) onMove?.(from, virtualItem.index);
+                  return;
+                }
+                dragHost.drop(event, entry.id, virtualItem.index);
+              }}
+              onDragEnd={() => {
+                reorderFromRef.current = null;
+                dragHost.end();
+              }}
+              onContextMenu={rowMenuItems && rowMenuItems.length > 0 ? (event) => {
+                event.preventDefault();
+                setOpenRowMenuId(entry.id);
+              } : undefined}
+              onPointerDown={swipeActions && swipeActions.length > 0 ? (event: ReactPointerEvent<HTMLDivElement>) => {
+                swipeStartRef.current = { id: entry.id, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+              } : undefined}
+              onPointerUp={swipeActions && swipeActions.length > 0 ? (event: ReactPointerEvent<HTMLDivElement>) => {
+                const start = swipeStartRef.current;
+                swipeStartRef.current = null;
+                if (!start || start.pointerId !== event.pointerId || !Object.is(start.id, entry.id)) return;
+                const dx = event.clientX - start.x;
+                const dy = Math.abs(event.clientY - start.y);
+                if (dx < -36 && dy < 32) setSwipedRowId(entry.id);
+                else if (dx > 28 && isSwiped) setSwipedRowId(null);
+              } : undefined}
               style={{ display: "flex", position: "absolute", insetBlockStart: `${virtualItem.start}px`, blockSize: `${virtualItem.size}px`, inlineSize: `${totalWidth}px` }}
             >
               {orderedColumns.map((column, columnIndex) => {
@@ -535,6 +610,63 @@ export function NSETableView<T, TId extends string | number>({
                   </TableCell>
                 );
               })}
+              {rowMenuItems && rowMenuItems.length > 0 ? (
+                <div data-nse-part="row-menu" className="nse-table-view-row-menu-wrap" onClick={(event) => event.stopPropagation()}>
+                  <button
+                    type="button"
+                    data-nse-part="button"
+                    className="nse-table-view-row-menu-trigger"
+                    aria-label="Row Actions"
+                    aria-haspopup="menu"
+                    aria-expanded={isMenuOpen}
+                    onClick={() => setOpenRowMenuId(isMenuOpen ? null : entry.id)}
+                  >
+                    ⋯
+                  </button>
+                  {isMenuOpen ? (
+                    <div role="menu" data-nse-part="menu" className="nse-table-view-row-menu-popover">
+                      {rowMenuItems.map((menuItem) => (
+                        <button
+                          key={menuItem.id}
+                          type="button"
+                          role="menuitem"
+                          data-nse-part="item"
+                          data-nse-role={menuItem.role ?? "default"}
+                          disabled={menuItem.isEnabled === false}
+                          data-role={menuItem.role ?? "default"}
+                          className="nse-table-view-row-menu-item"
+                          onClick={() => {
+                            setOpenRowMenuId(null);
+                            menuItem.onSelect();
+                          }}
+                        >
+                          {menuItem.title}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {swipeActions && swipeActions.length > 0 && isSwiped ? (
+                <div data-nse-part="swipe-actions" className="nse-table-view-swipe-actions" role="group" aria-label="Swipe Actions" onClick={(event) => event.stopPropagation()}>
+                  {swipeActions.map((action) => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      data-nse-part="button"
+                      data-nse-role={action.role ?? "default"}
+                      data-role={action.role ?? "default"}
+                      className="nse-table-view-swipe-action"
+                      onClick={() => {
+                        setSwipedRowId(null);
+                        action.onTrigger();
+                      }}
+                    >
+                      {action.title}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           );
         })}

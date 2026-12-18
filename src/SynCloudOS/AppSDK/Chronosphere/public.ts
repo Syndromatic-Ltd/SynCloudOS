@@ -25,7 +25,7 @@ export {
 export {
   defaultChronosphereLabels, createChronosphereAppSubject, defaultChronosphereSubject,
   sortChronosphereEntriesNewestFirst,
-  type ChronosphereCapture, type ChronospherePreparation,
+  type ChronosphereCapture, type ChronospherePreparation, type ChronosphereShot,
   type ChronosphereDetailContext,
   type ChronosphereDetailRenderer,
   type ChronosphereFaceContext, type ChronosphereFaceRenderer, type ChronosphereLabels,

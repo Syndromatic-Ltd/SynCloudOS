@@ -55,7 +55,7 @@
 }
 
 [data-nse-part="separator"]:where([data-nse-control="box"][data-nse-box-type="separator"]:has(> [data-nse-part="border"])) > [data-nse-part="title"] {
-  color: #3a8bcb;
+  color: var(--nse-atmo-accent, #3a8bcb);
 }
 
 [data-nse-part="separator"]:where([data-nse-control="box"][data-nse-box-type="separator"]:has(> [data-nse-part="border"])) > [data-nse-part="border"] {
@@ -228,15 +228,27 @@
   box-shadow:inset 0 0 0 2px rgba(76,164,255,0.95),inset 0 0 0 4px rgba(108,188,255,0.34);
 }
 
-:scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]),
-:scope:is([data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"])),
-:scope[data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]),
+:scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):not([data-nse-draws-background="false"]),
+:scope:is([data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):not([data-nse-draws-background="false"])),
+:scope[data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):not([data-nse-draws-background="false"]),
 :scope [data-nse-part="columns"]:where([data-nse-control="browser"]>*),
 :scope:is([data-nse-part="columns"]:where([data-nse-control="browser"]>*)),
 :scope[data-nse-part="columns"]:where([data-nse-control="browser"]>*) {
   border:1px solid var(--nse-atmo-table-edge);
   color:var(--nse-atmo-table-ink);
   background:var(--nse-atmo-table-fill);
+}
+
+/* #41: Pane-less outline view suppresses chrome fill, grain, and shadow so it sits on a page cleanly. */
+:scope [data-nse-control="outline-view"][data-nse-draws-background="false"],
+:scope:is([data-nse-control="outline-view"][data-nse-draws-background="false"]),
+:scope[data-nse-control="outline-view"][data-nse-draws-background="false"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  --nse-outline-background: transparent;
+  --nse-sidebar-metal-bg: transparent;
+  --nse-sidebar-metal-content-shadow: transparent;
 }
 
 :scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]):focus-visible,
@@ -596,6 +608,7 @@
   height: var(--nse-atmo-divider-arrow-size);
   min-height: var(--nse-atmo-divider-arrow-size);
   margin: 0;
+  filter: var(--nse-atmo-accent-filter, none);
 }
 
 [data-nse-part="secondary-text"]:where([data-nse-control="table-cell-view"][data-nse-part="row"][data-nse-style="list"]:where([data-nse-control="outline-view"][data-nse-part="background"][data-nse-selection-highlight-style="sourceList"] *) *),
@@ -713,4 +726,51 @@
 
 :scope [data-nse-control="table-view"] [data-nse-part="font-list-label"] {
   color: inherit;
+}
+
+/* #39: Regular-style NSEOutlineView group row headers and secondary cell ink. */
+:scope [data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"]) [data-nse-part="group-row"],
+:scope:is([data-nse-control="outline-view"]:not([data-nse-selection-highlight-style="sourceList"])) [data-nse-part="group-row"] {
+  color: var(--nse-colour-secondary-label, #5c6673);
+  background: color-mix(in srgb, var(--nse-colour-control-background, #e8ecf1) 60%, transparent);
+  border-block-end-color: var(--nse-colour-separator, rgb(0 0 0 / 12%));
+}
+
+:scope [data-nse-control="outline-view"] [data-nse-part="cell-content"] [data-nse-part="secondary-text"],
+:scope:is([data-nse-control="outline-view"]) [data-nse-part="cell-content"] [data-nse-part="secondary-text"] {
+  opacity: 0.72;
+}
+
+/* #26: NSETableView rowMenu popover and trailingSwipeActions paint. */
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] > [data-nse-part="button"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] > [data-nse-part="button"] {
+  color: inherit;
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] > [data-nse-part="menu"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] > [data-nse-part="menu"] {
+  background: var(--nse-colour-window-background, #f4f6f9);
+  color: var(--nse-colour-label, #1d2229);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 28%), 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] [data-nse-part="item"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] [data-nse-part="item"] {
+  color: inherit;
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="row-menu"] [data-nse-part="item"][data-nse-role="destructive"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="row-menu"] [data-nse-part="item"][data-nse-role="destructive"] {
+  color: #d93025;
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="swipe-actions"] > [data-nse-part="button"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="swipe-actions"] > [data-nse-part="button"] {
+  color: #fff;
+  background: var(--nse-atmo-accent, #2e7de1);
+}
+
+:scope [data-nse-control="table-view"] [data-nse-part="swipe-actions"] > [data-nse-part="button"][data-nse-role="destructive"],
+:scope:is([data-nse-control="table-view"]) [data-nse-part="swipe-actions"] > [data-nse-part="button"][data-nse-role="destructive"] {
+  background: #d93025;
 }

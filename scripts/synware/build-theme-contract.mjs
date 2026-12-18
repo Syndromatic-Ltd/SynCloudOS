@@ -41,6 +41,11 @@ export function createNSEThemeContract(rendered, vocabulary, colours) {
       "toolbar.space",
       "window.window-fitting-content",
     ],
+    // Structural geometry, not look: the Developer MCP checks every theme against these.
+    geometry: {
+      contained: [{ part: "fill", within: "track" }, { part: "segment", within: "track" }, { part: "knob", within: "track", centre: true }],
+      layers: ["backdrop", "background", "effects", "shadow", "surface"],
+    },
     motion: { roles: ["standard", "control", "selection", "presentation", "dismissal", "scrollBoundary"], properties: ["duration", "easing"], timing: ["spring", "timingFunction"] },
     typography: { properties: ["font", "font-*", "line-height", "letter-spacing", "word-spacing", "text-transform"], fontFormats: ["woff2"] },
     limits: { minimumHitTarget: { regular: 24, large: 24 }, visibleFocusIndicator: true, reducedMotion: true, semanticProperties: ["display", "visibility", "content"], forbiddenProperties: ["animation"] },
@@ -108,6 +113,9 @@ export function renderNSEThemeContractMarkdown(contract) {
     const text = Array.isArray(value) ? list(value) : value && typeof value === "object" ? Object.entries(value).map(([key, item]) => key + " " + item).join(", ") : String(value);
     lines.push("- " + tick(name) + ": " + text);
   }
+  lines.push("", "## Geometry", "", "Structural relations every theme keeps. The Developer MCP's check tool reports a rendered page that breaks them.", "");
+  for (const entry of contract.geometry.contained) lines.push("- " + tick(entry.part) + " stays inside " + tick(entry.within) + (entry.centre ? " (its centre)" : "") + " along the track.");
+  lines.push("- Layer parts line up with their host: " + list(contract.geometry.layers) + ".");
   lines.push("", "## Renamed identities", "", "Earlier names and the hooks that replaced them. None is accepted as an alias.", "");
   for (const [from, to] of Object.entries(contract.renamedFrom)) lines.push("- " + tick(from) + " → " + tick(to));
   lines.push("");

@@ -33,8 +33,11 @@ import { useNSEDeferredDisposal } from "../interactionLifecycle";
 import { PageTurnController } from "./pageTurnController";
 import {
   clampPageProgress,
+  easeInNotepadProgress,
   easeInOutPageProgress,
+  easeOutNotepadProgress,
   easeOutPageProgress,
+  getPageBookDragProgress,
   getPageCurlDragProgress,
   getPageDefaultCorner,
   getPageGeometryStyle,
@@ -140,9 +143,70 @@ function easeReleasedTearProgress(progress: number) {
   return t * (0.7 + 0.3 * t);
 }
 
+/**
+ * A leaf let go mid-drag: it leaves at `slope` (its starting speed as a
+ * share of the turn's average) and comes to rest as it lands. A slope at
+ * most 3 never overshoots.
+ */
+function easeReleasedPageProgress(progress: number, slope: number) {
+  const t = clampPageProgress(progress);
+  return (t * t * t - 2 * t * t + t) * slope + t * t * (3 - 2 * t);
+}
+
+interface PageDragSample {
+  readonly at: number;
+  readonly progress: number;
+}
+
+/** Whether a touch lands in a screen margin the system's own gestures own. */
+function isPageSystemGesturePoint(
+  event: { clientX: number; clientY: number },
+  root: HTMLElement,
+  exclusion: { bottomPx: number; leadingPx: number }
+) {
+  const view = root.ownerDocument.defaultView;
+  if (!view) return false;
+  const style = view.getComputedStyle(root);
+  const safeBottom = parseFloat(style.getPropertyValue("--nse-screen-safe-area-inset-bottom")) || 0;
+  if (view.innerHeight - event.clientY < exclusion.bottomPx + safeBottom) return true;
+  const fromLeading = style.direction === "rtl" ? view.innerWidth - event.clientX : event.clientX;
+  return fromLeading < exclusion.leadingPx;
+}
+
+function releasePagePointer(root: HTMLElement, pointerId: number) {
+  try {
+    root.releasePointerCapture?.(pointerId);
+  } catch {
+    // Already released.
+  }
+}
+
+/** How far back a release looks for the finger's pace. */
+const DRAG_VELOCITY_WINDOW_MS = 80;
+
+function recordDragSample(samples: PageDragSample[], at: number, progress: number) {
+  samples.push({ at, progress });
+  while (samples.length > 2 && at - samples[0]!.at > DRAG_VELOCITY_WINDOW_MS) samples.shift();
+}
+
+/** The finger's pace over its last moments on the page, in progress per ms; 0 once it has come to rest. */
+function getDragVelocity(samples: readonly PageDragSample[], now: number) {
+  const recent = samples.filter((sample) => now - sample.at <= DRAG_VELOCITY_WINDOW_MS);
+  if (recent.length < 2) return 0;
+  const first = recent[0]!;
+  const last = recent[recent.length - 1]!;
+  return last.at > first.at ? (last.progress - first.progress) / (last.at - first.at) : 0;
+}
+
 function newTearSeed() {
   return 1 + Math.random() * 997;
 }
+
+/**
+ * The CSS fold that stands in when the 3D curl isn't ready. Off: such a turn lands at
+ * once instead. Kept rather than removed while the 3D path is proven on phones.
+ */
+const PAGE_CSS_FOLD_ENABLED = false;
 
 export function usePage(options: UsePageOptions = {}): UsePageResult {
   const feedback = useNSEFeedback();
@@ -156,7 +220,9 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
   /** A turn waiting for the rendering surface before it starts. */
   /** A turn waiting for its renderer to be ready, and where it is headed. */
   const pendingTurnRef = useRef<{ targetProgress: number } | null>(null);
-  const draggingRef = useRef<{ pointerId: number; edge: PageEdge; startedAt: number; startedProgress: number; origin: PagePoint | null; peak: number } | null>(null);
+  const draggingRef = useRef<{ pointerId: number; pointerType: string; edge: PageEdge; startedAt: number; startedProgress: number; origin: PagePoint | null; peak: number; samples: PageDragSample[] } | null>(null);
+  // How fast the finger was carrying the page as it let go, in progress per ms.
+  const releaseVelocityRef = useRef(0);
   /** Shapes the ragged line of the page's next tear. */
   const tearSeedRef = useRef(newTearSeed());
   const callbacksRef = useRef(options);
@@ -342,6 +408,8 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
 
     const from = startSnapshot.progress;
     const releasedPointer = preset.motion.curlPath === "book" ? dragPointerRef.current : null;
+    const releaseVelocity = releaseVelocityRef.current;
+    releaseVelocityRef.current = 0;
     const tearing = startSnapshot.mode === "tear";
     // A tear let go carries on along the finger's pull; one let go short of
     // tearing eases back as the finger's hold relaxes.
@@ -375,9 +443,18 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     const travelDuration = tearing
       ? duration * Math.max(0.35, Math.abs(target - from))
       : releasedPointer ? duration * (0.55 + 0.45 * Math.abs(target - from)) : duration;
+    // A released leaf leaves at the finger's own pace: from rest it gathers
+    // speed, flung it carries on as fast, and either way it eases in to land.
+    const releaseSlope = releasedPointer && target !== from
+      ? Math.min(3, Math.max(0, (releaseVelocity * travelDuration) / (target - from)))
+      : 0;
     const ease = tearing
       ? target < from ? easeOutPageProgress : tearPointer ? easeReleasedTearProgress : easeTearProgress
-      : releasedPointer ? easeOutPageProgress : easeInOutPageProgress;
+      : releasedPointer
+        ? (t: number) => easeReleasedPageProgress(t, releaseSlope)
+        : preset.motion.curlPath === "notepad"
+          ? target < from ? easeOutNotepadProgress : easeInNotepadProgress
+          : easeInOutPageProgress;
     const startedAt = getNow();
     const step = (now: number) => {
       if (activeTurnRef.current !== turnToken) return;
@@ -385,16 +462,22 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       const t = clampPageProgress(elapsed / travelDuration);
       const eased = ease(t);
       if (releasedPointer) {
-        const left = (options.corner ?? preset.corner ?? "bottom-right").endsWith("left");
-        const top = (options.corner ?? preset.corner ?? "bottom-right").startsWith("top");
-        const endX = (left ? 0 : pageSizeRef.current.width) + (left ? 1 : -1) * 2 * pageSizeRef.current.width * target;
-        const endY = top ? 0 : pageSizeRef.current.height;
-        // A leaf carried over the spine lifts in an arc, as a page does in the hand.
-        const arc = Math.sin(Math.PI * eased) * Math.abs(target - from) * pageSizeRef.current.height * 0.12;
-        dragPointerRef.current = {
-          x: releasedPointer.x + (endX - releasedPointer.x) * eased,
-          y: releasedPointer.y + (endY - releasedPointer.y) * eased + (top ? arc : -arc)
-        };
+        if (t >= 1) {
+          // On the endpoint frame, clear dragPointer so the leaf lands at the
+          // exact canonical edge without the 2px drag spine-clearance sliver.
+          dragPointerRef.current = null;
+        } else {
+          const left = (options.corner ?? preset.corner ?? "bottom-right").endsWith("left");
+          const top = (options.corner ?? preset.corner ?? "bottom-right").startsWith("top");
+          const endX = (left ? 0 : pageSizeRef.current.width) + (left ? 1 : -1) * 2 * pageSizeRef.current.width * target;
+          const endY = top ? 0 : pageSizeRef.current.height;
+          // A leaf carried over the spine lifts in an arc, as a page does in the hand.
+          const arc = Math.sin(Math.PI * eased) * Math.abs(target - from) * pageSizeRef.current.height * 0.12;
+          dragPointerRef.current = {
+            x: releasedPointer.x + (endX - releasedPointer.x) * eased,
+            y: releasedPointer.y + (endY - releasedPointer.y) * eased + (top ? arc : -arc)
+          };
+        }
       }
       if (tearPointer && tearCorner && target < from) {
         const hold = 1 - eased;
@@ -435,10 +518,14 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
   // A turn waits for the page's rendering surface, so it runs in one renderer
   // from start to finish; anything that cancels the turn cancels the wait.
   const animateTo = useCallback((targetProgress: number, turnOptions: PageTurnOptions = {}) => {
+    // Without the 2D fold, a turn the 3D curl can't draw lands at once.
+    const begin = () => startTurn(targetProgress, !reducedMotion && !PAGE_CSS_FOLD_ENABLED && callbacksRef.current.surfaceFellBack?.()
+      ? { ...turnOptions, durationMs: 0 }
+      : turnOptions);
     const surface = reducedMotion ? null : callbacksRef.current.awaitSurface?.() ?? null;
     if (!surface) {
       pendingTurnRef.current = null;
-      startTurn(targetProgress, turnOptions);
+      begin();
       return;
     }
     const token = { targetProgress };
@@ -446,7 +533,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     void surface.then(() => {
       if (pendingTurnRef.current !== token) return;
       pendingTurnRef.current = null;
-      startTurn(targetProgress, turnOptions);
+      begin();
     });
   }, [reducedMotion, startTurn]);
 
@@ -486,6 +573,11 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       return;
     }
 
+    const touch = event.pointerType === "touch";
+    // A finger at the screen's bottom or leading edge is the system's.
+    if (touch && preset.interaction.touchExclusion && isPageSystemGesturePoint(event, root, preset.interaction.touchExclusion)) return;
+    const edgeActivationSize = touch ? preset.interaction.touch?.edgeActivationSize ?? gestureOptions.edgeActivationSize : gestureOptions.edgeActivationSize;
+
     const bounds = root.getBoundingClientRect();
     const point = pointFromPointer(event);
     const tearing = resolvedMode === "tear";
@@ -493,12 +585,16 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     // A sheet is torn from its binding, held by the corner it tears from.
     const edge = tearing ? options.edge ?? preset.edge : getPageNearestEdge(point, bounds, allowedEdges);
     if (tearing
-      ? !isPageTearGrab(localPointFromEvent(event, root), resolvedCorner, pageSizeRef.current, edge, gestureOptions.edgeActivationSize)
-      : !isPagePointNearEdge(point, bounds, edge, gestureOptions.edgeActivationSize)) return;
+      ? !isPageTearGrab(localPointFromEvent(event, root), resolvedCorner, pageSizeRef.current, edge, edgeActivationSize)
+      : !isPagePointNearEdge(point, bounds, edge, edgeActivationSize)) return;
 
     if (gestureOptions.preventScroll) event.preventDefault();
     if (typeof event.currentTarget.setPointerCapture === "function") {
-      event.currentTarget.setPointerCapture(event.pointerId);
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic events or pointers already cancelled by the browser have no active pointer to capture.
+      }
     }
 
     const restingProgress = controller.getSnapshot().progress;
@@ -511,7 +607,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       dragPointerRef.current = local;
     } else if (resolvedMode === "curl") {
       const local = localPointFromEvent(event, root);
-      if (preset.motion.curlPath === "book") {
+      if (preset.motion.curlPath === "book" || preset.motion.curlPath === "notepad") {
         // A book leaf stays where it lies until the finger moves: a tap turns
         // it smoothly from rest instead of first snapping its corner to the
         // finger.
@@ -523,14 +619,19 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
         dragPointerRef.current = local;
       }
     }
+    const startedAt = getNow();
     dragMovedRef.current = false;
     draggingRef.current = {
       pointerId: event.pointerId,
+      pointerType: event.pointerType || "mouse",
       edge,
-      startedAt: getNow(),
+      startedAt,
       startedProgress: progress,
       origin,
-      peak: progress
+      peak: progress,
+      // Seed the velocity buffer with the initial press so fast single-frame
+      // flicks always have >= 2 samples.
+      samples: [{ at: startedAt, progress }]
     };
     const nextSnapshot = controller.startDrag({
       progress,
@@ -565,19 +666,38 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       const local = localPointFromEvent(pending, root);
       if (drag.origin) {
         // A book leaf lifts once the finger has clearly moved, then follows it.
-        if (!dragMovedRef.current && Math.hypot(local.x - drag.origin.x, local.y - drag.origin.y) < BOOK_DRAG_SLOP_PX) return;
+        const touch = drag.pointerType === "touch";
+        const slop = touch ? preset.interaction.touch?.dragSlopPx ?? BOOK_DRAG_SLOP_PX : BOOK_DRAG_SLOP_PX;
+        const dx = local.x - drag.origin.x, dy = local.y - drag.origin.y;
+        if (!dragMovedRef.current && Math.hypot(dx, dy) < slop) return;
+        // A finger moving up or down the page is scrolling, not turning.
+        if (!dragMovedRef.current && touch && Math.abs(dy) > 2 * Math.abs(dx)) {
+          draggingRef.current = null;
+          pendingMoveRef.current = null;
+          releasePagePointer(root, drag.pointerId);
+          cancelToRest();
+          return;
+        }
         dragMovedRef.current = true;
-        // Hold the leaf flat until it can lift in the renderer it will finish in.
-        if (!reducedMotion && callbacksRef.current.awaitSurface?.()) return;
+        // Hold the leaf flat until it can lift in the renderer it will finish
+        // in, but still record the finger's progress sample so a fast flick
+        // released during warm-up commits instead of being dropped.
+        if (!reducedMotion && (callbacksRef.current.awaitSurface?.() || (!PAGE_CSS_FOLD_ENABLED && callbacksRef.current.surfaceFellBack?.()))) {
+          const pendingProgress = getPageBookDragProgress(local, resolvedCorner, pageSizeRef.current);
+          recordDragSample(drag.samples, getNow(), pendingProgress);
+          drag.peak = Math.max(drag.peak, pendingProgress);
+          return;
+        }
       }
       dragPointerRef.current = local;
-      progress = preset.motion.curlPath === "book"
-        ? clampPageProgress((resolvedCorner.endsWith("left") ? local.x : pageSizeRef.current.width - local.x) / (2 * pageSizeRef.current.width))
+      progress = (preset.motion.curlPath === "book" || preset.motion.curlPath === "notepad")
+        ? getPageBookDragProgress(local, resolvedCorner, pageSizeRef.current)
         : getPageCurlDragProgress(local, resolvedCorner, pageSizeRef.current);
     } else {
       progress = getPageProgressFromPoint(drag.edge, pointFromPointer(pending), root.getBoundingClientRect());
     }
     if (!drag.origin && Math.abs(progress - drag.startedProgress) > 0.03) dragMovedRef.current = true;
+    recordDragSample(drag.samples, getNow(), progress);
     commitProgress(progress, "gesture");
     // Torn clean through, the sheet comes away in the hand and flies on.
     if (resolvedMode === "tear" && progress >= NSE_PAGE_TEAR_FREE_AT) {
@@ -585,7 +705,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       pendingMoveRef.current = null;
       animateTo(1, { edge: drag.edge, mode: "tear", reason: "tear" });
     }
-  }, [animateTo, commitProgress, localPointFromEvent, preset.motion, reducedMotion, resolvedCorner, resolvedMode]);
+  }, [animateTo, cancelToRest, commitProgress, localPointFromEvent, preset.interaction.touch, preset.motion, reducedMotion, resolvedCorner, resolvedMode]);
 
   const onPointerMove = useCallback<PagePointerHandler>((event) => {
     const drag = draggingRef.current;
@@ -612,6 +732,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     pendingMoveRef.current = null;
 
     draggingRef.current = null;
+    releaseVelocityRef.current = getDragVelocity(drag.samples, getNow());
     // A tapped book leaf turns along its own path; a dragged one leaves the
     // finger. A tear carries on along the finger's pull.
     if (resolvedMode !== "tear" && (preset.motion.curlPath !== "book" || !dragMovedRef.current)) dragPointerRef.current = null;
@@ -629,8 +750,16 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       else animateTo(0, { edge: drag.edge, reason: "gesture" });
       return;
     }
+    // A flick decides the turn whichever way it goes; otherwise how far the
+    // leaf has come does. A finger needs to bring it less far than a mouse.
+    const pace = releaseVelocityRef.current * 100;
+    const snapThreshold = drag.pointerType === "touch" ? preset.interaction.touch?.snapThreshold ?? gestureOptions.snapThreshold : gestureOptions.snapThreshold;
     const shouldOpen = preset.motion.curlPath === "book" && !dragMovedRef.current
-      ? true : progress >= gestureOptions.snapThreshold;
+      ? true
+      : pace >= preset.interaction.velocityThreshold ? true
+        : pace <= -preset.interaction.velocityThreshold ? false
+          // A leaf held flat while its surface was prepared still has the finger's samples.
+          : Math.max(progress, drag.samples.at(-1)?.progress ?? 0) >= snapThreshold;
     // Pointer capture can retarget the synthetic click to the root. Settle
     // a book-corner tap here and suppress any subsequent dog-ear click.
     if (preset.motion.curlPath === "book") dragMovedRef.current = true;
@@ -638,7 +767,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       edge: drag.edge,
       reason: "gesture"
     });
-  }, [animateTo, controller, flushMove, gestureOptions.openProgress, gestureOptions.snapThreshold, preset.motion.curlPath, resolvedMode, restProgress]);
+  }, [animateTo, controller, flushMove, gestureOptions.openProgress, gestureOptions.snapThreshold, preset.interaction.touch, preset.interaction.velocityThreshold, preset.motion.curlPath, resolvedMode, restProgress]);
 
   const cancelDrag = useCallback<PagePointerHandler>((event) => {
     if (!draggingRef.current || draggingRef.current.pointerId !== event.pointerId) return;
@@ -700,7 +829,7 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
         if (snapshotRef.current.progress >= openTarget * 0.4) return;
         // A peek is only a hint: it waits for no surface and never runs in a
         // stand-in renderer, so it never holds up or downgrades a real turn.
-        if (!reducedMotion && callbacksRef.current.surfacePending?.()) return;
+        if (!reducedMotion && (callbacksRef.current.surfacePending?.() || (!PAGE_CSS_FOLD_ENABLED && callbacksRef.current.surfaceFellBack?.()))) return;
         animateTo(peekTarget, { durationMs: 220, reason: "gesture" });
       },
       onPointerLeave: () => {
@@ -768,18 +897,31 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       reducedMotion,
       tearSeed: tearSeedRef.current
     });
-    const style = getPageGeometryStyle(frameGeometry, { motion: preset.motion, material: preset.material });
-    for (const [property, value] of Object.entries(style)) {
-      if (property.startsWith("--")) root.style.setProperty(property, String(value));
-    }
-    root.dataset.progress = frameGeometry.progress.toFixed(3);
-    root.dataset.revealed = frameGeometry.insideInteractive ? "true" : "false";
+    const webglOwnsFrame = root.dataset.curlRenderer === "webgl" && root.dataset.curlSurface === "webgl";
     const peekDelta = preset.motion.peekDelta ?? 0.045;
     const isCurling = frameGeometry.mode === "tear"
       ? !frameGeometry.reduced && frameGeometry.progress > 0.001
-      : frameGeometry.mode === "curl" && !frameGeometry.reduced &&
-        frameGeometry.progress > restProgress + peekDelta + 0.03;
-    root.dataset.curling = isCurling ? "true" : "false";
+      : frameGeometry.mode === "curl" && !frameGeometry.reduced && (restProgress === 0
+        ? frameGeometry.progress > 0.001 || frameGeometry.phase === "turning" || frameGeometry.phase === "dragging"
+        : frameGeometry.progress > restProgress + peekDelta + 0.03);
+    if (!webglOwnsFrame) {
+      const style = getPageGeometryStyle(frameGeometry, { motion: preset.motion, material: preset.material });
+      for (const [property, value] of Object.entries(style)) {
+        if (property.startsWith("--")) root.style.setProperty(property, String(value));
+      }
+      root.dataset.progress = frameGeometry.progress.toFixed(3);
+      root.dataset.revealed = frameGeometry.insideInteractive ? "true" : "false";
+      root.dataset.curling = isCurling ? "true" : "false";
+    } else {
+      // When WebGL owns the curl, skip writing 40 CSS fold variables and avoid
+      // per-frame data-progress churn; only flip threshold state when crossing rest.
+      const nextProgressBucket = frameGeometry.progress > 0.001 ? "0.001" : "0.000";
+      if (root.dataset.progress !== nextProgressBucket) root.dataset.progress = nextProgressBucket;
+      const nextRevealed = frameGeometry.insideInteractive ? "true" : "false";
+      if (root.dataset.revealed !== nextRevealed) root.dataset.revealed = nextRevealed;
+      const nextCurling = isCurling ? "true" : "false";
+      if (root.dataset.curling !== nextCurling) root.dataset.curling = nextCurling;
+    }
     for (const listener of frameListenersRef.current) listener(frameGeometry);
   }, [preset.corner, preset.material, preset.motion, reducedMotion, restProgress]);
 

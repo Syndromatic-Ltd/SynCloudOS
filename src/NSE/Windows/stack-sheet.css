@@ -1,0 +1,145 @@
+/* SynCloudOS — Copyright © 2026 Syndromatic Ltd. All rights reserved.
+ * Designed by Kavish Krishnakumar in Manchester.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+@layer nse.structure {
+  .nse-stack-sheet-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    overflow: hidden;
+    pointer-events: auto;
+    isolation: isolate;
+  }
+
+  .nse-stack-sheet-layer[data-fixed="true"] {
+    position: fixed;
+  }
+
+  .nse-stack-sheet-layer[data-dismissing] {
+    pointer-events: none;
+  }
+
+  .nse-stack-sheet-dim {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    touch-action: none;
+    will-change: opacity;
+  }
+
+  .nse-stack-sheet-card {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: var(--nse-stack-sheet-keyboard-inset, 0px);
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    max-block-size: min(90%, calc(100% - var(--nse-stack-sheet-keyboard-inset, 0px) - 64px));
+    min-height: 160px;
+    border-radius: 16.5px 16.5px 0 0;
+    /* Keep visible so ::after extends seamlessly below the foot on upward spring
+       overshoot or upward grabber pull, without ever exposing an empty gap. */
+    overflow: visible;
+    outline: none;
+    will-change: transform;
+    transform-origin: center bottom;
+  }
+
+  /* Soft sheen catching the top lip of the sheet. */
+  .nse-stack-sheet-card::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: 44px;
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+    background: radial-gradient(
+      70% 44px at 50% 0,
+      var(--nse-stack-sheet-sheen, rgb(255 255 255 / 0.5)),
+      transparent
+    );
+    pointer-events: none;
+  }
+
+  /* Seamless bottom extension skirt below the sheet's foot so dragging upward
+     or spring overshoot never reveals an empty gap below the sheet. */
+  .nse-stack-sheet-card::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    block-size: 180px;
+    background: var(--nse-stack-sheet-foot, #909090);
+    pointer-events: none;
+  }
+
+  .nse-stack-sheet-handle {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 28px;
+    padding: 0 0 4px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .nse-stack-sheet-layer[data-dragging] .nse-stack-sheet-handle,
+  .nse-stack-sheet-handle:active {
+    cursor: grabbing;
+  }
+
+  .nse-stack-sheet-grabber {
+    display: block;
+    width: 36px;
+    height: 14.65px;
+  }
+
+  .nse-stack-sheet-header {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 1;
+    padding: 2px 16px 10px;
+    text-align: center;
+  }
+
+  .nse-stack-sheet-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .nse-stack-sheet-body {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    text-align: start;
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .nse-stack-sheet-body > [data-nse-view-controller] {
+    min-block-size: 0;
+    block-size: auto;
+    flex: 1 1 auto;
+  }
+
+  .nse-stack-sheet-backdrop-sunk {
+    border-radius: 14px;
+    overflow: hidden;
+    transform-origin: center top;
+    will-change: transform;
+  }
+}

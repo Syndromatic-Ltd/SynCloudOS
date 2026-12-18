@@ -25,5 +25,6 @@ export const choreographyTimings = Object.freeze({
   multiSwitchMotionMs: 720,
   multiSwitchSettleFallbackMs: 860,
   webspringLaunchCoverFallbackMs: 1800,
-  webspringLaunchStageFallbackMs: 800,
+  // A safety net only: the launch spinner waits for the app's full load, then zooms.
+  webspringLaunchStageFallbackMs: 8000,
 });

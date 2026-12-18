@@ -85,8 +85,10 @@ export function WindowTitlebarView({ document, isKeyWindow, titleId, material = 
   const resolvedStyle = toolbarStyle === "automatic" ? "unified" : toolbarStyle;
   const hasToolbar = document.hasToolbar === true || toolbar != null;
   const toolbarHasRowItems = document.toolbarHasRowItems ?? true;
+  const toolbarHasLabelledRowItems = document.toolbarHasLabelledRowItems ?? toolbarHasRowItems;
   // As in OS X's unified title and toolbar, labelled items grow the bar by a toolbar row instead of squeezing into the title row.
-  const labelledToolbar = hasToolbar && document.toolbarDisplayMode !== undefined && document.toolbarDisplayMode !== "iconOnly";
+  // Pure custom items (like compact tools) share the titlebar row when unified/automatic (#19).
+  const labelledToolbar = hasToolbar && toolbarHasLabelledRowItems && document.toolbarDisplayMode !== undefined && document.toolbarDisplayMode !== "iconOnly";
   const separateToolbar = toolbarHasRowItems && (resolvedStyle === "expanded" || resolvedStyle === "preference" || (resolvedStyle === "unified" && labelledToolbar));
   const presentation = material === "cumulus" ? document.titlebarPresentation ?? "attached" : "attached";
   useLayoutEffect(() => {
@@ -138,12 +140,13 @@ export function WindowTitlebarView({ document, isKeyWindow, titleId, material = 
     const inlineToolbar = hasToolbar && !separateToolbar && !stackedToolbarFor(metal) ? toolbarSlot : null;
     const stackedToolbar = stackedToolbarFor(metal);
     const titleHidden = document.titleVisibility === "hidden";
+    const bottomSlot = <div ref={setBottom} data-nse-part="titlebar-accessories" className="nse-window-titlebar-view__bottom" data-window-no-drag="">{bottomAccessories}</div>;
     const bar = metal
       ? <header data-nse-control="window" data-nse-part="header" data-nse-chrome="metal" data-window-titlebar-bar=""
           className="nse-app-topbar nse-app-topbar-metal" data-variant="atmoMetal"
           data-has-rail={metalRail ? "true" : "false"} data-toolbar-row={stackedToolbar ? "true" : undefined}
           style={metalRail ? { "--nse-topbar-rail": `${sidebarWidth}px` } as CSSProperties : undefined}>
-          {stackedToolbar ? <span data-nse-part="decoration" className="nse-app-topbar-metal-grain" aria-hidden="true" /> : null}
+          <span data-nse-part="decoration" className="nse-app-topbar-metal-grain nse-app-topbar-metal-grain-full" aria-hidden="true" />
           {metalRail ? <div data-nse-part="sidebar" className="nse-app-topbar-metal-rail">
             <span data-nse-part="decoration" className="nse-app-topbar-metal-grain" aria-hidden="true" />
             <div data-nse-part="content" className="nse-app-topbar-metal-rail-content" data-window-no-drag="">{sidebar?.content}</div>
@@ -155,6 +158,7 @@ export function WindowTitlebarView({ document, isKeyWindow, titleId, material = 
             <div data-nse-part="trailing" className="nse-app-topbar-metal-cluster nse-app-topbar-metal-trailing">{inlineToolbar}{trailingSlot}{applicationMenuSlot}</div>
           </div>
           {stackedToolbar ? <div data-nse-part="toolbar-row" className="nse-app-topbar-metal-toolbar-row" data-window-titlebar-toolbar-row="">{toolbarSlot}</div> : null}
+          {bottomSlot}
         </header>
       : <header data-nse-control="window" data-nse-part="header" data-nse-chrome="standard" data-nse-material="cumulus" data-window-titlebar-bar=""
           className="nse-app-topbar" data-variant="atmoCumulus">
@@ -165,6 +169,7 @@ export function WindowTitlebarView({ document, isKeyWindow, titleId, material = 
             <h1 id={titleId} data-nse-part="title" data-window-title="" data-document-edited={document.documentEdited ? "true" : undefined} className="nse-app-topbar-title" hidden={titleHidden}>{title}</h1>
             <div data-nse-part="trailing" className="nse-app-topbar-slot nse-app-topbar-slot-right">{inlineToolbar}{trailingSlot}{applicationMenuSlot}</div>
           </div>
+          {bottomSlot}
         </header>;
     return <div {...handleProps} {...titlebarHooks} ref={header as unknown as RefObject<HTMLDivElement>} data-nse-part="surface"
       className={["nse-window-titlebar-view", moveClassName, className].filter(Boolean).join(" ")}
@@ -179,7 +184,6 @@ export function WindowTitlebarView({ document, isKeyWindow, titleId, material = 
       <WindowTitlebarMaterialContext.Provider value={material}>{bar}</WindowTitlebarMaterialContext.Provider>
       {hasToolbar && separateToolbar && !stackedToolbar ? <div className="nse-window-titlebar-view__toolbar-row" data-window-titlebar-toolbar-row="">
         <WindowTitlebarMaterialContext.Provider value={material}>{toolbarSlot}</WindowTitlebarMaterialContext.Provider></div> : null}
-      <div ref={setBottom} data-nse-part="titlebar-accessories" className="nse-window-titlebar-view__bottom" data-window-no-drag="">{bottomAccessories}</div>
     </div>;
   }
   return <header {...handleProps} {...titlebarHooks} ref={header}

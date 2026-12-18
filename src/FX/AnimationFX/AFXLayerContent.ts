@@ -26,6 +26,7 @@ import type { GFXImage } from "../GraphicsFX/GFXImage";
 import type { GFXPoint, GFXRect } from "../GraphicsFX/GFXGeometry";
 import type { VFXFrame } from "../VideoFX/VFXFrame";
 import type { IFXShader } from '../ImageFX/IFXShader';
+import type { VFXSampleBufferVideoRenderer } from '../VideoFX/VFXSampleBufferVideoRenderer';
 export interface AFXShaderContent {
   readonly kind: 'shader';
   readonly shader: IFXShader;
@@ -57,6 +58,11 @@ export interface AFXVideoLayerContent {
   readonly kind: "video";
   readonly video: VFXFrame;
 }
+/** A video surface: its current frame is resolved when the layer is drawn. */
+export interface AFXVideoRendererContent {
+  readonly kind: "videoRenderer";
+  readonly renderer: VFXSampleBufferVideoRenderer;
+}
 export interface AFXTextContent {
   readonly kind: "text";
   readonly glyphs: readonly TFXGlyphOutline[];
@@ -72,9 +78,24 @@ export interface AFXEmitterParticle {
   readonly scale: number;
   readonly rotation: number;
 }
+/**
+ * Particles packed for the GPU, in paint order: `values` holds nine floats a
+ * particle (x, y, z, cos(rotation)·scale, sin(rotation)·scale, r, g, b, a, with
+ * sRGB colour) and `imageIndices` each particle's sprite in `images`. A render
+ * server uploads runs of it as they are; nothing is allocated per particle.
+ */
+export interface AFXPackedParticles {
+  readonly images: readonly GFXImage[];
+  readonly count: number;
+  readonly values: Float32Array;
+  readonly imageIndices: Uint8Array;
+}
+export const afxPackedParticleStride = 9;
 export interface AFXEmitterContent {
   readonly kind: "emitter";
+  /** For packed content, built on first use by consumers that need objects. */
   readonly particles: readonly AFXEmitterParticle[];
+  readonly packed?: AFXPackedParticles;
 }
 export interface AFXTileContent {
   readonly key: string;
@@ -94,6 +115,7 @@ export type AFXLayerContent =
   | AFXGradientContent
   | AFXImageContent
   | AFXVideoLayerContent
+  | AFXVideoRendererContent
   | AFXTextContent
   | AFXEmitterContent
   | AFXTiledContent;

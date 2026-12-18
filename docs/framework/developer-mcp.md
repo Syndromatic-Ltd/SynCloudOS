@@ -127,6 +127,8 @@ The check needs `vite` and `jsdom` installed in the project. If either is missin
 
 A passing launch check means the application starts and renders without an error, not that it looks or behaves right; check that in a browser.
 
+Pass `browserLaunch: true` to also launch the application in real Chromium at 1280×800 and 390×844. Its `browserLaunch` result reports zero-size layouts and missing stage styles as `browser.launch.*` errors, and adds the geometry rules from `check` (overflowing, clipped or oversized text, misaligned layers, escaping parts, occluded content) as warnings. For a full look on phones, use a device session.
+
 #### Idiom audit
 
 The audit follows the imports of your applications, host and Webspring, including relative imports outside bundles, and checks your CSS. It reports at two levels: **error** for definite misuse where a public replacement exists, and **warning** for heuristics. Every error names its replacement and the exact import path. `ok: false` means at least one validation error, and `idiomatic: false` also counts unresolved idiom warnings.
@@ -202,6 +204,128 @@ Output: `{ version, classification: { kind, catalogue, message, codes? }, matche
 
 Only an `unclassified` query gets fuzzy `related` suggestions, with a minimum score of `relatedThreshold: 0.3`. That's a search threshold, **not diagnostic confidence**, and even a close match never moves into `matches`. Don't read empty results or unrelated suggestions as a login-session or other runtime failure. Documentation links are relative to the installed SDK package, sometimes with a heading anchor.
 
+## Device sessions
+
+The tools above read and check source. These tools run the application on a phone and tell an agent what is actually on the screen. A session is a live page on one device: open it, look, act, check and trace, then close it.
+
+They need Playwright and its browsers in the project, or beside the Developer MCP: `npm i -D playwright` and `npx playwright install chromium webkit`. Playwright is an optional peer, and the tools never install anything. Without it, `list_devices` says what to add and every other device tool fails with the same advice.
+
+Every device result carries an `environment`: `{ kind: "emulated" | "device", engine: "chromium" | "webkit", profile, device, os, approximations: string[], timing: "relative-only" | "real" }`. `approximations` lists what an emulated session cannot reproduce, such as safe-area insets on iPhone or touch drags synthesised in WebKit. Read it before trusting a result that depends on those.
+
+### `list_devices`
+
+Output: `{ profiles: [{ name, engine, os, device, viewport: { width, height }, dpr, touch }], connected: [{ kind, id, profile, model, state, hint? }], unavailable: [{ kind, reason }], reason? }`.
+
+The profiles are `android` (Pixel 7 in Chromium), `android-small`, `iphone` (iPhone 15 in WebKit), `iphone-small`, `desktop` and `desktop-webkit`. Any profile takes `:inApp` to act like an Instagram, X or Facebook in-app browser, which raises text under 8px. That reflow is behind covers and labels that fit in Safari but spill in a WebView.
+
+`connected` lists real phones: Android phones adb can see over USB debugging, and, on a Mac, iPhones `devicectl` can see. A phone waiting for the owner to allow debugging is listed with its `state` and a `hint`.
+
+### `open_device`
+
+Input: `{ profile?: string, inApp?: boolean, colourScheme?: "light" | "dark", reducedMotion?: boolean, mode?: string, env?: Record<string, string>, url?: string, signIn?: "local", exposure?: "local" | "lan" }` (`profile` defaults to `android`).
+
+Output: `{ sessionId, environment, url, signedIn? }`.
+
+Without `url`, the session starts the project's own Vite dev server on a free `127.0.0.1` port, with the given `mode` and `env`, so an agent never shares hot-reload state with the developer's server. `signIn: "local"` presses the project's "Sign in locally as …" button if it appears. Sessions close after 10 idle minutes, and at most four are open at once.
+
+A connected phone is a profile such as `android:<serial>` or `iphone:<udid>`. Android drives Chrome on the phone through its DevTools socket, and maps the dev server's port back with `adb reverse`. An iPhone needs a Mac, Remote Automation on the phone (Settings › Apps › Safari › Advanced) and `safaridriver --enable` once on the Mac. It also needs `exposure: "lan"`, which serves the dev server on the computer's local network address so the phone can reach it. Real-phone sessions are tested against stand-ins for adb and Safari's WebDriver, and are not yet verified on hardware.
+
+### `close_device`
+
+Input: `{ sessionId }`. Closes the page and, when no other session uses it, the dev server.
+
+### `look`
+
+Input: `{ sessionId, target?, name?, outline?: boolean }`.
+
+Returns the screen, or one element, as an image, and saves it under `.syncloudos/runs/<session>/` (the folder ignores itself in git). `outline` draws every NSE control in blue and every part in orange, labelled, which shows which box a stray shadow or label belongs to.
+
+A `target` names one element: `{ selector }`, `{ control, part?, label? }` (an NSE control by its `data-nse-control` name, optionally one of its parts or its accessible name), `{ label }` or `{ text }`. Visible matches come first.
+
+### `inspect`
+
+Input: `{ sessionId, target?, depth? }`.
+
+Returns the NSE control tree under the target, with each node's control, part, role, accessible name, states, box, and for text its font, size, line height and the baselines of its lines. Baselines are read from layout, so `inspect` answers "is this text on the ruling" without a screenshot.
+
+### `act`
+
+Input: `{ sessionId, steps: [{ act, ... }] }`.
+
+Runs steps in order and stops at the first failure, saying what was still pending (animations, fonts, launches, requests). The steps are:
+
+| `act` | Fields | Does |
+| --- | --- | --- |
+| `launch` | `app`, `via?: "icon" \| "route"` | Opens an app by its display name or bundle identifier, through its icon by default, once the board has settled. It passes only when the framework marks the app presented, and fails on a sign-in gate or system alert. A close misspelling gets a suggestion. |
+| `navigate` | `path` | Loads a path on the session's address. |
+| `tap`, `longPress` | `target`, `ms?` | Touch on a phone profile, a click on desktop. |
+| `type`, `key` | `text` and `target?`; `name` | Types into the focused or targeted field; presses a key such as `Enter`. |
+| `scroll` | `target`, `by: { x?, y? }` | Scrolls the element under the target. |
+| `overscroll` | `target`, `edge?`, `distance?`, `hold?` | Scrolls to the edge, then pulls past it with a touch drag. `hold` keeps the finger down until the next step, so a `look` can see the pull. |
+| `swipe` | `direction`, `target?`, `distance?`, `durationMs?` | A quick touch drag, such as a page flip. |
+| `drag` | `from`, `to` (a target, or `{ dx, dy }`), `hold?` | A slower drag. |
+| `wait` | `for: "settled" \| "time" \| target`, `ms?`, `timeoutMs?` | `settled` waits for no running animations, loaded fonts, no launch in flight and no open requests, twice in a row. |
+| `setColourScheme` | `scheme` | Switches light or dark. |
+| `rotate` | `orientation` | Swaps the viewport to portrait or landscape. |
+| `release` | — | Lifts a held finger. |
+
+### `check`
+
+Input: `{ sessionId, rules?: string[], params?: { "grid.baseline"?: { selector, pitch, origin?, originProperty?, tolerance? } } }`.
+
+Output: `{ findings: [{ rule, severity, message, element: { control?, part?, name?, tag }, rect }], allowed: [{ rule, reason, ... }], truncated?, environment }`.
+
+The rules compare geometry with geometry in the page, never with a stored screenshot, so any theme passes when nothing is broken. A tall glass title bar and a flat compact one are both fine, and text spilling out of either is not.
+
+| Rule | Severity | Finds |
+| --- | --- | --- |
+| `text.overflow` | error | Text running more than 1px outside its control or part. |
+| `text.clipped` | error | Text cut off by more than 1px by a clipping box. Text that ends in an ellipsis is truncated on purpose and passes. |
+| `text.oversized` | error | Text too big for its bar: an overflow or clip inside a toolbar, menu bar, title bar row or tab header. |
+| `text.min-font` | warning | Text under 8px, which in-app browsers enlarge. |
+| `layer.misaligned` | error | A bar's backdrop, background, effects, shadow or surface layer moved off its host: both edges on one axis shifted the same way by 2px or more (a shadow by 4px or a tenth of the bar). A layer inset or outset evenly is fine. |
+| `part.escapes-owner` | error | A fill, segment or knob past its track, from the theme contract's `geometry.contained`. |
+| `control.collapsed` | error, warning | A control with content squashed to zero size; on touch devices, a target under the contract's 24×24 minimum (warning). |
+| `content.occluded` | error | A button or a sheet's top edge under a fixed or sticky bar, checked only while nothing is scrolled. |
+| `grid.baseline` | error | With params only: lines off a ruling of `pitch`, from `origin` (or the length in `originProperty`), or drifting against it when neither is given. |
+| `page.errors` | error | Errors thrown or logged in the page since the previous check, and any system alert showing now. |
+
+An element opts out with `data-syncloudos-allow="text.overflow: a marquee title that scrolls on purpose"` on itself or an ancestor. Separate several with `;`. The finding moves to `allowed`, with its reason, so it stays visible.
+
+### `trace`
+
+Input: `{ sessionId, action: "start" | "stop", name? }`.
+
+Stopping returns `{ name, durationMs, frames, droppedFrames, longestFrameMs, medianFrameMs, longTasks: [{ start, duration, scripts, during }], animations, marks, layoutShift, resources, timing, approximations, headline }`. `during` names the animations and framework phases a long task landed in: launch staging and opening, and page drawing for the page curl, from the framework's `syncloudos:*` performance marks. On Chromium, `scripts` names the functions behind it. WebKit has no long-task timing, so there only frame gaps show a stall.
+
+`timing` is `real` only on a connected phone. A desktop CPU says little about a phone, so treat emulated numbers as relative: before and after one change on the same machine.
+
+### `list_scenarios` and `run_scenario`
+
+A scenario is a saved regression test in `scenarios/<name>.scenario.json`:
+
+```json
+{
+  "name": "journal-ruling-overscroll",
+  "description": "Open a note, check its lines sit on the ruling, then pull the page down.",
+  "devices": ["android", "iphone"],
+  "session": { "signIn": "local" },
+  "steps": [
+    { "act": "launch", "app": "Journal" },
+    { "act": "wait", "for": "settled" },
+    { "check": { "params": { "grid.baseline": { "selector": ".journal-article", "pitch": 28 } } } },
+    { "act": "overscroll", "target": { "selector": ".journal-curl-scroll" }, "hold": true },
+    { "look": "pull-top" },
+    { "act": "release" },
+    { "expect": { "findings": { "max": 0 } } }
+  ]
+}
+```
+
+Each step has exactly one of `act`, `look`, `check`, `trace` (`"start"`, `{ "start": name }` or `{ "stop": name }`) and `expect`. An `expect` takes `findings: { max }`, `exists: <target>`, or `trace: <name>` with `marksAbsent` and timing budgets `droppedFrames: { max }` and `longestFrameMs: { max }`. A budget checked in emulation comes back `not-measured-on-phone` rather than passing.
+
+`list_scenarios` returns `{ scenarios: [{ name, description, file, devices, steps, errors? }] }`. `run_scenario` takes `{ names?, devices? }` and runs each scenario on its devices, `android`, `iphone` and `android:inApp` by default, plus any phone that is connected. Each device gets its own session, and one device failing never stops the next. A run fails on a failed step or expectation, or an error finding. The last look of up to four failing runs comes back as images.
+
 ## Maintaining the error catalogue
 
 This section is for framework contributors. The catalogue's source is `src/SynCloudOS/ErrorManager/errorCatalogue.ts`. Add a plain record with `code`, `title`, `cause` and `fix`, and optionally `docs` and `appliesTo`; the exported array and its records are frozen. Keep the message and fix specific to the error, and point `docs` at a guide that ships with the SDK. The build generates the JSON from this module, so there's no separate MCP catalogue to maintain. A test requires every error code literal in the error manager, including those in conditional branches, to have an entry.
@@ -214,4 +338,4 @@ In a framework checkout, after a build, run:
 node scripts/synware/check-developer-mcp-consumer.mjs
 ```
 
-The script installs both archives into a temporary project, starts the installed server over stdio, lists all seven tools, reads the build receipt, looks up `SynWareInfo` in the installed declarations and docs, scaffolds an application and validates it with the project's `tsc --noEmit`, and explains the controller-disposal code. It also checks theme scaffolding and validation, an authoring error and a reasoned opt-out, then removes the temporary project.
+The script installs both archives into a temporary project, starts the installed server over stdio, lists all seventeen tools, checks that `list_devices` explains how to add the optional Playwright peer, reads the build receipt, looks up `SynWareInfo` in the installed declarations and docs, scaffolds an application and validates it with the project's `tsc --noEmit`, and explains the controller-disposal code. It also checks theme scaffolding and validation, an authoring error and a reasoned opt-out, then removes the temporary project.

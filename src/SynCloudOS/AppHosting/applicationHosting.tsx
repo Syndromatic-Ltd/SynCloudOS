@@ -26,6 +26,8 @@ import { nativePresentations } from "../../NSE/applicationHostInterop";
 import { WindowTitleSlotContext, WindowTitlebarContent } from "../../NSE/applicationHostInterop";
 import { nseWindowPresentedTitle } from "../../NSE/applicationHostInterop";
 import {
+  createContext,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -42,7 +44,7 @@ import {
 import { OpenPanelWindowHost } from "./openPanelHosting";
 import { createPortal } from "react-dom";
 import { useEnclosingFocusScopeId } from "../../SynCloudOSReact";
-import { ControllerSheetSurface } from "../../NSE/applicationHostInterop";
+import { ControllerSheetSurface, StackSheetSurface, nsePrefersStackSheet } from "../../NSE/applicationHostInterop";
 import type { NSEAnyWindowController, WindowMount } from "../../NSE/applicationHostInterop";
 import { nseSetKeyWindowModalPresenter, nseWindowInternals } from "../../NSE/applicationHostInterop";
 import { nseAttachView, nsePopoverPositioning, nsePresentationStyle, nseUpdateTraits, nseUpdateViewActivity, validateNSEViewControllerClass, type NSEViewController, type NSEViewControllerClass } from "../../NSE/applicationHostInterop";
@@ -68,7 +70,7 @@ import { MountedWindowContext } from "../../NSE/applicationHostInterop";
 import { WindowApplicationMenu } from "./windowApplicationMenu";
 import { applicationSessionFor } from "./applicationSession";
 import { createNSEWindowAlertQueue, WindowAlertSheet, type WindowAlertQueue } from "./windowAlertSheet";
-import { useNSEAnimationEnvironment, useNSEViewActivitySource } from "../../NSE/applicationHostInterop";
+import { useNSEAnimationEnvironment, useNSEViewActivitySource, Presence, PresenceBoundary } from "../../NSE/applicationHostInterop";
 import { useNSEOverlayFocusScope } from "../../NSE/applicationHostInterop";
 import { ViewControllerRendererProvider } from "../../NSE/applicationHostInterop";
 import { nseAnimatePresentation, nseIsDismissing } from "../../NSE/applicationHostInterop";
@@ -80,6 +82,12 @@ const FRAME_STYLE: CSSProperties = Object.freeze({ display: "block", width: "100
 const CONTENTS_STYLE: CSSProperties = Object.freeze({ display: "contents" });
 const noTraitSubscription = () => () => {};
 const noPresentation = () => null;
+
+/** Tracks live content view controller responders inside a window so titlebar accessories route menus through the window's first responder (#19). */
+interface WindowContentResponderRegistry {
+  register(responderId: string): () => void;
+}
+const WindowContentResponderContext = createContext<WindowContentResponderRegistry | null>(null);
 
 const identities = new WeakMap<object, string>();
 let identitySequence = 0;
@@ -148,7 +156,11 @@ function BoundControllerResponder({ appRuntime, target, kind, host, children }: 
   const hierarchy = useResponderHierarchy();
   const bindingId = useId();
   const kernel = useContext(SynCloudOSRuntimeContext);
-  const parentId = hierarchy.responderId ?? appRuntime.responderId;
+  const contentResponders = useContext(WindowContentResponderContext);
+  const nearestActionResponder = useContext(ActionResponderContext);
+  const parentId = (kind === "view" && !contentResponders && nearestActionResponder?.startsWith("view:")
+    ? nearestActionResponder
+    : null) ?? hierarchy.responderId ?? appRuntime.responderId;
   const overlayScopeId = useNSEOverlayFocusScope();
   // The innermost focus scope it renders in (a sheet's, a popover's), else its parent responder's.
   const enclosingScopeId = useEnclosingFocusScopeId();
@@ -159,6 +171,10 @@ function BoundControllerResponder({ appRuntime, target, kind, host, children }: 
     const binding = bindActionResponder(target, { appId, commands: appRuntime.commands }, responderId);
     return () => { binding.dispose(); };
   }, [appId, appRuntime.commands, responderId, target]);
+  useLayoutEffect(() => {
+    if (kind !== "view" || !contentResponders) return undefined;
+    return contentResponders.register(responderId);
+  }, [contentResponders, kind, responderId]);
   return (
     <ActionResponderContext.Provider value={responderId}>
       <ResponderScope responderId={responderId} kind={kind} parentResponderId={parentId} scopeId={scopeId} asChild>
@@ -298,8 +314,17 @@ export function ViewControllerView({ controller, className }: ViewControllerView
         if (style === "custom") return <CustomPresentation key={sheetKey(presented)} controller={presented} />;
         if (style === "popover") return <PresentedPopover key={sheetKey(presented)} controller={presented} />;
         if (style === "modalWindow") return <PresentedModalWindow key={sheetKey(presented)} controller={presented} />;
-        return <PresentedSheet key={sheetKey(presented)} controller={presented} />;
+        return null;
       })}
+      <Presence>
+        {controller.presentedViewControllers
+          .filter(presented => {
+            if (nativePresentations.has(presented)) return false;
+            const style = presented[nsePresentationStyle];
+            return style !== "custom" && style !== "popover" && style !== "modalWindow";
+          })
+          .map(presented => <PresentedSheet key={sheetKey(presented)} controller={presented} />)}
+      </Presence>
     </div>
   );
   return <ControllerResponder target={controller} kind="view" host="element">{frame}</ControllerResponder>;
@@ -388,20 +413,73 @@ function PresentedSheet({ controller }: { readonly controller: NSEViewController
   useObserve(controller);
   const titleId = useId();
   const sheetHost = useContext(WindowSheetHostContext);
+  const layout = useContext(WindowLayoutContext);
   const { reducedMotion } = useNSEAnimationEnvironment();
   useLayoutEffect(() => sheetHost?.attach(), [sheetHost]);
+  const [windowWidth, setWindowWidth] = useState<number | null>(() => {
+    const frameWidth = layout?.frame.width ?? 0;
+    if (frameWidth > 0) return frameWidth;
+    const layer = sheetHost?.layer;
+    const rectWidth = layer?.closest<HTMLElement>(".webspring-app-view-frame, .nse-window-view")?.getBoundingClientRect().width
+      ?? layer?.getBoundingClientRect().width ?? 0;
+    return rectWidth > 0 ? rectWidth : null;
+  });
+  useLayoutEffect(() => {
+    const readWidth = () => {
+      const frameWidth = layout?.frame.width ?? 0;
+      if (frameWidth > 0) {
+        setWindowWidth(prev => (prev === frameWidth ? prev : frameWidth));
+        return;
+      }
+      const layer = sheetHost?.layer;
+      const rectWidth = layer?.closest<HTMLElement>(".webspring-app-view-frame, .nse-window-view")?.getBoundingClientRect().width
+        ?? layer?.getBoundingClientRect().width ?? 0;
+      if (rectWidth > 0) setWindowWidth(prev => (prev === rectWidth ? prev : rectWidth));
+    };
+    readWidth();
+    const stopLayout = layout ? layout.observe(readWidth) : undefined;
+    const win = sheetHost?.layer?.ownerDocument.defaultView;
+    win?.addEventListener("resize", readWidth);
+    return () => {
+      stopLayout?.();
+      win?.removeEventListener("resize", readWidth);
+    };
+  }, [layout, sheetHost]);
   const size = controller.preferredContentSize;
   const cancel = () => {
     const operation = (controller as { cancelOperation?: () => unknown }).cancelOperation;
     if (typeof operation === "function") void operation.call(controller);
     else controller.dismiss();
   };
+  const presentationStyle = controller.sheetPresentationStyle;
+  const useStack = Boolean(sheetHost?.layer) && (
+    presentationStyle === "stack"
+    || (presentationStyle === "automatic" && nsePrefersStackSheet(windowWidth))
+  );
+  if (useStack && sheetHost?.layer) {
+    return (
+      <StackSheetSurface
+        scopeId={`nse-sheet:${sheetKey(controller)}`}
+        title={controller.title}
+        titleId={titleId}
+        fullSizeContentView={controller.sheetHasFullSizeContentView}
+        reducedMotion={reducedMotion}
+        portalContainer={sheetHost.layer}
+        preserveContentOnExit
+        onCancel={cancel}
+      >
+        <ViewControllerView controller={controller} />
+      </StackSheetSurface>
+    );
+  }
   const sheet = <ControllerSheetSurface scopeId={`nse-sheet:${sheetKey(controller)}`} attached={Boolean(sheetHost)} title={controller.title} titleId={titleId} width={size?.width} fullSizeContentView={controller.sheetHasFullSizeContentView} onCancel={cancel}>
     <ViewControllerView controller={controller} />
   </ControllerSheetSurface>;
   // A window attaches the sheet under its title bar and toolbar; outside a window it covers the page.
   if (!sheetHost) return sheet;
-  return sheetHost.layer ? createPortal(<WindowSheetFrame reducedMotion={reducedMotion} frozen={controller.isDisposed} holdsController>{sheet}</WindowSheetFrame>, sheetHost.layer) : null;
+  // WindowSheetFrame owns the desktop slide-up exit via DOM snapshot on unmount; isolate it from
+  // the outer <Presence> so it does not double-animate.
+  return sheetHost.layer ? createPortal(<PresenceBoundary><WindowSheetFrame reducedMotion={reducedMotion} frozen={controller.isDisposed} holdsController>{sheet}</WindowSheetFrame></PresenceBoundary>, sheetHost.layer) : null;
 }
 
 function createWindowMount(appRuntime: SynWareRuntime, alerts: WindowAlertQueue, appAlerts: SynWareContextValue["alerts"] | null): WindowMount {
@@ -476,6 +554,20 @@ export function WindowControllerView({ controller }: WindowControllerViewProps) 
   const [loaded, setLoaded] = useState(false);
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState<number | undefined>();
+  const contentResponderListRef = useRef<string[]>([]);
+  const [activeContentResponderId, setActiveContentResponderId] = useState<string | undefined>(undefined);
+  const contentResponderRegistry = useMemo<WindowContentResponderRegistry>(() => ({
+    register(id: string) {
+      const list = contentResponderListRef.current;
+      list.push(id);
+      setActiveContentResponderId(list.at(-1));
+      return () => {
+        const index = list.lastIndexOf(id);
+        if (index !== -1) list.splice(index, 1);
+        setActiveContentResponderId(list.at(-1));
+      };
+    },
+  }), []);
   const titleSlotHost = useMemo(() => ({ root: controller.contentViewController, setSlot: setTitleSlot, setSidebarWidth }), [controller, controller.contentViewController]);
   const titlebarHost = useContext(WindowTitlebarHostContext);
   // Both standalone windows and stage hosts project the same window-owned chrome.
@@ -541,12 +633,17 @@ export function WindowControllerView({ controller }: WindowControllerViewProps) 
   if (controller.isDisposed || !loaded) return null;
   const root = controller.contentViewController;
   const View = viewComponentOf(controller);
-  const content = <WindowSheetHostContext.Provider value={sheets.host}><OpenPanelWindowHost window={controller.window}>{root
+  const content = <WindowContentResponderContext.Provider value={contentResponderRegistry}><WindowSheetHostContext.Provider value={sheets.host}><OpenPanelWindowHost window={controller.window}>{root
     ? <ViewControllerView controller={root} />
-    : View ? <View controller={controller} /> : null}<WindowAlertSheet queue={alerts} /></OpenPanelWindowHost></WindowSheetHostContext.Provider>;
+    : View ? <View controller={controller} /> : null}<WindowAlertSheet queue={alerts} /></OpenPanelWindowHost></WindowSheetHostContext.Provider></WindowContentResponderContext.Provider>;
   const sheetLayer = <div ref={sheets.layerRef} className="nse-window-sheet-layer" data-sheet-attached={sheets.attached ? "true" : undefined} />;
   const { toolbar, bottomBarAccessory, titlebarAccessoryViewControllers: accessories } = controller.window;
-  const renderAccessory = (accessory: NSEViewController<unknown>) => <ViewControllerView controller={accessory} className="nse-window-titlebar-accessory" />;
+  const hasApplicationMenuToolbarItem = Boolean(toolbar?.isVisible && toolbar.items.some(item => item.id === "applicationMenu"));
+  const renderAccessory = (accessory: NSEViewController<unknown>) => (
+    <AccessoryFirstResponderBridge firstResponderId={activeContentResponderId}>
+      <ViewControllerView controller={accessory} className="nse-window-titlebar-accessory" />
+    </AccessoryFirstResponderBridge>
+  );
   const bottomBorder = controller.window.contentBorderThickness("minY");
   const { toolbarStyle, subtitle } = controller.window;
   const title = nseWindowPresentedTitle(controller.window);
@@ -559,7 +656,7 @@ export function WindowControllerView({ controller }: WindowControllerViewProps) 
     <WindowTitleSlotContext.Provider value={titleSlotHost}>
     <ActionScopeProvider appId={appRuntime.app.bundleIdentifier}>
       <ControllerResponder target={controller} kind="controller">
-        <WindowApplicationMenu app={controller.app} destination={titlebarHost?.menuBar}>
+        <WindowApplicationMenu app={controller.app} destination={titlebarHost?.menuBar} hasApplicationMenuToolbarItem={hasApplicationMenuToolbarItem}>
         {accessories.length ? <WindowTitlebarAccessories accessories={accessories} renderController={renderAccessory} host={accessoryHost} placement="titlebar" /> : null}
           <WindowControllerFrame projectAppearance={localAppearance !== null}>
             {toolbar ? titlebarHost?.toolbar
@@ -587,4 +684,28 @@ export function WindowControllerView({ controller }: WindowControllerViewProps) 
 function WindowControllerFrame({ projectAppearance, children }: { readonly projectAppearance: boolean; readonly children: ReactNode }) {
   const projection = useInPlaceAppearanceProjection();
   return <div className="nse-window-chrome-frame" {...(projectAppearance ? projection : undefined)}>{children}</div>;
+}
+
+/**
+ * Routes menus and commands opened from an `NSETitlebarAccessoryViewController` through the
+ * window's focused / active content responder (AppKit semantics) before falling back to the
+ * window controller and application (#19).
+ */
+function AccessoryFirstResponderBridge({ firstResponderId, children }: {
+  readonly firstResponderId: string | undefined;
+  readonly children: ReactNode;
+}) {
+  const kernel = useContext(SynCloudOSRuntimeContext);
+  const inheritedResponderId = useContext(ActionResponderContext);
+  const focusedResponderId = useSyncExternalStore(
+    useCallback((listener: () => void) => kernel?.focus.subscribe(listener) ?? noTraitSubscription(), [kernel]),
+    () => kernel?.focus.getFocusedResponderId() ?? null,
+    () => null,
+  );
+  // Prefer a live focused view responder in this window, else the deepest mounted content view responder, else inherited.
+  const resolved = (focusedResponderId && focusedResponderId.startsWith("view:") ? focusedResponderId : null)
+    ?? firstResponderId
+    ?? inheritedResponderId;
+  if (!resolved || resolved === inheritedResponderId) return <>{children}</>;
+  return <ActionResponderContext.Provider value={resolved}>{children}</ActionResponderContext.Provider>;
 }

@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0">
+<button data-nse-control="button" style="margin:40px;width:120px;height:60px">Count</button>
+<script>
+window.seen = [];
+const button = document.querySelector("button");
+for (const type of ["pointerdown", "pointerup"]) button.addEventListener(type, event => seen.push(`${type}:${event.pointerType}`));
+button.addEventListener("click", () => seen.push("click"));
+</script>
+</body></html>

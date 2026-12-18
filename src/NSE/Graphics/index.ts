@@ -21,3 +21,4 @@
 export { NSEShadow } from "./NSEShadow";
 export type { NSEShadowOptions } from "./NSEShadow";
 export * from "./snapshotNSEView";
+export * from "./copyNSEView";

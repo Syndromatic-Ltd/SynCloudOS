@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 1 86 35" width="36" height="14.65">
+  <!-- The stack sheet's grabber: a black tab with three louvred slats, each shaded dark under
+       its top edge and lit along its bottom, drawn from Grabber.psd's vectors. -->
+  <defs>
+    <filter id="grabber-slat" x="-5%" y="-60%" width="110%" height="220%" color-interpolation-filters="sRGB">
+      <!-- Inner shadow, black 75%, from above: distance 1, size 6. -->
+      <feOffset in="SourceAlpha" dy="1" result="down"/>
+      <feGaussianBlur in="down" stdDeviation="2.6" result="downSoft"/>
+      <feFlood flood-color="#000" flood-opacity="0.75" result="black"/>
+      <feComposite in="black" in2="downSoft" operator="out" result="shade"/>
+      <feComposite in="shade" in2="SourceAlpha" operator="in" result="topShade"/>
+      <!-- Inner shadow, white 75%, from below: distance 1, size 2. -->
+      <feOffset in="SourceAlpha" dy="-1" result="up"/>
+      <feGaussianBlur in="up" stdDeviation="0.9" result="upSoft"/>
+      <feFlood flood-color="#fff" flood-opacity="0.75" result="white"/>
+      <feComposite in="white" in2="upSoft" operator="out" result="light"/>
+      <feComposite in="light" in2="SourceAlpha" operator="in" result="bottomLight"/>
+      <feMerge>
+        <feMergeNode in="SourceGraphic"/>
+        <feMergeNode in="topShade"/>
+        <feMergeNode in="bottomLight"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <path d="M10.19 1H81.81C85.781 1 89 4.223 89 8.2V36H3V8.2C3 4.223 6.219 1 10.19 1Z" fill="#000"/>
+  <g fill="#9c9c9c" filter="url(#grabber-slat)">
+    <path d="M5.055 11.188 8.3 4.187H83.316L86.936 11.188Z"/>
+    <path d="M5.055 20.937 7.801 15.063H84.315L86.936 20.937Z"/>
+    <path d="M5.055 30.812 7.801 24.937H84.315L86.936 30.812Z"/>
+  </g>
+</svg>

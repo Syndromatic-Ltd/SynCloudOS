@@ -208,8 +208,8 @@ describe("NSE extended wrapper controls", () => {
   });
 
   it("renders NSEImageView with the source image and zoom controls", () => {
-    // image family (SizeableImage zoom engine in an ImageView with +/- controls).
-    const { container } = renderWithAppearance(<NSEImageView src="/sample.jpg" alt="Sample" />);
+    // image family (SizeableImage zoom engine in an ImageView with opt-in +/- controls).
+    const { container } = renderWithAppearance(<NSEImageView src="/sample.jpg" alt="Sample" controls />);
 
     expect(container.querySelector(".nse-control-sizeable-image-media")?.getAttribute("src")).toBe("/sample.jpg");
     expect(screen.getByRole("button", { name: "Zoom in" })).not.toBeNull();

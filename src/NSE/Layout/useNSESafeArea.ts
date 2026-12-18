@@ -1,5 +1,5 @@
 /* SynCloudOS — Copyright © 2026 Syndromatic Ltd. AGPL-3.0-or-later. */
-import { createContext, createElement, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PropsWithChildren, type RefObject } from "react";
+import { createContext, createElement, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PropsWithChildren, type RefObject } from "react";
 import { NSEEdgeInsetsMake, NSEEdgeInsetsZero, type NSEEdgeInsets } from "./NSEEdgeInsets";
 import { nseEmptyLayoutRect, nseEqualRects } from "./NSELayoutGuide";
 import { WindowLayoutContext, useNSEWindowLayoutSnapshot } from "./windowObstructions";
@@ -32,41 +32,41 @@ interface SafeAreaMeasurementQueue {
 }
 const SafeAreaMeasurements = createContext<SafeAreaMeasurementQueue | null>(null);
 
-/** @internal A layout update schedules the reader even when only a descendant commits. */
+/**
+ * @internal Views queue their measurement as they commit, and one microtask
+ * measures them all before paint. Synchronous chains of commits (layout effects
+ * that set state) then share one read, and so one restyle, instead of one each.
+ */
 export function SafeAreaMeasurementProvider({ children }: PropsWithChildren) {
   const batch = useMemo(() => {
     const pending = new Map<RefObject<HTMLElement | null>, MeasureView>();
-    let schedule: (() => void) | undefined;
+    let scheduled = false;
+    let connected = true;
+    const flush = () => {
+      scheduled = false;
+      if (!connected || !pending.size) return;
+      const measurements = [...pending.values()];
+      pending.clear();
+      const answers: TransformAnswers = new Map();
+      const apply = measurements.map(measure => measure(answers));
+      for (const update of apply) update?.();
+    };
     return {
       enqueue(ref: RefObject<HTMLElement | null>, measure: MeasureView) {
-        const first = pending.size === 0;
         pending.set(ref, measure);
-        if (first) schedule?.();
+        if (scheduled) return;
+        scheduled = true;
+        queueMicrotask(flush);
       },
       remove(ref: RefObject<HTMLElement | null>) { pending.delete(ref); },
-      connect(request: () => void) {
-        schedule = request;
-        return () => { schedule = undefined; pending.clear(); };
-      },
-      flush() {
-        if (!pending.size) return;
-        const measurements = [...pending.values()];
-        pending.clear();
-        const answers: TransformAnswers = new Map();
-        const apply = measurements.map(measure => measure(answers));
-        for (const update of apply) update?.();
+      connect() {
+        connected = true;
+        return () => { connected = false; pending.clear(); };
       },
     };
   }, []);
-  return createElement(SafeAreaMeasurements.Provider, { value: batch },
-    createElement(Fragment, null, children, createElement(SafeAreaReader, { batch })));
-}
-
-function SafeAreaReader({ batch }: { batch: { connect(request: () => void): () => void; flush(): void } }) {
-  const [, schedule] = useState(0);
-  useLayoutEffect(() => batch.connect(() => schedule(pass => pass + 1)), [batch]);
-  useLayoutEffect(() => batch.flush());
-  return null;
+  useLayoutEffect(() => batch.connect(), [batch]);
+  return createElement(SafeAreaMeasurements.Provider, { value: batch }, children);
 }
 
 export function useNSESafeArea(): NSESafeArea {
@@ -131,9 +131,27 @@ export function useNSEViewSafeArea(ref: RefObject<HTMLElement | null>, additiona
   const parent = useContext(ViewSafeAreaContext);
   const window = useNSEWindowLayoutSnapshot(model);
   const [rect, setRect] = useState<NSEScrollRect>(nseEmptyLayoutRect);
+  const lastRectRef = useRef<NSEScrollRect>(nseEmptyLayoutRect);
+  const tickUpdatesRef = useRef({ count: 0, resetQueued: false });
   const resizeCallback = useRef(onResize);
   resizeCallback.current = onResize;
   const accumulated = useMemo(() => NSEEdgeInsetsMake(additional.top + (parent?.additional.top ?? 0), additional.left + (parent?.additional.left ?? 0), additional.bottom + (parent?.additional.bottom ?? 0), additional.right + (parent?.additional.right ?? 0)), [additional.top, additional.left, additional.bottom, additional.right, parent?.additional]);
+  const commitRect = (candidate: NSEScrollRect) => {
+    if (nseEqualRects(lastRectRef.current, candidate)) return;
+    // Guard against oscillating layout feedback loops within the same synchronous microtask turn.
+    const guard = tickUpdatesRef.current;
+    if (guard.count >= 4) return;
+    guard.count += 1;
+    if (!guard.resetQueued) {
+      guard.resetQueued = true;
+      queueMicrotask(() => {
+        guard.count = 0;
+        guard.resetQueued = false;
+      });
+    }
+    lastRectRef.current = candidate;
+    setRect(previous => (previous && nseEqualRects(previous, candidate) ? previous : candidate));
+  };
   const read: MeasureView = (answers = new Map()) => {
     const element = ref.current;
     if (!element) return;
@@ -142,14 +160,14 @@ export function useNSEViewSafeArea(ref: RefObject<HTMLElement | null>, additiona
     const rootOrigin = model?.root ? nseLayoutOrigin(model.root) : { x: window.bounds.x, y: window.bounds.y };
     if (origin && rootOrigin) {
       const laidOut = Object.freeze({ x: origin.x - rootOrigin.x, y: origin.y - rootOrigin.y, width: element.offsetWidth, height: element.offsetHeight });
-      return () => setRect(previous => previous && nseEqualRects(previous, laidOut) ? previous : laidOut);
+      return nseEqualRects(lastRectRef.current, laidOut) ? undefined : () => commitRect(laidOut);
     }
     const measured = element.getBoundingClientRect();
     const root = model?.root?.getBoundingClientRect();
     const scaleX = root?.width ? window.bounds.width / root.width : 1;
     const scaleY = root?.height ? window.bounds.height / root.height : 1;
     const next = Object.freeze({ x: (measured.x - (root?.x ?? window.bounds.x)) * scaleX, y: (measured.y - (root?.y ?? window.bounds.y)) * scaleY, width: element.offsetWidth || measured.width * scaleX, height: element.offsetHeight || measured.height * scaleY });
-    return () => setRect(previous => previous && nseEqualRects(previous, next) ? previous : next);
+    return nseEqualRects(lastRectRef.current, next) ? undefined : () => commitRect(next);
   };
   // Re-measure on a committed parent layout as well as on size notifications:
   // sibling chrome can move a view without changing its own size.
@@ -174,12 +192,25 @@ export function useNSEViewSafeArea(ref: RefObject<HTMLElement | null>, additiona
   }, [model, ref, contentRef, window.bounds]);
   const value = useMemo<ViewSafeArea>(() => {
     const bounds = rect ?? nseEmptyLayoutRect;
-    const overlaps = (edge: keyof NSEEdgeInsets) => !model ? 0 : edge === "top" ? window.insets.top - bounds.y : edge === "left" ? window.insets.left - bounds.x : edge === "bottom" ? bounds.y + bounds.height - (window.bounds.height - window.insets.bottom) : bounds.x + bounds.width - (window.bounds.width - window.insets.right);
+    // An edge obstruction cannot overlap a view by more than the obstruction's own inset;
+    // clamping prevents overflowing scroll content taller than the window from feeding back
+    // unbounded bottom/right insets into padding-block-end.
+    const overlaps = (edge: keyof NSEEdgeInsets) => {
+      if (!model) return 0;
+      const raw = edge === "top"
+        ? window.insets.top - bounds.y
+        : edge === "left"
+          ? window.insets.left - bounds.x
+          : edge === "bottom"
+            ? bounds.y + bounds.height - (window.bounds.height - window.insets.bottom)
+            : bounds.x + bounds.width - (window.bounds.width - window.insets.right);
+      return Math.min(window.insets[edge], Math.max(0, raw));
+    };
     const clamp = (n: number, maximum: number) => Math.min(maximum, Math.max(0, n));
-    const top = clamp(Math.max(0, overlaps("top")) + accumulated.top, bounds.height);
-    const left = clamp(Math.max(0, overlaps("left")) + accumulated.left, bounds.width);
-    const bottom = clamp(Math.max(0, overlaps("bottom")) + accumulated.bottom, bounds.height - top);
-    const right = clamp(Math.max(0, overlaps("right")) + accumulated.right, bounds.width - left);
+    const top = clamp(overlaps("top") + accumulated.top, bounds.height);
+    const left = clamp(overlaps("left") + accumulated.left, bounds.width);
+    const bottom = clamp(overlaps("bottom") + accumulated.bottom, bounds.height - top);
+    const right = clamp(overlaps("right") + accumulated.right, bounds.width - left);
     return Object.freeze({ additional: accumulated, safeAreaInsets: NSEEdgeInsetsMake(top, left, bottom, right), safeAreaRect: Object.freeze({ x: left, y: top, width: bounds.width - left - right, height: bounds.height - top - bottom }) });
   }, [rect, model, window, accumulated]);
   const lastInsets = useRef<NSEEdgeInsets>(NSEEdgeInsetsZero);

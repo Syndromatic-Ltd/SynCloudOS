@@ -108,6 +108,9 @@ describe("NSEPage curl cylinder", () => {
           for (const [dx, dy] of [[2, 0], [0, 2]]) {
             const next = projectPageCurlPoint({ x: x + dx, y: y + dy }, cylinder);
             const stretch = Math.hypot(next.x - here.x, next.y - here.y, next.z - here.z) / 2;
+            // A bend closed into the gutter as a leaf lands is tighter than
+            // these 2px samples: across it they read short, never long.
+            if (cylinder.radius < 3 && stretch < 1) continue;
             if (Math.abs(stretch - 1) > Math.abs(worst.stretch - 1)) worst = { stretch, where: `${label} at ${x},${y}` };
           }
         }

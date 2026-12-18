@@ -28,10 +28,40 @@ import {
 } from "./createStandaloneNSEControlRuntime";
 
 export interface StandaloneControlHostProps extends PropsWithChildren {
-  readonly document: Document;
-  readonly window: Window;
-  readonly presentation: OverlayRuntimePort["environment"]["presentation"];
+  readonly document?: Document;
+  readonly window?: Window;
+  readonly presentation?: OverlayRuntimePort["environment"]["presentation"];
   readonly parentResponderId?: string;
+}
+
+function defaultStandalonePresentation(view: Window): OverlayRuntimePort["environment"]["presentation"] {
+  const width = typeof view.innerWidth === "number" && view.innerWidth > 0 ? view.innerWidth : 1280;
+  const height = typeof view.innerHeight === "number" && view.innerHeight > 0 ? view.innerHeight : 800;
+  const bounds = Object.freeze({ x: 0, y: 0, width, height });
+  const snapshot = Object.freeze({
+    revision: 1,
+    geometryState: "current" as const,
+    safeAreaAvailability: "available" as const,
+    contentBounds: bounds,
+    hostViewportBounds: bounds,
+    horizontalSizeClass: (width < 768 ? "compact" : width < 1280 ? "regular" : "wide") as "compact" | "regular" | "wide",
+    orientation: (height > width ? "portrait" : "landscape") as "portrait" | "landscape",
+    workArea: bounds,
+    visualViewportBounds: bounds,
+    safeAreaInsets: Object.freeze({ blockStart: 0, inlineEnd: 0, blockEnd: 0, inlineStart: 0 }),
+    virtualKeyboardInset: 0,
+    devicePixelRatio: typeof view.devicePixelRatio === "number" && view.devicePixelRatio > 0 ? view.devicePixelRatio : 1,
+    primaryPointer: "fine" as const,
+    hover: true,
+    touch: false,
+    reducedMotion: false,
+    reducedTransparency: false,
+    forcedColours: false,
+  });
+  return Object.freeze({
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+  });
 }
 
 /**
@@ -40,18 +70,23 @@ export interface StandaloneControlHostProps extends PropsWithChildren {
  * and one runtime for its lifetime; sibling hosts never share registrations.
  */
 export function StandaloneControlHost({
-  document,
-  window,
-  presentation,
+  document: suppliedDocument,
+  window: suppliedWindow,
+  presentation: suppliedPresentation,
   parentResponderId,
   children,
 }: StandaloneControlHostProps) {
   const runtimeRef = useRef<StandaloneControlRuntime | null>(null);
   if (!runtimeRef.current) {
+    const resolvedDocument = suppliedDocument ?? globalThis.document;
+    const resolvedWindow = suppliedWindow ?? resolvedDocument?.defaultView ?? globalThis.window;
+    if (!resolvedDocument || !resolvedWindow) {
+      throw new Error("StandaloneControlHost requires a DOM document and window.");
+    }
     runtimeRef.current = createStandaloneNSEControlRuntime({
-      document,
-      window,
-      presentation,
+      document: resolvedDocument,
+      window: resolvedWindow,
+      presentation: suppliedPresentation ?? defaultStandalonePresentation(resolvedWindow),
       parentResponderId,
     });
   }

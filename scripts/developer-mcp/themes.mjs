@@ -122,20 +122,24 @@ export async function scaffoldTheme({ projectRoot, bundleIdentifier, displayName
   };
 }
 
-/** Validate a .scostheme with the bundle rules against the installed contract. Errors are rule violations and hard limits;
- * warnings are parts the theme does not yet draw. */
-export async function validateTheme({ projectRoot, path } = {}) {
+/** Validate a .scostheme with the bundle rules against the installed contract. Supports both full system themes
+ * (with Contents/Theme.json) and app themes (Contents/Resources/theme.css without Theme.json). */
+export async function validateTheme({ projectRoot, path, kind } = {}) {
   const context = projectContext(projectRoot);
   const contract = installedContract(context);
   if (typeof path !== "string" || !/\.scostheme[\\/]?$/iu.test(path)) throw new TypeError("Name a .scostheme bundle to validate.");
   const target = guardedPath(context.root, path);
+  const hasThemeJson = existsSync(resolve(target, "Contents/Theme.json"));
+  const hasInfo = existsSync(resolve(target, "Contents/Info.ts"));
+  const isAppTheme = kind === "app" || (kind !== "system" && !hasThemeJson && hasInfo);
+  const resolvedKind = isAppTheme ? "app" : "system";
   const errors = [], seen = new Set();
   const error = (file, rule, message, line = 1) => {
     const entry = { file: slash(relative(context.root, file)), line, rule, message };
     const key = JSON.stringify(entry); if (!seen.has(key)) { seen.add(key); errors.push(entry); }
   };
   let bundle = null;
-  try { bundle = readThemeBundle(target, { contract, atmoKeyframesStylesheet: resolve(context.sdkRoot, "themes/Atmo.scostheme/Contents/Resources/atmo-structure.controls.css") }); }
+  try { bundle = readThemeBundle(target, { kind: resolvedKind, contract, atmoKeyframesStylesheet: resolve(context.sdkRoot, "themes/Atmo.scostheme/Contents/Resources/atmo-structure.controls.css") }); }
   catch (failure) {
     const match = /^(.*?): ([a-z-]+): ([\s\S]*)$/u.exec(failure.message);
     if (match) error(match[1], `theme.${match[2]}`, match[3]); else error(target, "theme.bundle", failure.message);
@@ -146,12 +150,16 @@ export async function validateTheme({ projectRoot, path } = {}) {
   const themeSiblings = cssFiles.flatMap(file => themeRuleSummaries(readFileSync(file, "utf8")));
   for (const file of cssFiles) for (const finding of inspectStyleErrors({ file, text: readFileSync(file, "utf8"), themeSiblings }))
     if (finding.severity === "error") error(file, finding.rule, finding.message, finding.line);
+  const coverageContract = isAppTheme && Array.isArray(contract.appThemeControls)
+    ? { ...contract, controls: Object.fromEntries(Object.entries(contract.controls).filter(([name]) => contract.appThemeControls.includes(name))) }
+    : contract;
   let coverage = { drawn: 0, total: 0, undrawn: [] };
-  try { coverage = themeCoverage(cssFiles.map(file => readFileSync(file, "utf8")), contract); } catch { /* Syntax errors are already reported. */ }
+  try { coverage = themeCoverage(cssFiles.map(file => readFileSync(file, "utf8")), coverageContract); } catch { /* Syntax errors are already reported. */ }
   return {
     ok: errors.length === 0,
+    kind: resolvedKind,
     errors,
-    warnings: coverage.undrawn.map(item => ({ rule: "theme.undrawn-part", part: item, message: `${item} is not drawn by this theme.` })),
+    warnings: isAppTheme ? [] : coverage.undrawn.map(item => ({ rule: "theme.undrawn-part", part: item, message: `${item} is not drawn by this theme.` })),
     coverage: { drawn: coverage.drawn, total: coverage.total },
   };
 }

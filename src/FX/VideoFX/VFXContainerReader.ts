@@ -49,6 +49,8 @@ export interface VFXContainerBackendReadSession {
 
 export interface VFXContainerReadableBackend extends VFXContainerBackend {
   createReader(limits: VFXContainerReadLimits): VFXContainerBackendReadSession;
+  /** Optional off-thread read path for contiguous byte buffers (e.g. browser worker demux). */
+  readAsync?(bytes: Uint8Array, limits: VFXContainerReadLimits, signal?: AbortSignal): Promise<VFXContainerReadResult>;
 }
 
 export interface VFXContainerReaderOptions {
@@ -97,6 +99,19 @@ export class VFXContainerReader {
 
   async read(input: NSEDataConvertible | AsyncIterable<NSEDataConvertible>): Promise<VFXContainerReadResult> {
     this.#throwIfAborted();
+    if (this.#backend.readAsync) {
+      let bytes: Uint8Array | undefined;
+      if (input instanceof Uint8Array) bytes = input;
+      else if (input instanceof ArrayBuffer) bytes = new Uint8Array(input);
+      else if (input instanceof NSEData) bytes = input.bytes;
+      if (bytes) {
+        const result = await this.#backend.readAsync(bytes, this.#limits, this.#signal);
+        this.#throwIfAborted();
+        if (!this.#backend.supports(result.track, "read"))
+          throw new DOMException(`Unsupported ${result.track.codec} codec/container combination for ${this.#backend.container}.`, "NotSupportedError");
+        return result;
+      }
+    }
     const session = this.#backend.createReader(this.#limits);
     for await (const bytes of source(input)) {
       this.#throwIfAborted();

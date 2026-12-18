@@ -411,6 +411,34 @@ export function useNSEPresenceExiting(): boolean {
 }
 
 /**
+ * Joins an enclosing NSEPresence with a custom imperative exit animation
+ * (such as a spring-driven sheet). When the presence marks this child as
+ * exiting, `onExit` is called with a `done` callback that releases the child
+ * once the animation finishes. Returns whether the child is currently exiting.
+ */
+export function useNSEPresenceExit(onExit: (done: () => void) => void): boolean {
+  const presence = useContext(PresenceContext);
+  const [participant] = useState(() => ({}));
+  const join = presence?.join;
+  useLayoutEffect(() => join?.(participant), [join, participant]);
+  const exiting = presence?.exiting ?? false;
+  const latestOnExit = useRef(onExit);
+  latestOnExit.current = onExit;
+  useLayoutEffect(() => {
+    if (!presence || !exiting) return;
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      presence.exited(participant);
+    };
+    latestOnExit.current(done);
+    return () => { settled = true; };
+  }, [exiting, participant, presence]);
+  return exiting;
+}
+
+/**
  * Presents an element through the environment's AnimationFX animator
  * (runtime- or application-owned): `enter` when it mounts and whenever its
  * `state` changes, and, inside an NSEPresence, `exit` before it unmounts.

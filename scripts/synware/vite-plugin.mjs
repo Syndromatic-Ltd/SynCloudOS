@@ -20,7 +20,7 @@
 
 import { discoverThemeBundles } from "./theme-bundles.mjs";
 import { builtInThemeCSS } from "./built-in-theme-css.mjs";
-import { selectorPerformance } from "./selector-performance.mjs";
+import { optimiseBundleStylesheets, selectorPerformance } from "./selector-performance.mjs";
 import { resolveHookMirrorJSX } from "./hook-mirror-jsx.mjs";
 import { referencedThemeIdentifiers, themeModuleSource, themeStylesheet } from "./theme-loading.mjs";
 import {
@@ -33,10 +33,9 @@ import {
   statSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { parseAst } from "rollup/parseAst";
-import { loadConfigFromFile } from "vite";
+import ts from "typescript";
+import { loadConfigFromFile, parseAst } from "vite";
 import { composeSourceMaps, convertDispatchClosures, findNonWorkerSafeGlobals } from "./dispatch/closureConversion.mjs";
 import { captureFontDeclaration, fontDeclarationCSS } from "../../src/NSE/Typography/fontDeclaration.mjs";
 import { installedApplicationBuild } from "./pwa-plugin.mjs";
@@ -306,6 +305,46 @@ function renderLocaleResourceMap(entries, variableNames) {
   return `Object.freeze({\n${rendered.join("\n")}\n  })`;
 }
 
+/** Lazy per-locale loader so non-Base `.locale/*.strings` files stay out of the main entry chunk until requested. */
+function renderLocaleResourceLoader(entries) {
+  if (entries.length === 0) return "undefined";
+  const folders = new Map();
+  for (const { key, file } of entries) {
+    const separator = key.indexOf("/");
+    const folderName = separator === -1 ? key : key.slice(0, separator);
+    const fileName = separator === -1 ? "" : key.slice(separator + 1);
+    const files = folders.get(folderName) ?? [];
+    files.push(`        [${quote(fileName)}, () => import(${quote(`${toViteFileImport(file)}?raw`)})],`);
+    folders.set(folderName, files);
+  }
+  const folderEntries = [...folders].map(([folderName, files]) => `      ${quote(folderName)}: [\n${files.join("\n")}\n      ],`);
+  return `async (activeLocale) => {
+      const requested = String(activeLocale || "").toLowerCase();
+      const language = requested.split(/[-_]/)[0];
+      const byFolder = {\n${folderEntries.join("\n")}\n      };
+      const matched = {};
+      const jobs = [];
+      for (const [folderName, files] of Object.entries(byFolder)) {
+        const tag = folderName.slice(0, -".locale".length).toLowerCase();
+        const tagLang = tag.split(/[-_]/)[0];
+        if (tag === requested || (language && (tag === language || tagLang === language))) {
+          const loaded = {};
+          matched[folderName] = loaded;
+          for (const [fileName, load] of files) {
+            jobs.push(load().then((mod) => { loaded[fileName] = mod.default; }));
+          }
+        }
+      }
+      if (jobs.length === 0) return {};
+      await Promise.all(jobs);
+      return matched;
+    }`;
+}
+
+function isBaseLocaleEntry(entry) {
+  return /^base\.locale\//iu.test(entry.key);
+}
+
 function renderSourceList(entries) {
   return `Object.freeze([${entries.map((entry) => quote(entry)).join(", ")}])`;
 }
@@ -332,15 +371,20 @@ function generateProjectModule(discovery) {
 
   discovery.bundles.forEach((bundle) => {
     const resourceVariables = addUrlImports(bundle.resources.resourceUrls, "url", "resource");
-    const localeVariables = addUrlImports(bundle.resources.localeResources, "raw", "locale");
+    const baseLocaleEntries = bundle.resources.localeResources.filter(isBaseLocaleEntry);
+    const lazyLocaleEntries = bundle.resources.localeResources.filter((entry) => !isBaseLocaleEntry(entry));
+    const localeVariables = addUrlImports(baseLocaleEntries, "raw", "locale");
     const fontVariables = addUrlImports(bundle.resources.fontResourceUrls, "url", "font");
     const resourceUrls = renderMap(bundle.resources.resourceUrls, resourceVariables);
+    const loaderLine = lazyLocaleEntries.length > 0
+      ? `\n    localeResourceLoader: ${renderLocaleResourceLoader(lazyLocaleEntries)},`
+      : "";
     bundleExpressions.push(`  Object.freeze({
     manifest: Object.freeze(${quote(bundle.manifest)}),
     modulePath: ${quote(bundle.modulePath)},
     loadModule: () => import(${quote(toViteFileImport(bundle.entryPath))}),
     resourceUrls: ${resourceUrls},
-    localeResources: ${renderLocaleResourceMap(bundle.resources.localeResources, localeVariables)},
+    localeResources: ${renderLocaleResourceMap(baseLocaleEntries, localeVariables)},${loaderLine}
     fontResourceUrls: ${renderMap(bundle.resources.fontResourceUrls, fontVariables)},
   })`);
   });
@@ -713,25 +757,34 @@ export function __dfxContinuation(id, fn) {
 `;
 }
 
-const requireFromHere = createRequire(import.meta.url);
-let cachedEsbuild = null;
-function loadEsbuild() {
-  if (!cachedEsbuild) {
-    const viteRequire = createRequire(requireFromHere.resolve("vite"));
-    cachedEsbuild = viteRequire("esbuild");
-  }
-  return cachedEsbuild;
-}
-
 const scriptExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 const scriptExtensionSet = new Set(scriptExtensions);
 
-function esbuildLoaderFor(filePath) {
+function transpileScriptWithTs(rawCode, filePath, options = {}) {
   const ext = extname(filePath).toLowerCase();
-  if (ext === ".tsx") return "tsx";
-  if (ext === ".jsx") return "jsx";
-  if (ext === ".ts" || ext === ".mts" || ext === ".cts") return "ts";
-  return "js";
+  const isJsx = ext === ".tsx" || ext === ".jsx";
+  let jsxEmit = ts.JsxEmit.None;
+  if (isJsx) {
+    if (options.jsx === "preserve") jsxEmit = ts.JsxEmit.Preserve;
+    else jsxEmit = options.jsxDev ? ts.JsxEmit.ReactJSXDev : ts.JsxEmit.ReactJSX;
+  }
+  const out = ts.transpileModule(rawCode, {
+    fileName: filePath,
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      jsx: jsxEmit,
+      jsxImportSource: options.jsxImportSource ?? "react",
+      experimentalDecorators: false,
+      useDefineForClassFields: true,
+      sourceMap: Boolean(options.sourceMap),
+      inlineSources: Boolean(options.sourceMap),
+    },
+  });
+  const code = out.outputText.replace(/\r?\n\/\/# sourceMappingURL=[^\r\n]*$/u, "");
+  const map = options.sourceMap && out.sourceMapText ? JSON.parse(out.sourceMapText) : null;
+  if (map) map.sources = [filePath];
+  return { code, map };
 }
 
 function isRegularFile(candidate) {
@@ -798,14 +851,7 @@ export function createWorkerSafeClassifier(importerFile) {
       const raw = readFileSync(target, "utf8");
       let stripped;
       try {
-        stripped = loadEsbuild().transformSync(raw, {
-          sourcefile: target,
-          loader: esbuildLoaderFor(target),
-          format: "esm",
-          target: "es2022",
-          jsx: "automatic",
-          supported: { decorators: false },
-        }).code;
+        stripped = transpileScriptWithTs(raw, target, { jsxDev: false }).code;
       } catch {
         return false;
       }
@@ -880,6 +926,16 @@ export function synCloudOS(options) {
       `\nexport { fontDeclaration };\nexport const fontResourceUrls = Object.freeze({${typography.resources.map((resource, index) => `${quote(resource.path)}:font${index}`).join(",")}});`;
   };
 
+  let themeCompileError = null;
+
+  const isThemePath = (file) => {
+    if (!file) return false;
+    const themesRoot = pluginOptions.themesDirectory === false ? null : resolve(resolvedConfig.root, pluginOptions.themesDirectory ?? "src/Themes");
+    if (themesRoot && isPathInside(themesRoot, file)) return true;
+    if (themeBundles.some(bundle => isPathInside(bundle.bundlePath, file))) return true;
+    return /\.scostheme(?:[\\/]|$)/iu.test(file);
+  };
+
   const refresh = () => {
     discovery = discover(resolvedConfig.root, pluginOptions);
     const systemThemes = pluginOptions.themesDirectory === false
@@ -894,6 +950,7 @@ export function synCloudOS(options) {
     }
     themeBundles = [...systemThemes, ...appThemes];
     selectedThemes = referencedThemeIdentifiers(resolvedConfig.root, themeBundles);
+    themeCompileError = null;
     installationBuild = null;
     return discovery;
   };
@@ -915,24 +972,35 @@ export function synCloudOS(options) {
 
   const sendWatcherError = (error) => {
     const message = error instanceof Error ? error.message : String(error);
+    if (server?.config?.logger?.error) {
+      server.config.logger.error(`[syncloudos] ${message}`, { error: error instanceof Error ? error : undefined });
+    } else {
+      console.error(`[syncloudos] ${message}`);
+    }
     server?.ws?.send({
       type: "error",
       err: {
         message,
         stack: error instanceof Error ? error.stack : undefined,
+        plugin: "syncloudos",
       },
     });
   };
 
   const refreshFromWatcher = (file) => {
     const current = discovery ?? refresh();
-    const themesRoot = pluginOptions.themesDirectory === false ? null : resolve(resolvedConfig.root, pluginOptions.themesDirectory ?? "src/Themes");
-    if (!isWatchedFile(file, current.watchRoots) && !(themesRoot && isPathInside(themesRoot, file)) && !(isPathInside(resolvedConfig.root, file) && /\.(?:tsx?|jsx?|mjs|mts)$/u.test(file))) return false;
+    if (!isWatchedFile(file, current.watchRoots) && !isThemePath(file) && !(isPathInside(resolvedConfig.root, file) && /\.(?:tsx?|jsx?|mjs|mts)$/u.test(file))) return false;
     try {
       const next = refresh();
       server?.watcher.add(next.watchPaths);
+      server?.watcher.add(themeBundles.flatMap(bundle => bundle.files));
       invalidateVirtualModule();
     } catch (error) {
+      if (isThemePath(file)) themeCompileError = error;
+      for (const id of [resolvedThemesModuleId, ...themeBundles.map(bundle => "\0" + themeStylePrefix + bundle.theme.bundleIdentifier + ".css")]) {
+        const moduleNode = server?.moduleGraph?.getModuleById(id);
+        if (moduleNode) server.moduleGraph.invalidateModule(moduleNode);
+      }
       sendWatcherError(error);
     }
     return true;
@@ -968,26 +1036,21 @@ export function synCloudOS(options) {
       })),
     }));
 
-  const transpileWithProjectEsbuild = (rawCode, cleanPath) => {
+  const transpileForDispatch = (rawCode, cleanPath) => {
     if (!/\.(?:[cm]?tsx?|jsx)$/u.test(cleanPath)) return { code: rawCode, map: null };
-    const esbuildConfig = typeof resolvedConfig?.esbuild === "object" && resolvedConfig.esbuild ? resolvedConfig.esbuild : {};
+    const oxcJsx = typeof resolvedConfig?.oxc === "object" && resolvedConfig.oxc && typeof resolvedConfig.oxc.jsx === "object"
+      ? resolvedConfig.oxc.jsx
+      : {};
     const jsxDev =
-      typeof esbuildConfig.jsxDev === "boolean"
-        ? esbuildConfig.jsxDev
+      typeof oxcJsx?.development === "boolean"
+        ? oxcJsx.development
         : (resolvedConfig?.command === "serve" && resolvedConfig?.mode !== "production");
-    const out = loadEsbuild().transformSync(rawCode, {
-      sourcefile: cleanPath,
-      loader: esbuildLoaderFor(cleanPath),
-      format: "esm",
-      target: esbuildConfig.target ?? "esnext",
-      jsx: esbuildConfig.jsx === "preserve" ? "preserve" : "automatic",
+    return transpileScriptWithTs(rawCode, cleanPath, {
+      jsx: resolvedConfig?.oxc && typeof resolvedConfig.oxc === "object" && resolvedConfig.oxc.jsx === "preserve" ? "preserve" : "automatic",
       jsxDev,
-      jsxImportSource: esbuildConfig.jsxImportSource ?? "react",
-      supported: { decorators: false, ...(esbuildConfig.supported ?? {}) },
-      sourcemap: true,
-      sourcesContent: true,
+      jsxImportSource: oxcJsx?.importSource ?? "react",
+      sourceMap: true,
     });
-    return { code: out.code, map: out.map ? JSON.parse(out.map) : null };
   };
 
   const extractDispatchClosures = (pluginContext, rawCode, cleanId, owningBundle, emitWarnings = true) => {
@@ -997,7 +1060,7 @@ export function synCloudOS(options) {
       extractedDispatchClosures.delete(cleanId);
       return null;
     }
-    const lowered = transpileWithProjectEsbuild(rawCode, cleanId);
+    const lowered = transpileForDispatch(rawCode, cleanId);
     const closureIdPrefix = slash(relative(dirname(dirname(owningBundle.entryPath)), cleanId));
     const result = convertDispatchClosures(lowered.code, cleanId, {
       closureIdPrefix,
@@ -1117,7 +1180,7 @@ export function synCloudOS(options) {
           exclude: ["@syndromatic/syncloudos"],
           // These are the CommonJS React peer entries imported by the emitted SDK.
           include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"],
-          ...(build ? { esbuildOptions: { define: { __SYNCLOUDOS_SDK_BUILD__: JSON.stringify(build) } } } : {}),
+          ...(build ? { rolldownOptions: { transform: { define: { __SYNCLOUDOS_SDK_BUILD__: JSON.stringify(build) } } } } : {}),
         },
       };
     },
@@ -1125,6 +1188,7 @@ export function synCloudOS(options) {
     async transform(code, id) {
       const hotResult = await toolchain.transform.call(this, code, id);
       const hotCode = (typeof hotResult === "string" ? hotResult : hotResult?.code) ?? code;
+      const hotMap = typeof hotResult === "object" && hotResult?.map ? hotResult.map : null;
       const cleanId = id.split("?")[0];
       if (cleanId.startsWith("\0") || !/\.(?:[cm]?[jt]sx?)$/u.test(cleanId) || cleanId.includes("/node_modules/") || cleanId.includes("\\node_modules\\")) {
         return hotResult;
@@ -1132,7 +1196,7 @@ export function synCloudOS(options) {
       const current = discovery ?? refresh();
       const owningBundle = findOwningBundle(current, cleanId);
       const result = extractDispatchClosures(this, hotCode, cleanId, owningBundle, true);
-      if (result) return { code: result.code, map: result.map };
+      if (result) return { code: result.code, map: hotMap ? composeSourceMaps(hotMap, result.map) : result.map };
       return hotResult;
     },
 
@@ -1185,8 +1249,17 @@ export function synCloudOS(options) {
         return publishedStylesheetFiles(id.slice(publishedStylesheetPrefix.length, -3)).map(file => `import ${JSON.stringify(file)};`).join("\n") + "\n";
       }
       if (id === resolvedDispatchSendableModuleId) return createDispatchSendableSource();
-      if (id === resolvedThemesModuleId) return themeModuleSource(themeBundles, selectedThemes, toViteFileImport, themeStylePrefix);
-      if (id.startsWith("\0" + themeStylePrefix)) { const bundleIdentifier = id.slice(themeStylePrefix.length + 1, -4); const bundle = themeBundles.find(bundle => bundle.theme.bundleIdentifier === bundleIdentifier); if (!bundle) throw new Error("Unknown theme: " + bundleIdentifier); return themeStylesheet(bundle, toViteFileImport); }
+      if (id === resolvedThemesModuleId) {
+        if (themeCompileError) throw themeCompileError;
+        return themeModuleSource(themeBundles, selectedThemes, toViteFileImport, themeStylePrefix);
+      }
+      if (id.startsWith("\0" + themeStylePrefix)) {
+        if (themeCompileError) throw themeCompileError;
+        const bundleIdentifier = id.slice(themeStylePrefix.length + 1, -4);
+        const bundle = themeBundles.find(bundle => bundle.theme.bundleIdentifier === bundleIdentifier);
+        if (!bundle) throw new Error("Unknown theme: " + bundleIdentifier);
+        return themeStylesheet(bundle, toViteFileImport);
+      }
       const cleanVirtual = id.split("?")[0];
       if (cleanVirtual.startsWith(`\0${appModulePrefix}`)) {
         const app = cleanVirtual.slice(appModulePrefix.length + 1);
@@ -1264,10 +1337,21 @@ export function synCloudOS(options) {
       if (typography?.watchPaths.some(path => caseKey(path) === caseKey(cleanFile))) {
         await refreshTypography(); invalidateVirtualModule(); return [];
       }
-      if (!isWatchedFile(context.file, current.watchRoots)) return undefined;
-      const next = refresh();
-      server?.watcher.add(next.watchPaths);
-      invalidateVirtualModule();
+      const themeUpdate = isThemePath(context.file);
+      if (!themeUpdate && !isWatchedFile(context.file, current.watchRoots)) return undefined;
+      try {
+        const next = refresh();
+        server?.watcher.add(next.watchPaths);
+        server?.watcher.add(themeBundles.flatMap(bundle => bundle.files));
+        invalidateVirtualModule();
+      } catch (error) {
+        if (themeUpdate) themeCompileError = error;
+        for (const id of [resolvedThemesModuleId, ...themeBundles.map(bundle => "\0" + themeStylePrefix + bundle.theme.bundleIdentifier + ".css")]) {
+          const moduleNode = server?.moduleGraph?.getModuleById(id);
+          if (moduleNode) server.moduleGraph.invalidateModule(moduleNode);
+        }
+        sendWatcherError(error);
+      }
       return [];
     },
 
@@ -1289,6 +1373,7 @@ export function synCloudOS(options) {
     generateBundle: {
       order: "post",
       handler(_options, bundle) {
+        optimiseBundleStylesheets(bundle);
         installedBuild().emit(this, bundle);
         // Output names belong to this output's emitter, not buildStart's emitter.
         // Resolve them before Vite applies its post HTML transforms.

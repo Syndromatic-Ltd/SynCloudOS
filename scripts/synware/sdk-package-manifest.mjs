@@ -124,10 +124,10 @@ export function assertSdkFingerprint(value, label) {
 }
 
 /** Build the small, reviewed package manifests used by the portable SDK. */
-export function createSdkPackageManifest({ name, exports, files, peerDependencies, dependencies = undefined }) {
+export function createSdkPackageManifest({ name, exports, files, peerDependencies, peerDependenciesMeta = undefined, dependencies = undefined }) {
   return {
     name,
-    version: "1.0.0-beta.2",
+    version: "1.0.0-beta.3",
     private: false,
     type: "module",
     license: "AGPL-3.0-or-later AND Apache-2.0",
@@ -138,6 +138,7 @@ export function createSdkPackageManifest({ name, exports, files, peerDependencie
     exports,
     files: [...files].sort(),
     peerDependencies,
+    ...(peerDependenciesMeta && Object.keys(peerDependenciesMeta).length > 0 ? { peerDependenciesMeta } : {}),
     ...(dependencies && Object.keys(dependencies).length > 0 ? { dependencies } : {}),
   };
 }
@@ -176,7 +177,9 @@ export function assertReviewedPackageFiles(files) {
     if (/^assets\/lumina-index\.worker-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
     if (/^assets\/image-processing\.worker-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
     if (/^assets\/video-processing\.worker-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
-    if (/^assets\/browserResponsiveness\.worker-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
+    if (/^assets\/webm-demux\.dispatch-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
+    if (/^assets\/responsiveness\.dispatch-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
+    if (/^assets\/afx-render-server\.dispatch-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
     if (/^assets\/poolWorker-[A-Za-z0-9_-]+\.js$/u.test(file)) continue;
     if (/^themes\/Atmo\.scostheme\/Contents\/(?:Info\.ts|Theme\.json|Licences\/[A-Za-z0-9._-]+|Resources\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._@-]+\.(?:css|png|svg))$/u.test(file)) continue;
     if (/^nse\/themes\/atmo\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._@-]+\.(?:css|png|webp|svg|jpg|jpeg|gif|avif|woff2?|ttf|otf)$/u.test(file)) continue;

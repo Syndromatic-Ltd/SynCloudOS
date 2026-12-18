@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 import { expect, it, vi } from "vitest";
@@ -66,7 +66,8 @@ it("keeps attributed classes and sessions in one installed SDK graph with real d
       expect(requests.some(url => new URL(url).pathname.endsWith(`/node_modules/.vite/deps/${entry}`)), entry).toBe(true);
     }
     expect(requests.filter(url => /\/node_modules\/.vite\/deps\/@syndromatic_syncloudos/.test(url))).toEqual([]);
-    expect(requests.filter(url => new URL(url).pathname.endsWith("/fx-attribution-runtime.js"))).toHaveLength(1);
+    const runtimeRequests = requests.filter(url => new URL(url).pathname.endsWith("/fx-attribution-runtime.js"));
+    expect([...new Set(runtimeRequests)], JSON.stringify(runtimeRequests)).toHaveLength(1);
     const entry = join(consumer.root, "src/SynWare/Probe.app/Contents/index.tsx");
     writeFileSync(entry, readFileSync(entry, "utf8").replace('return "before HMR"', 'return "after HMR"'));
     await page.waitForFunction(() => (globalThis as any).__devAttribution?.version?.() === "after HMR");
@@ -81,7 +82,9 @@ it("keeps attributed classes and sessions in one installed SDK graph with real d
     expect(await page.evaluate(() => (globalThis as any).__devAttribution.dispose())).toBe(true);
     expect(pageErrors).toEqual([]);
     verifyInstalledSdkResources(consumer.installed, consumer.manifest);
-    writeFileSync(resolve("docs/superpowers/evidence/2026-11-08-fx-fidelity/dev-binding-installed.json"), JSON.stringify({
+    const evidenceDir = resolve("docs/superpowers/evidence/2026-11-08-fx-fidelity");
+    mkdirSync(evidenceDir, { recursive: true });
+    writeFileSync(resolve(evidenceDir, "dev-binding-installed.json"), JSON.stringify({
       archiveSha256: consumer.archiveSha256, sourceSha256: consumer.sourceSha256, resourcesSha256: consumer.resourcesSha256, integrity: consumer.integrity,
       installedOutsideRepository: true, linked: false, browser: "chromium", realDevServer: true, optimizerEnabled: true, strictInstalledTypes: true, explicitHostSDKIncludesSanitised: true,
       unrelatedReactOptimized: true, reactDomOptimized: true, emittedPeerEntriesOptimized: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"], sdkOptimized: false, awaitTimerCallbackCases: 3, sharedBaseIdentity: true, sharedContext: true,

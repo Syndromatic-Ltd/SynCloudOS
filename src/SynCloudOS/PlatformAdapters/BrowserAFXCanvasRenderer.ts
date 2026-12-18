@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { afxParticleBatchImages } from '../../FX/AnimationFX/AFXParticleRuns';
 import type { AFXRendererQuad, AFXRendererTarget, AFXRendererScene, AFXRendererViewport } from "../../FX/AnimationFX/AFXRenderer";
 import { GFXImage } from "../../FX/GraphicsFX/GFXImage";
 import { VFXFrame } from "../../FX/VideoFX/VFXFrame";
@@ -55,6 +56,7 @@ uniform sampler2D u_mask;
 uniform bool u_has_mask;
 uniform bool u_premultiplied;
 uniform bool u_accumulated;
+uniform bool u_flip_y;
 in vec2 v_uv;
 in float v_opacity;
 in vec4 v_colour_scale;
@@ -62,7 +64,7 @@ in vec4 v_colour_offset;
 in vec2 v_mask_uv;
 out vec4 out_colour;
 void main() {
-  vec4 source = texture(u_video, v_uv);
+  vec4 source = texture(u_video, u_flip_y ? vec2(v_uv.x, 1.0 - v_uv.y) : v_uv);
   float mask_alpha = u_has_mask ? texture(u_mask, v_mask_uv).a : 1.0;
   if (u_accumulated) {
     // Addition can retain RGB above (or beside a rounded-zero) alpha.
@@ -79,7 +81,8 @@ void main() {
   out_colour = vec4(colour.rgb, colour.a * v_opacity * mask_alpha);
 }`;
 
-const vertexStride = 17;
+export const ordinaryVertexStride = 17;
+const vertexStride = ordinaryVertexStride;
 const nearPlane = .05;
 const neutralModulation: NonNullable<AFXRendererQuad["colourModulation"]> = Object.freeze({
   scale: Object.freeze({ r: 1, g: 1, b: 1, a: 1 }),
@@ -255,6 +258,7 @@ interface Pipeline {
   readonly hasMask: WebGLUniformLocation | null;
   readonly premultiplied: WebGLUniformLocation | null;
   readonly accumulated: WebGLUniformLocation | null;
+  readonly flipY: WebGLUniformLocation | null;
   readonly stride: number;
 }
 const ordinaryAttributes = [
@@ -282,6 +286,13 @@ function samplingKeyFor(quad: AFXRendererQuad): SamplingKey {
 
 const maximumPooledTextureBytes = 64 * 1024 * 1024;
 const maximumPooledTextures = 64;
+
+/**
+ * Contexts a disposed renderer released, by canvas. A lost context hands out no extensions, so the
+ * extension that lost it is the only way a later renderer on the same canvas can restore it.
+ */
+interface ReleasedContext { readonly extension: WEBGL_lose_context; reported: boolean }
+const releasedContexts = new WeakMap<HTMLCanvasElement, ReleasedContext>();
 
 export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
   readonly #canvas: HTMLCanvasElement;
@@ -311,6 +322,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
   #pixelRatio = 1;
   #pendingViewport: AFXRendererViewport | null = null;
   #contextLost = false;
+  #pendingRestore: ReleasedContext | null = null;
   readonly #invalidationListeners = new Set<() => void>();
   /** Scratch reused by every submission; cleared before and after use. */
   readonly #activeContents = new Set<VFXFrame | GFXImage>();
@@ -354,9 +366,42 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
     if (!gl && !this.#fallback)
       throw new DOMException("Layer renderer canvas rendering is unavailable.", "NotSupportedError");
     if (gl) {
-      if (!gl.isContextLost()) this.#build("quad");
       canvas.addEventListener('webglcontextlost', this.#onContextLost);
       canvas.addEventListener('webglcontextrestored', this.#onContextRestored);
+      const released = releasedContexts.get(canvas);
+      if (released && gl.isContextLost()) {
+        this.#pendingRestore = released;
+        // A browser restores only after it has reported the loss and seen it cancelled, so a renderer
+        // built in the same task as the release waits for that event. Restoration is asynchronous;
+        // until it arrives this renderer reports itself unavailable.
+        if (released.reported) this.#restoreReleased();
+        else canvas.addEventListener('webglcontextlost', () => {
+          // The canvas's own window: the restore must follow this dispatch, in the realm that owns the context.
+          const view = canvas.ownerDocument.defaultView;
+          if (view) view.setTimeout(() => this.#restoreReleased(), 0);
+          else this.#restoreReleased();
+        }, { once: true });
+      } else if (released) releasedContexts.delete(canvas);
+      this.#contextLost = gl.isContextLost();
+      if (!this.#contextLost) this.#build("quad");
+    }
+  }
+
+  #restoreReleased(): void {
+    const released = this.#pendingRestore;
+    this.#pendingRestore = null;
+    if (!released || this.#disposed || !this.#gl?.isContextLost()) return;
+    if (releasedContexts.get(this.#canvas) === released) releasedContexts.delete(this.#canvas);
+    try {
+      released.extension.restoreContext();
+    } catch {
+      // WebKit can throw INVALID_OPERATION if restoreContext fires before its
+      // internal loss transition completes; retry once on the next frame.
+      const view = this.#canvas.ownerDocument.defaultView;
+      view?.requestAnimationFrame(() => {
+        if (this.#disposed || !this.#gl?.isContextLost()) return;
+        try { released.extension.restoreContext(); } catch { /* Context cannot be restored. */ }
+      });
     }
   }
 
@@ -424,7 +469,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
         if (quad.group) collect(quad.group.scene);
       }
       for (const batch of scene.particleBatches ?? []) {
-        for (const particle of batch.particles) active.add(particle.contents);
+        for (const image of afxParticleBatchImages(batch)) active.add(image);
         if (batch.mask) active.add(batch.mask.content);
       }
     };
@@ -472,6 +517,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       this.#drawGL(scene, width, height, ratio, this.#stage!.framebuffer);
       if (gl.isContextLost()) throw new DOMException('Layer renderer GPU context was lost.', 'InvalidStateError');
       this.#publishViewport(scene, width, height, ratio);
+      gl.disable(gl.SCISSOR_TEST);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.#stage!.framebuffer);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -624,6 +670,8 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
         gl.uniform1i(pipeline.hasMask, mask ? 1 : 0);
         gl.uniform1i(pipeline.premultiplied, premultiplied ? 1 : 0);
         gl.uniform1i(pipeline.accumulated, accumulated ? 1 : 0);
+        const flipY = !effectTexture && !(content instanceof GFXImage) && content.storageKind === "video-surface";
+        gl.uniform1i(pipeline.flipY, flipY ? 1 : 0);
         // Straight outputs weight RGB by alpha; accumulated images already
         // contain that weight. Keep the same additive alpha contribution.
         if (accumulated) gl.blendFuncSeparate(gl.ONE, addition ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA, addition ? gl.SRC_ALPHA : gl.ONE,
@@ -751,7 +799,7 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       const pipeline: Pipeline = { program: value, attributes, stride: antialias ? antialiasedVertexStride : vertexStride,
         video: gl.getUniformLocation(value, 'u_video'), mask: gl.getUniformLocation(value, 'u_mask'),
         hasMask: gl.getUniformLocation(value, 'u_has_mask'), premultiplied: gl.getUniformLocation(value, 'u_premultiplied'),
-        accumulated: gl.getUniformLocation(value, 'u_accumulated') };
+        accumulated: gl.getUniformLocation(value, 'u_accumulated'), flipY: gl.getUniformLocation(value, 'u_flip_y') };
       this.#pipelines.set(antialias, pipeline);
       return pipeline;
     } catch (error) { gl.deleteProgram(value); throw error; }
@@ -844,17 +892,9 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       } else if (content.storageKind === "video-surface") {
         content.withVideoFrame((surface) => {
           allocate(surface.displayWidth ?? surface.codedWidth, surface.displayHeight ?? surface.codedHeight);
-        // CALayer contentsRect and the Canvas2D fallback use a top-left source
-        // origin. WebGL uploads TexImageSource rows in the opposite orientation,
-        // so normalize the VideoFrame at upload rather than teaching layers a
-        // video-only UV convention. Reflections then get exactly one geometric
-        // Y inversion from their layer transform.
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-        try {
+          // Upload VideoFrame without UNPACK_FLIP_Y_WEBGL so ANGLE/GPU drivers stay
+          // on the zero-copy external-image upload path; the quad shader flips V via u_flip_y.
           gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, surface as unknown as TexImageSource);
-        } finally {
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        }
         });
       } else {
         const image = content.toGFXImage();
@@ -1010,6 +1050,18 @@ export class BrowserAFXCanvasRenderer implements AFXRendererTarget {
       this.#particlePipeline?.dispose();
       this.#shaderPipeline?.dispose();
       for (const pipeline of this.#pipelines.values()) gl.deleteProgram(pipeline.program);
+      // Deleting objects leaves the context and its drawing buffer alive until the canvas is collected,
+      // which never happens while a retained view still holds it. Release the context itself.
+      // Disposed before its restore ran: the context stays released for the next renderer.
+      this.#pendingRestore = null;
+      const extension = gl.isContextLost() ? null : gl.getExtension("WEBGL_lose_context");
+      if (extension) {
+        const released: ReleasedContext = { extension, reported: false };
+        // Cancelling the loss keeps the context restorable for a later renderer on this canvas.
+        this.#canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); released.reported = true; }, { once: true });
+        releasedContexts.set(this.#canvas, released);
+        extension.loseContext();
+      }
     }
     this.#forgetGPUResources();
     this.#fallbackImages.clear();

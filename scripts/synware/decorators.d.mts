@@ -18,14 +18,27 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-/** esbuild options that make it lower standard decorators. Spread into `esbuild` in a Vite or Vitest config. */
+import type { Plugin } from "vite";
+
+/** Legacy esbuild options kept for compatibility. */
 export const decoratorEsbuildOptions: { supported: { decorators: boolean } };
 
 /** Adds the Babel parser plugins that read decorators and `accessor` fields. */
 export function addDecoratorParserPlugins(babelOptions: { parserOpts?: { plugins?: unknown[] } }): void;
 
-/** The Vite plugin hooks that make decorators work: esbuild lowering and the React plugin's parser. */
+/** Lower TC39 Stage 3 decorators and auto-accessor fields using TypeScript. */
+export function lowerStandardDecorators(
+  code: string,
+  filePath: string,
+  options?: { force?: boolean },
+): { code: string; map: Record<string, unknown> | null } | null;
+
+/** Standalone Vite / Vitest pre-plugin that lowers TC39 Stage 3 decorators. */
+export function standardDecoratorsPlugin(): Plugin;
+
+/** The Vite plugin hooks that make decorators work in Vite 8 and Vitest. */
 export function createDecoratorHooks(): {
-  config(): { esbuild: { supported: { decorators: boolean } } };
+  config(): Record<string, never>;
   api: { reactBabel(babelOptions: { parserOpts?: { plugins?: unknown[] } }): void };
+  transform(code: string, id: string): { code: string; map: Record<string, unknown> | null } | null;
 };

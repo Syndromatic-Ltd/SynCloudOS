@@ -203,7 +203,11 @@ export function createBrowserRoutePlatform(
     go(delta) {
       environment.browser.getWindow()?.history.go(delta);
     },
-    isRouteSyncInProgress: () => environment.routeSynchronization.isSyncInProgress(),
+    isRouteSyncInProgress: () => {
+      if (environment.routeSynchronization.isSyncInProgress()) return true;
+      const history = environment.browser.getWindow()?.history;
+      return Boolean(history && Reflect.get(history, Symbol.for("syncloudos.backGesture.pushing")));
+    },
     syncRoute: (href, syncOptions) => environment.routeSynchronization.syncRoute(
       restoreDeploymentBase(href, environment.browser.getLocation().origin, deploymentBasePath),
       syncOptions,

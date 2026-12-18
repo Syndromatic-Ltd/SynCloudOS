@@ -1,4 +1,23 @@
 
+@layer nse.structure {
+  /* Nested NSEViewController frames inherit bounded viewport height so child
+   * tab/split controllers never expand to full scroll height and push bars off-screen. */
+  :where([data-nse-view-controller]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    min-block-size: 0;
+    block-size: 100%;
+  }
+
+  /* Titlebar accessories, sheets and popovers size intrinsically to their content. */
+  :where(.nse-window-titlebar-accessory-slot, .nse-window-titlebar-accessories, .nse-sheet, [data-nse-control="popover"]) > :where([data-nse-view-controller]) {
+    flex: 0 1 auto;
+    block-size: auto;
+  }
+}
+
 @layer nse.atmo {
 @scope ([data-nse-theme]) to ([data-nse-theme]) {
 /* NSView drawing is behind its subviews, inside the view's own stacking context.

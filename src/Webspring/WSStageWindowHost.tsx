@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import "./WebspringHost.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEventHandler, type Ref, type ReactNode } from "react";
 import { nseUnowned } from "../NSE/sdkPackageEntry";
 import { useWebspringLaunchZoom } from "./WebspringLaunchZoomContext";
@@ -50,6 +51,7 @@ import {
   TitlebarGlyphButton, ViewAppearanceBoundary, WindowTitlebarView, nseTopBarGlyphs, type WindowTitlebarSlots,
   WindowLayoutContext, WindowLayoutModel, useNSEContentLayoutProperties, useInPlaceAppearanceProjection, isWithinNSEFocusOrigin, useNSEViewSafeArea,
   WindowTitlebarHostContext, type WindowTitlebarDocument, type WindowTitlebarHost,
+  useNSEBackGesture,
 } from "../NSE/hostComposition";
 import {
   SmoothSurface,
@@ -158,6 +160,7 @@ export function WSStageWindowFrame({
       data-nse-key-window={keyWindow ? undefined : "false"}
       className={`webspring-app-view-frame ${multiSwitchRole ? `is-multiswitch-${multiSwitchRole}` : ""} ${className ?? ""}`}
       data-nse-transition={multiSwitchRole ?? undefined}
+      data-nse-exiting={exiting ? "true" : undefined}
       // A staged frame is mounted and painted but not yet presented: it must not take pointer
       // input or join the accessibility tree until the launch zoom hands the screen over to it.
       data-launch-staged={staged ? "true" : undefined}
@@ -211,7 +214,7 @@ export function WSStageWindowSurface({
 function appFrameSmoothSurfaceToNSE(
   smoothSurface: WindowSmoothSurfaceConfiguration
 ): SmoothSurfaceRequest {
-  if (smoothSurface === "off" || smoothSurface === false) return false;
+  if (smoothSurface === "off" || smoothSurface === false || smoothSurface === 0) return false;
 
   const base = {
     radius: nseAppCornerRadius,
@@ -226,6 +229,8 @@ function appFrameSmoothSurfaceToNSE(
   if (typeof smoothSurface === "number") {
     return { ...base, radius: smoothSurface };
   }
+
+  if (smoothSurface.radius === 0) return false;
 
   return {
     ...base,
@@ -277,19 +282,13 @@ export function WSStageContentView({
     } as CSSProperties,
   };
 
-  if (!request) {
-    return (
-      <div ref={surface} className={`${className} webspring-app-view-body-surface-off`} {...paint}>
-        {header}
-        {children}
-      </div>
-    );
-  }
-
+  // Always render SmoothSurface even when request is false so toggling cornerRadius
+  // (e.g. cornerRadius = 0 or MultiSwitch flat planes) never changes element type
+  // and unmounts/remounts the entire application subtree.
   return (
     <SmoothSurface
       ref={surface}
-      className={className}
+      className={request ? className : `${className} webspring-app-view-body-surface-off`}
       smoothSurface={request}
       autoEffects={false}
       {...paint}
@@ -328,11 +327,108 @@ export interface WSStageWindowHostProps {
   readonly onMultiSwitchAnimationComplete?: (switchId: string, role: WebspringMultiSwitchRole) => void;
 }
 
+/** The longest a launch waits for its artwork and fonts, once its window has painted. */
+const STAGED_ASSET_LIMIT_MS = 4000;
+/** Decoded launch artwork kept referenced, so the browser keeps it decoded for the app. */
+const STAGED_ARTWORK_KEPT = 400;
+const stagedArtwork = new Map<string, HTMLImageElement>();
+
+const CSS_URL = /url\(\s*(['"]?)(.*?)\1\s*\)/g;
+const IMAGE_PROPERTIES = ["background-image", "mask-image", "-webkit-mask-image", "border-image-source", "list-style-image", "content"];
+// Interaction and selection states: a rule for one still names art the app will show.
+const STATE_PSEUDO = /::?(?:hover|active|focus(?:-visible|-within)?|checked|disabled|enabled|target|before|after|first-line|first-letter|placeholder|selection|marker)\b/g;
+const STATE_ATTRIBUTE = /\[(?:aria|data)-[\w-]*(?:selected|active|pressed|checked|current|state|highlighted|expanded|open|focused|hover)[\w-]*(?:[~|^$*]?=[^\]]*)?\]/gi;
+
+/** The URLs in a CSS value, choosing the one image-set candidate this screen would use. */
+function cssImageUrls(value: string, base: string, into: Set<string>) {
+  if (!value.includes("url(")) return;
+  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  const sets = value.match(/image-set\((?:[^()]|\([^()]*\))*\)/g) ?? [];
+  let rest = value;
+  for (const set of sets) {
+    rest = rest.replace(set, "");
+    const candidates = Array.from(set.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)\s*([\d.]+)x/g), (match) => ({ url: match[2]!, density: Number(match[3]) }));
+    const sorted = candidates.sort((a, b) => a.density - b.density);
+    const chosen = sorted.find((candidate) => candidate.density >= dpr) ?? sorted.at(-1);
+    if (chosen) addUrl(chosen.url, base, into);
+  }
+  for (const match of rest.matchAll(CSS_URL)) addUrl(match[2]!, base, into);
+}
+
+function addUrl(raw: string, base: string, into: Set<string>) {
+  if (!raw || raw.startsWith("data:") || raw.startsWith("#")) return;
+  try { into.add(new URL(raw, base).href); } catch { /* Not a URL. */ }
+}
+
+/**
+ * Every image the stylesheets can draw on the staged window, in any interaction or
+ * selection state: tab bars, pressed and selected art. A rule counts when its selector,
+ * without its state, matches an element of the window.
+ */
+function stagedStylesheetArtwork(frame: Element, into: Set<string>) {
+  const document = frame.ownerDocument;
+  const view = document.defaultView;
+  const matchesFrame = (selector: string) => {
+    const stateless = selector.replace(STATE_PSEUDO, "").replace(STATE_ATTRIBUTE, "").trim();
+    if (!stateless) return false;
+    try { return frame.matches(stateless) || frame.querySelector(stateless) !== null; } catch { return false; }
+  };
+  const visit = (rules: CSSRuleList, base: string) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule) {
+        if (rule.style.cssText.includes("url(") && rule.selectorText.split(",").some(matchesFrame)) {
+          for (const property of IMAGE_PROPERTIES) cssImageUrls(rule.style.getPropertyValue(property), base, into);
+        }
+        if (rule.cssRules?.length) visit(rule.cssRules, base);
+      } else if (rule instanceof CSSMediaRule) {
+        if (view?.matchMedia(rule.conditionText).matches) visit(rule.cssRules, base);
+      } else if (rule instanceof CSSImportRule) {
+        try { if (rule.styleSheet) visit(rule.styleSheet.cssRules, rule.styleSheet.href ?? base); } catch { /* Cross-origin. */ }
+      } else if ("cssRules" in rule) {
+        visit((rule as CSSGroupingRule).cssRules, base);
+      }
+    }
+  };
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try { rules = sheet.cssRules; } catch { continue; }
+    visit(rules, sheet.href ?? document.baseURI);
+  }
+}
+
+function decodeArtwork(url: string): Promise<void> {
+  let image = stagedArtwork.get(url);
+  if (image) {
+    stagedArtwork.delete(url);
+  } else {
+    image = new Image();
+    image.decoding = "async";
+    image.src = url;
+  }
+  stagedArtwork.set(url, image);
+  while (stagedArtwork.size > STAGED_ARTWORK_KEPT) stagedArtwork.delete(stagedArtwork.keys().next().value!);
+  return image.decode().catch(() => undefined);
+}
+
+/**
+ * Loads what the app shows before its zoom starts, so the zoom plays over a finished
+ * window: its images, the art for its other states, and its fonts. Decoding runs off
+ * the main thread.
+ */
 async function decodeStagedArtwork(frame: Element) {
-  const images = Array.from(frame.querySelectorAll("img")).filter(
-    (image) => image.currentSrc || image.src
-  );
-  await Promise.all(images.map((image) => image.decode?.().catch(() => undefined)));
+  const urls = new Set<string>();
+  for (const image of Array.from(frame.querySelectorAll("img"))) {
+    if (image.loading !== "lazy") addUrl(image.currentSrc || image.src, frame.ownerDocument.baseURI, urls);
+  }
+  for (const element of Array.from(frame.querySelectorAll<HTMLElement>("[style*='url(']"))) {
+    for (const property of IMAGE_PROPERTIES) cssImageUrls(element.style.getPropertyValue(property), frame.ownerDocument.baseURI, urls);
+  }
+  stagedStylesheetArtwork(frame, urls);
+  const fonts = frame.ownerDocument.fonts?.ready.then(() => undefined).catch(() => undefined) ?? Promise.resolve();
+  await Promise.race([
+    Promise.all([...Array.from(urls, decodeArtwork), fonts]),
+    new Promise<void>((resolve) => { setTimeout(resolve, STAGED_ASSET_LIMIT_MS); }),
+  ]);
 }
 
 /** A full-screen application's window on the stage: its frame, top bar and content, under one watchdog. */
@@ -477,11 +573,26 @@ function StageWindow({
   useNSEPresentation(overlayRootRef, stageMotion.root);
   useNSEPresentation(overlayPlaneRef, stageMotion.surface);
   const navigationBack = activeNavigationChrome?.back ?? null;
+  const stageWindow = overlayRootRef.current?.ownerDocument.defaultView ?? runtime.environment.browser.getWindow();
+  useNSEBackGesture(
+    navigationBack && activeNavigationChrome ? `stage:${stage.id}:${activeNavigationChrome.ownerId}` : null,
+    navigationBack ? navigationBack.onActivate : null,
+    { win: stageWindow, isActive: () => stage.isFocused && !overlayInactive },
+  );
   const material = titlebarDocument?.texturedBackground ? "metal" : "cumulus";
   const currentTitle = titlebarDocument?.title || activeNavigationChrome?.title || standardBarTitle;
   const returnControl = standalone ? null : <TitlebarGlyphButton label={returnToWebspringLabel}
     glyph={siteBranding?.homeIconUrl ?? nseTopBarGlyphs.webspring}
     onClick={() => { void runtime.commands.dispatch("workspace.returnToWebspring", undefined, { source: "toolbar" }); }} />;
+  const barMatchedNavigationBack = Boolean(navigationBack && (navigationBack.showLabel || navigationBack.controlSize || navigationBack.bezelStyle));
+  // When a nested destination claims Back, replace Home in the leading slot instead of crowding both side-by-side.
+  const leadingControl = navigationBack
+    ? (barMatchedNavigationBack
+      ? null
+      : <NavigationChromeSlot className="webspring-application-navigation-back-slot" enter={stageMotion.navigationBack}>
+          <TitlebarGlyphButton label={navigationBack.label} glyph={nseTopBarGlyphs.back} onClick={navigationBack.onActivate} />
+        </NavigationChromeSlot>)
+    : returnControl;
   const quickSwitchTitle = (label: ReactNode) => quickSwitchAction ? <button className="nse-app-topbar-title-button" data-nse-part="button" data-nse-style="titlebar"
     type="button" aria-label={quickSwitchAction.label} aria-expanded={quickSwitchAction.selected} data-nse-selected={quickSwitchAction.selected ? "" : undefined} onClick={quickSwitchAction.onClick}>
     <span className="nse-app-topbar-title-text">{label}</span>
@@ -497,10 +608,16 @@ function StageWindow({
     document={{ ...(titlebarDocument ?? { subtitle: "", documentEdited: false }), title: currentTitle }}
     isKeyWindow={stage.isFocused} material={material}
     onSlotsChange={setSlots}
-    controls={returnControl}
+    controls={leadingControl}
     sidebar={sidebarRail}
-    leading={navigationBack ? <NavigationChromeSlot className="webspring-application-navigation-back-slot" enter={stageMotion.navigationBack}>
-      <ApplicationNavigationBackButton label={navigationBack.label} onActivate={navigationBack.onActivate} />
+    leading={navigationBack && barMatchedNavigationBack ? <NavigationChromeSlot className="webspring-application-navigation-back-slot" enter={stageMotion.navigationBack}>
+      <ApplicationNavigationBackButton
+        label={navigationBack.label}
+        onActivate={navigationBack.onActivate}
+        showLabel={navigationBack.showLabel}
+        controlSize={navigationBack.controlSize}
+        bezelStyle={navigationBack.bezelStyle}
+      />
     </NavigationChromeSlot> : undefined}
     titleAction={quickSwitchAction && !navigationBack && !sidebarRail ? quickSwitchTitle(currentTitle) : undefined}
   /> : null;
@@ -579,7 +696,7 @@ function StageWindow({
         <FocusPortProvider port={nseFocusPort}>
           <QuickSwitchTriggerProvider port={quickSwitchTrigger}>
           <WSStageContentView
-            smoothSurface={titlebarDocument?.cornerRadius ?? nseAppCornerRadius}
+            smoothSurface={multiSwitchRole ? false : (titlebarDocument?.cornerRadius ?? nseAppCornerRadius)}
             background={titlebarDocument?.isOpaque === false ? "none" : "system"}
             backgroundColour={titlebarDocument?.backgroundColour}
             fullSizeContentView={titlebarDocument?.fullSizeContentView}
@@ -619,10 +736,9 @@ function StageWindow({
     <WindowSurfaceBridgeProvider bridge={stageWindowSurfaceBridge}>
     <ControlRuntimeProvider port={nseControlPort}>
     <ApplicationNavigationChromeProvider controller={navigationChromeController} standardChromeAvailable={usesStandardTopBar}>
-    {stage.windowId ? stageRoot : (
-    <ResponderScope asChild responderId={applicationResponderId} kind="application" parentResponderId="workspace" scopeId={applicationResponderId} undoOwner={applicationUndoOwner} diagnosticsLabel={appName}>
+    <ResponderScope asChild disabled={Boolean(stage.windowId)} responderId={applicationResponderId} kind="application" parentResponderId="workspace" scopeId={applicationResponderId} undoOwner={applicationUndoOwner} diagnosticsLabel={appName}>
       {stageRoot}
-    </ResponderScope>)}
+    </ResponderScope>
     </ApplicationNavigationChromeProvider>
     </ControlRuntimeProvider>
     </WindowSurfaceBridgeProvider>

@@ -30,12 +30,16 @@ try {
   client=new Client({name:"installed-consumer-smoke",version:"1.0.0"});
   await client.connect(transport);
   const listed=await client.listTools();
-  assert.deepEqual(listed.tools.map(tool=>tool.name).sort(),["explain_error","inspect_project","lookup_sdk","scaffold","scaffold_theme","validate","validate_theme"]);
+  assert.deepEqual(listed.tools.map(tool=>tool.name).sort(),["act","check","close_device","explain_error","inspect","inspect_project","list_devices","list_scenarios","look","lookup_sdk","open_device","run_scenario","scaffold","scaffold_theme","trace","validate","validate_theme"]);
   async function call(name,input={}) {
     const response=await client.callTool({name,arguments:input});
     assert(!response.isError,JSON.stringify(response));
     return response.structuredContent ?? JSON.parse(response.content[0].text);
   }
+  // Playwright is an optional peer: without it, list_devices says how to add it rather than failing.
+  const devices=await call("list_devices");
+  assert(devices.profiles.length>0 || /playwright/u.test(devices.reason ?? ""),JSON.stringify(devices));
+  assert.deepEqual((await call("list_scenarios")).scenarios,[]);
   const inspected=await call("inspect_project");
   assert.equal(inspected.sdk.version,companion.version);
   assert.equal(inspected.sdk.buildReceipt.sourceSha256,consumer.sourceSha256);
@@ -52,9 +56,9 @@ try {
     assert.equal(dial.symbols[0]?.galleryExample,"Wrapping angle dial");
   }
   const created=await call("scaffold",{bundleIdentifier:"org.example.hello",name:"Hello",route:"/hello"});
-  // The default scaffold is class authoring: Info, index (NSEApplication), locale, test and Views/SearchView.
+  // The default scaffold is class authoring: Info, index (NSEApplication), locale, test and Views/HelloView.
   assert.equal(created.createdPaths.length,5);
-  assert(created.createdPaths.some(path=>path.endsWith("Contents/Views/SearchView.tsx")),JSON.stringify(created.createdPaths));
+  assert(created.createdPaths.some(path=>path.endsWith("Contents/Views/HelloView.tsx")),JSON.stringify(created.createdPaths));
   // A host entry that mounts the scaffold, so validate's launch check starts the packed app for real.
   writeFileSync(resolve(consumer.root,"index.html"),'<!doctype html><html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>\n');
   const hostEntry=(bundleIdentifier)=>'import { mountSynCloudOS } from "@syndromatic/syncloudos/browser";\nawait mountSynCloudOS({ element: document.getElementById("root")!, application: { bundleIdentifier: "'+bundleIdentifier+'" }, authentication: "disabled" });\n';
@@ -83,7 +87,7 @@ try {
   const atmo=await call("validate_theme",{path:"node_modules/@syndromatic/syncloudos/themes/Atmo.scostheme"});
   assert.equal(atmo.ok,true,JSON.stringify(atmo.errors));
   assert.deepEqual(atmo.warnings,[],JSON.stringify(atmo.warnings.slice(0,20)));
-  const view=resolve(consumer.root,"src/SynWare/Hello.app/Contents/Views/SearchView.tsx");
+  const view=resolve(consumer.root,"src/SynWare/Hello.app/Contents/Views/HelloView.tsx");
   const originalView=readFileSync(view,"utf8");
   writeFileSync(view,originalView+"\nconst invalidControl = <button>Save</button>;\n");
   const misuse=await call("validate",{typescript:false,launch:false});
@@ -115,7 +119,7 @@ try {
   const explained=await call("explain_error",{query:"NSE_CONTROLLER_DISPOSED"});
   assert.equal(explained.matches[0].code,"NSE_CONTROLLER_DISPOSED");
   assert.equal(stderr,"");
-  process.stdout.write(JSON.stringify({ok:true,sdkVersion:companion.version,tools:listed.tools.map(tool=>tool.name),archive:companion.archive,checks:["independent SDK tgz install","independent MCP tgz install","stdio listTools","inspect_project receipt","lookup_sdk installed declarations and docs","scaffold -> validate including tsc --noEmit and a jsdom launch","explain_error canonical code","custom theme scaffold and validation","authoring error fails validate","reasoned inline opt-out","static content tables and overflow warnings pass","renderer surfaces retain HUD control checks"]},null,2)+"\n");
+  process.stdout.write(JSON.stringify({ok:true,sdkVersion:companion.version,tools:listed.tools.map(tool=>tool.name),archive:companion.archive,checks:["independent SDK tgz install","independent MCP tgz install","stdio listTools","inspect_project receipt","lookup_sdk installed declarations and docs","scaffold -> validate including tsc --noEmit and a jsdom launch","explain_error canonical code","list_devices without the optional Playwright peer","list_scenarios","custom theme scaffold and validation","authoring error fails validate","reasoned inline opt-out","static content tables and overflow warnings pass","renderer surfaces retain HUD control checks"]},null,2)+"\n");
 } finally {
   await client?.close();
   rmSync(consumer.root,{recursive:true,force:true});

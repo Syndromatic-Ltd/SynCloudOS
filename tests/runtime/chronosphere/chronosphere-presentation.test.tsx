@@ -22,18 +22,23 @@
 import React, { act, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { resetVortexImageCacheForTesting } from "../../../src/NSE/Chronosphere/Vortex/loadVortexImages";
+beforeEach(() => { resetVortexImageCacheForTesting(); });
 import { GFXImage } from "../../../src/FX/GraphicsFX/GFXImage";
 
 const host = vi.hoisted(() => ({ app: {} as Record<string, any>, reducedMotion: false, portalHost: null as HTMLElement | null, vortexMounts: [] as object[] }));
 vi.mock("../../../src/SynCloudOS/AppSDK/scos/useSCOS", () => ({ useSCOS: () => host.app }));
-vi.mock("../../../src/NSE/Overlays/OverlayProvider", () => ({ useNSEOverlayProvider: () => ({ portalHost: host.portalHost }) }));
+vi.mock("../../../src/NSE/Overlays/OverlayProvider", () => ({
+  useNSEOverlayProvider: () => ({ portalHost: host.portalHost }),
+  useOptionalOverlayProvider: () => null,
+}));
 vi.mock("../../../src/NSE/Animation/NSEAnimationEnvironment", () => ({ useNSEAnimationEnvironment: () => ({ reducedMotion: host.reducedMotion }) }));
 vi.mock(import("../../../src/NSE/Focus/NSEFocusPort"), () => ({ FocusScope: ({ children }) => <>{children}</> }));
 vi.mock("../../../src/NSE/Components/LoadingSpinner", () => ({
   LoadingSpinner: ({ label, variant }: { label: string; variant: string }) => <span data-spinner-variant={variant}>{label}</span>,
 }));
 vi.mock("../../../src/NSE/Controls/Buttons/NSEButton", () => ({
-  NSEButton: ({ title, appearance: _appearance, isEnabled, ...props }: Record<string, any>) => <button disabled={isEnabled === false} {...props}>{title}</button>,
+  NSEButton: ({ title, appearance: _appearance, keyEquivalent: _keyEquivalent, isEnabled, ...props }: Record<string, any>) => <button disabled={isEnabled === false} {...props}>{title}</button>,
 }));
 vi.mock("../../../src/NSE/Chronosphere/Vortex/VortexEffect", () => ({ VortexEffect: (props: { preparedImages?: object }) => {
   useLayoutEffect(() => { host.vortexMounts.push(props); }, []);
@@ -45,6 +50,7 @@ import { ChronosphereGridView } from "../../../src/SynCloudOS/AppSDK/Chronospher
 import type { ChronosphereViewComponent } from "../../../src/SynCloudOS/AppSDK/Chronosphere/Chronosphere";
 import type { ChronosphereViewProps, ChronosphereDetailRenderer } from "../../../src/NSE/Chronosphere/chronosphereViewTypes";
 import { createChronosphereAppSubject } from "../../../src/NSE/Chronosphere/chronosphereSubject";
+import { NSEAlert, NSEModalResponse } from "../../../src/NSE/Application/NSEAlert";
 
 const subject = createChronosphereAppSubject("documents", "Documents", [{
   id: "document-now", sequence: 3, title: "Current document", displayLabel: "Current", dateLabel: "Now", summary: "Draft", isCurrent: true, tint: [1, 1, 1],
@@ -264,25 +270,36 @@ it.each(["present", "foreground", "pixels"])("keeps the caller visible and suppo
   expect(host.app.errors.capture).not.toHaveBeenCalled();
 });
 
-it("keeps a handled sprite failure inline and its mounted Retry usable without host recovery", async () => {
+it("presents a handled sprite failure as the system alert, whose Retry tries again without host recovery", async () => {
   let failing = true;
   host.app.images.load.mockImplementation(() => ({ pixelLease: async () => {
     if (failing) throw new Error("Image load failed: HTTP 503");
     return { transferImage: () => image, release: leaseRelease };
   }, release: imageRelease }));
-  const capture = vi.fn(async () => presentShot);
-  await act(async () => root.render(<Chronosphere subject={subject} capturePresent={capture} onReturn={() => {}} />));
-  expect(portal.querySelector("[role=alert]")?.textContent).toContain("HTTP 503");
-  const retry = [...portal.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Retry")!;
-  expect(retry.textContent).toBe("Retry"); expect(retry.disabled).toBe(false);
-  expect(document.querySelector("[role=dialog]")).toBeNull();
-  expect(host.app.errors.capture).not.toHaveBeenCalled();
-  failing = false;
-  await act(async () => retry.click());
-  expect(portal.querySelector("[role=alert]")).toBeNull();
-  expect(portal.querySelector(".chronosphere")).not.toBeNull();
-  expect(capture).toHaveBeenCalledTimes(2);
-  expect(host.app.errors.capture).not.toHaveBeenCalled();
+  const shown: NSEAlert[] = [];
+  let choose: (response: number) => void = () => {};
+  const runModal = vi.spyOn(NSEAlert.prototype, "runModal").mockImplementation(function (this: NSEAlert) {
+    shown.push(this);
+    return new Promise<number>((resolve) => { choose = resolve; });
+  });
+  try {
+    const capture = vi.fn(async () => presentShot);
+    await act(async () => root.render(<Chronosphere subject={subject} capturePresent={capture} onReturn={() => {}} />));
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.messageText).toBe("Chronosphere could not open");
+    expect(shown[0]!.informativeText).toContain("HTTP 503");
+    expect(shown[0]!.buttons.map((button) => button.title)).toEqual(["Retry", "Cancel"]);
+    expect(portal.querySelector("[role=alert]")).toBeNull();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(host.app.errors.capture).not.toHaveBeenCalled();
+    failing = false;
+    await act(async () => choose(NSEModalResponse.alertFirstButtonReturn));
+    expect(portal.querySelector(".chronosphere")).not.toBeNull();
+    expect(capture).toHaveBeenCalledTimes(2);
+    expect(host.app.errors.capture).not.toHaveBeenCalled();
+  } finally {
+    runModal.mockRestore();
+  }
 });
 
 it("fences a late capture after the scoped mount is aborted", async () => {

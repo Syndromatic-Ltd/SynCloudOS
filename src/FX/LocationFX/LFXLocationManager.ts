@@ -33,6 +33,8 @@ export interface LFXLocationWatchOptions {
   readonly maximumAgeSeconds?: number;
   readonly minimumIntervalSeconds?: number;
   readonly signal?: AbortSignal;
+  /** Called on transient or terminal geolocation errors (e.g. signal loss, timeout, denied). */
+  readonly onError?: (error: unknown) => void;
 }
 
 export interface LFXLocationWatch {
@@ -43,7 +45,11 @@ export interface LFXLocationWatch {
 export interface LFXLocationManager {
   getAuthorizationStatus(): Promise<LFXAuthorizationStatus>;
   current(options?: LFXLocationRequestOptions): Promise<LFXLocation>;
-  watch(options: LFXLocationWatchOptions, listener: (location: LFXLocation) => void): LFXLocationWatch;
+  watch(
+    options: LFXLocationWatchOptions,
+    listener: (location: LFXLocation) => void,
+    onError?: (error: unknown) => void,
+  ): LFXLocationWatch;
   dispose(): void;
 }
 

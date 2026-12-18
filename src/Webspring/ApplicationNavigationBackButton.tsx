@@ -19,16 +19,26 @@
  */
 
 import React from "react";
-import { NSEButton } from "../NSE/public/controls";
-import { NSEImage } from "../NSE/public/controls";
+import { NSEButton, NSEImage, type NSEBezelStyle, type NSEButtonControlSize } from "../NSE/public/controls";
 
 /** @internal The stage's standard back cell, shared by application and document title bars. */
-export function ApplicationNavigationBackButton({ label, onActivate }: {
+export function ApplicationNavigationBackButton({ label, onActivate, showLabel, controlSize, bezelStyle }: {
   readonly label: string;
   readonly onActivate: () => void;
+  readonly showLabel?: boolean;
+  readonly controlSize?: NSEButtonControlSize;
+  readonly bezelStyle?: NSEBezelStyle;
 }) {
-  return <NSEButton bezelStyle="texturedRounded" title={label}
-    image={NSEImage.named(NSEImage.goBackTemplateName)} imagePosition="imageOnly"
-    className="webspring-application-navigation-back" data-nse-role="back"
-    onClick={onActivate} />;
+  const barMatched = Boolean(showLabel || controlSize || bezelStyle);
+  return <NSEButton
+    bezelStyle={bezelStyle ?? "texturedRounded"}
+    controlSize={controlSize}
+    title={label}
+    image={NSEImage.named(NSEImage.goBackTemplateName)}
+    imagePosition={showLabel ? "imageLeading" : "imageOnly"}
+    className="webspring-application-navigation-back"
+    data-nse-role="back"
+    data-nse-style={barMatched ? "bar" : undefined}
+    onClick={onActivate}
+  />;
 }

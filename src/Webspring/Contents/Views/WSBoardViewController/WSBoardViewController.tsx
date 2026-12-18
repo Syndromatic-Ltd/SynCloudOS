@@ -18,7 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { useEffect, type CSSProperties, type TransitionEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type TransitionEvent } from "react";
 import { NSEButton, NSESegmentedControl } from "@syndromatic/syncloudos/nse/controls";
 import { WSIconView } from "../../../WSIconView";
 import { WSLauncherViewController, type WSLauncherRootProps } from "../../../WSLauncherViewController";
@@ -116,12 +116,18 @@ export class WSBoardViewController extends WSLauncherViewController {
   }
 
   override launcherDidSwipe(direction: "previous" | "next"): boolean {
-    this.page = this.page + (direction === "next" ? 1 : -1);
-    return true;
+    const before = this.page;
+    this.page = before + (direction === "next" ? 1 : -1);
+    return this.page !== before;
   }
 
   override launcherWillOpenApp(_appId: string, root: HTMLElement): void {
     this.#setIconExits(createWebspringBoardLaunchExits(root));
+  }
+
+  /** Ensures icons have radial exit targets even when an app was opened by deep link. */
+  ensureIconExits(root: HTMLElement): void {
+    if (!this.#iconExits) this.#setIconExits(createWebspringBoardLaunchExits(root));
   }
 
   override launcherDidNotOpenApp(): void {
@@ -151,13 +157,20 @@ function WSBoardView({ board }: { readonly board: WSBoardViewController }) {
   const rows = Math.max(1, Math.ceil(pageSize / columns));
   const pagesStyle = { "--webspring-board-columns": String(columns), "--webspring-board-rows": String(rows) } as CSSProperties;
   const { launchPhase, presentationTraits, items } = board;
+  const launcherRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    if ((launchPhase === "covered" || launchPhase === "returning") && !board.iconExits && launcherRef.current) {
+      board.ensureIconExits(launcherRef.current);
+    }
+  }, [board, launchPhase]);
 
   useEffect(() => {
     if (launchPhase === "returning" && (presentationTraits.reducedMotion || items.length === 0)) board.completeReturnTrack("material");
   }, [board, items.length, launchPhase, presentationTraits.reducedMotion]);
 
   return <>
-    <section data-nse-part="content" data-nse-role="launcher" className="webspring-board-launcher" aria-label="Webspring">
+    <section ref={launcherRef} data-nse-part="content" data-nse-role="launcher" className="webspring-board-launcher" aria-label="Webspring">
       <div data-nse-part="background" data-nse-role="launcher" className="webspring-board-material" aria-hidden="true" onTransitionEnd={(event: TransitionEvent<HTMLDivElement>) => {
         if (board.launchPhase === "returning" && event.target === event.currentTarget && event.propertyName === "transform") board.completeReturnTrack("material");
       }} />

@@ -22,8 +22,10 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type PropsWithChildren,
 } from "react";
@@ -59,6 +61,135 @@ const defaultResolvedAppearance: NSEResolvedAppearance = Object.freeze({
 
 const NSEAppearanceContext = createContext<EffectiveAppearance>(defaultResolvedAppearance);
 const emptySubscribe = () => () => undefined;
+
+/** First-paint Atmo tabbar vectors preloaded immediately at high priority so
+ *  initially visible selected and resting tabs never flash blank on boot. */
+export const ATMO_FIRST_PAINT_VECTOR_TOKENS: readonly string[] = Object.freeze([
+  ...(["first", "middle", "last", "only"] as const).flatMap((segment) =>
+    (["sel", "up"] as const).flatMap((state) =>
+      (["start", "body", "end"] as const).map((piece) => `--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}`))),
+]);
+
+/** Interactive Atmo state vectors warmed lazily off-DOM on idle
+ *  so first-press never flashes without mounting SVG Documents into the DOM. */
+export const ATMO_INTERACTIVE_VECTOR_TOKENS: readonly string[] = Object.freeze([
+  "--nse-atmo-svg-mb-only-down", "--nse-atmo-svg-mb-only-sel", "--nse-atmo-svg-mb-only-seldown",
+  "--nse-atmo-svg-gt-first-down", "--nse-atmo-svg-gt-first-sel", "--nse-atmo-svg-gt-first-seldown",
+  "--nse-atmo-svg-gt-middle-down", "--nse-atmo-svg-gt-middle-sel", "--nse-atmo-svg-gt-middle-seldown",
+  "--nse-atmo-svg-gt-last-down", "--nse-atmo-svg-gt-last-sel", "--nse-atmo-svg-gt-last-seldown",
+  "--nse-atmo-svg-gt-only-down", "--nse-atmo-svg-gt-only-sel", "--nse-atmo-svg-gt-only-seldown",
+  "--nse-atmo-svg-si-only-focus",
+  ...(["first", "middle", "last", "only"] as const).flatMap((segment) =>
+    (["down", "sel", "seldown"] as const).flatMap((state) =>
+      (["start", "body", "end"] as const).map((piece) => `--nse-atmo-svg-nse-tab-atmo-${segment}-${state}-${piece}`))),
+]);
+
+const warmedVectorUrls = new Set<string>();
+const preloadedVectorUrls = new Set<string>();
+
+function extractCssUrl(raw: string): string | null {
+  const match = raw.match(/url\(\s*["']?([^"')]+)["']?\s*\)/u);
+  return match?.[1] ?? null;
+}
+
+function isWebKitEngine(view: Window): boolean {
+  const ua = view.navigator?.userAgent ?? "";
+  return /AppleWebKit/u.test(ua) && !/Chrome|Chromium|CriOS|Edg/u.test(ua);
+}
+
+function ensureImagePreloadLink(doc: Document, url: string): void {
+  if (!doc.head || preloadedVectorUrls.has(url)) return;
+  preloadedVectorUrls.add(url);
+  const link = doc.createElement("link");
+  link.rel = "preload";
+  link.as = "image";
+  link.href = url;
+  if ("fetchPriority" in link) (link as HTMLLinkElement & { fetchPriority: string }).fetchPriority = "high";
+  doc.head.appendChild(link);
+}
+
+function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
+  const doc = element.ownerDocument;
+  const view = doc.defaultView;
+  if (!view || typeof view.fetch !== "function") return () => undefined;
+  let cancelled = false;
+  let handle: number | ReturnType<typeof setTimeout> | null = null;
+  let repaintFrame: number | null = null;
+  let cursor = 0;
+  const webkit = isWebKitEngine(view);
+
+  const nudgeWebKitRepaint = () => {
+    if (!webkit || cancelled || !element.isConnected || repaintFrame !== null) return;
+    repaintFrame = view.requestAnimationFrame(() => {
+      repaintFrame = null;
+      if (cancelled || !element.isConnected) return;
+      // Force WebKit to re-rasterize cold-loaded external SVG CSS backgrounds
+      // whose decode finished during an initial launch scale transform.
+      const bezels = element.querySelectorAll<HTMLElement>('[data-nse-control="tab-view"] [data-nse-part="bezel"]');
+      if (!bezels.length) return;
+      for (const bezel of bezels) bezel.style.display = "none";
+      void element.offsetWidth;
+      for (const bezel of bezels) bezel.style.display = "";
+    });
+  };
+
+  // Phase 0: Warm first-paint tabbar SVGs into HTTP cache via fetch without
+  // forcing Blink to instantiate 24 SVGImage Documents (~11k DOM nodes) on
+  // screens without a tab bar. Promote <link rel="preload"> only when a tab
+  // bar is actually mounted.
+  const hasTabView = Boolean(element.querySelector('[data-nse-control="tab-view"]'));
+  const initialStyle = view.getComputedStyle(element);
+  const firstPaintBatch: Promise<unknown>[] = [];
+  for (const token of ATMO_FIRST_PAINT_VECTOR_TOKENS) {
+    const url = extractCssUrl(initialStyle.getPropertyValue(token));
+    if (!url || url.startsWith("data:")) continue;
+    if (hasTabView) ensureImagePreloadLink(doc, url);
+    if (warmedVectorUrls.has(url)) continue;
+    warmedVectorUrls.add(url);
+    firstPaintBatch.push(view.fetch(url, { credentials: "same-origin" }).catch(() => undefined));
+  }
+  if (webkit && firstPaintBatch.length > 0) {
+    void Promise.all(firstPaintBatch).then(nudgeWebKitRepaint);
+  }
+
+  const schedule = (fn: () => void) => {
+    if (typeof view.requestIdleCallback === "function") {
+      handle = view.requestIdleCallback(fn, { timeout: 3000 });
+    } else {
+      handle = setTimeout(fn, webkit ? 60 : 250);
+    }
+  };
+
+  const step = () => {
+    handle = null;
+    if (cancelled || !element.isConnected) return;
+    const style = view.getComputedStyle(element);
+    let warmed = 0;
+    const batch: Promise<unknown>[] = [];
+    while (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && warmed < 6) {
+      const token = ATMO_INTERACTIVE_VECTOR_TOKENS[cursor++]!;
+      const url = extractCssUrl(style.getPropertyValue(token));
+      if (!url || url.startsWith("data:") || warmedVectorUrls.has(url)) continue;
+      warmedVectorUrls.add(url);
+      // Warm HTTP cache without instantiating Blink SVGImage Documents (~400 DOM nodes each).
+      batch.push(view.fetch(url, { credentials: "same-origin" }).catch(() => undefined));
+      warmed += 1;
+    }
+    if (webkit && batch.length > 0) {
+      void Promise.all(batch).then(nudgeWebKitRepaint);
+    }
+    if (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && !cancelled) schedule(step);
+  };
+
+  schedule(step);
+  return () => {
+    cancelled = true;
+    if (repaintFrame !== null) view.cancelAnimationFrame(repaintFrame);
+    if (handle === null) return;
+    if (typeof view.cancelIdleCallback === "function" && typeof handle === "number") view.cancelIdleCallback(handle);
+    else clearTimeout(handle);
+  };
+}
 
 export interface NSEAppearanceProviderProps extends PropsWithChildren {
   readonly theme: NSETheme;
@@ -202,14 +333,21 @@ function AppearanceBoundary({ value, projectBoundary, children }: PropsWithChild
   readonly value: EffectiveAppearance;
   readonly projectBoundary: boolean;
 }>) {
+  const inherited = useContext(NSEAppearanceContext);
+  const boundaryRef = useRef<HTMLDivElement>(null);
   const projection = useMemo(() => projectNSEAppearance(value), [value]);
+  const isRootBoundary = projectBoundary && inherited === defaultResolvedAppearance;
   // Hooks the JSX runtime did not write (imperative DOM, unbundled apps) still get their mirror classes.
   useLayoutEffect(() => typeof document === "undefined" ? undefined : installNSEHookMirror(document), []);
+  useEffect(() => {
+    if (!isRootBoundary || !boundaryRef.current) return undefined;
+    return scheduleAtmoVectorWarm(boundaryRef.current);
+  }, [isRootBoundary, value.theme, value.resolvedColourScheme]);
 
   return (
     <NSEAppearanceContext.Provider value={value}>
       {projectBoundary
-        ? <div className="nse-appearance-provider" {...projection} data-nse-role="appearance-provider">{children}</div>
+        ? <div ref={boundaryRef} className="nse-appearance-provider" {...projection} data-nse-role="appearance-provider">{children}</div>
         : children}
     </NSEAppearanceContext.Provider>
   );
@@ -217,6 +355,12 @@ function AppearanceBoundary({ value, projectBoundary, children }: PropsWithChild
 
 export function useNSEAppearance(): NSEResolvedAppearance {
   return useContext(NSEAppearanceContext);
+}
+
+/** @internal The nearest provided appearance, or null outside any appearance provider. */
+export function useProvidedNSEAppearance(): EffectiveAppearance | null {
+  const appearance = useContext(NSEAppearanceContext);
+  return appearance === defaultResolvedAppearance ? null : appearance;
 }
 
 export function useNSEAppearanceProjection() {

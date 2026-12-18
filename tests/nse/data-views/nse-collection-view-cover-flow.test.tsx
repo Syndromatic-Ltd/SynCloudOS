@@ -73,10 +73,11 @@ afterEach(cleanup);
 describe("Cover Flow collection layout", () => {
   it("validates its geometry and defaults to AnimationFX's camera", () => {
     const layout = createCoverFlowCollectionLayout();
-    expect(layout).toMatchObject({ kind: "coverFlow", cameraDistance: 4, cameraPitch: .335, isWrapped: false, visibleItemsEachSide: 4 });
+    expect(layout).toMatchObject({ kind: "coverFlow", cameraDistance: 4, cameraPitch: .335, isWrapped: false, visibleItemsEachSide: 4, itemWidthFraction: .5 });
     expect(() => createCoverFlowCollectionLayout({ cameraDistance: 0 })).toThrow(RangeError);
     expect(() => createCoverFlowCollectionLayout({ cameraPitch: Math.PI })).toThrow(RangeError);
     expect(() => createCoverFlowCollectionLayout({ itemHeightFraction: 1.5 })).toThrow(RangeError);
+    expect(() => createCoverFlowCollectionLayout({ itemWidthFraction: 0 })).toThrow(RangeError);
   });
 
   it("shows the selected item as the current option with its title and subtitle", () => {

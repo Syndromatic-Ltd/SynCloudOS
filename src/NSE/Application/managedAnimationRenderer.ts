@@ -8,7 +8,7 @@ import { getNSETaskLifetime,subscribeNSEActivity } from './viewActivity';
 import { getNSEAuthoringContext } from './authoringContext';
 
 export interface ManagedAnimationHost {
-  readonly client:{createRenderer(target:object,options?:Pick<AFXRendererOptions,'maximumQuads'|'onRenderError'> & Readonly<{layout?:'css'}>,signal?:AbortSignal):AFXRenderer};
+  readonly client:{createRenderer(target:object,options?:Pick<AFXRendererOptions,'maximumQuads'|'onRenderError'> & Readonly<{layout?:'css';backend?:'webgpu'|'webgl'}>,signal?:AbortSignal):AFXRenderer};
   readonly frames:AFXFrameScheduler|null;
 }
 /**
@@ -18,6 +18,8 @@ export interface ManagedAnimationHost {
  */
 export interface NSEManagedAFXDisplayLinkOptions {
   readonly onRenderError?:(error:unknown)=>void;
+  /** Upper bound on canvas backing density (defaults to 2). Lowering on mobile saves fillrate & VRAM. */
+  readonly maxPixelRatio?:number;
   /**
    * Called synchronously in the frame-batched resize pass, before frame
    * observers run, whenever the canvas CSS size or device pixel ratio changes
@@ -28,6 +30,8 @@ export interface NSEManagedAFXDisplayLinkOptions {
 }
 export interface NSEManagedAFXRendererOptions extends NSEManagedAFXDisplayLinkOptions {
   readonly maximumQuads?:AFXRendererOptions['maximumQuads'];
+  /** The GPU API to draw with; WebGL when omitted. WebGPU suits scenes of image, video and particle quads only. */
+  readonly backend?:'webgl'|'webgpu';
 }
 export interface NSEManagedAFXRendererSnapshot {
   readonly revision:number;readonly active:boolean;readonly reducedMotion:boolean;
@@ -145,8 +149,11 @@ class ManagedRenderer extends NSEObject<NSEManagedAFXRendererSnapshot> implement
   }
   #resize():void {
     const width=this.#canvas.clientWidth,height=this.#canvas.clientHeight;
-    const pixelRatio=this.#canvas.ownerDocument.defaultView?.devicePixelRatio??1;
-    if(!Number.isFinite(pixelRatio)||pixelRatio<=0)throw new RangeError('Canvas pixel ratio must be positive and finite.');
+    const rawPixelRatio=this.#canvas.ownerDocument.defaultView?.devicePixelRatio??1;
+    if(!Number.isFinite(rawPixelRatio)||rawPixelRatio<=0)throw new RangeError('Canvas pixel ratio must be positive and finite.');
+    // Cap backing density at maxPixelRatio (default 2x) to prevent 3x mobile viewports allocating 9x GPU renderbuffers.
+    const maxRatio=typeof this.options.maxPixelRatio==='number'&&Number.isFinite(this.options.maxPixelRatio)&&this.options.maxPixelRatio>0?this.options.maxPixelRatio:2;
+    const pixelRatio=Math.min(maxRatio,rawPixelRatio);
     const previous=this.#snapshot;
     const changed=width!==previous.width||height!==previous.height||pixelRatio!==previous.pixelRatio;
     if(width>0&&height>0&&this.kind==='renderer') {
@@ -155,7 +162,7 @@ class ManagedRenderer extends NSEObject<NSEManagedAFXRendererSnapshot> implement
         // setViewport can supply CSS dimensions, including after a zero-size view.
         if(this.#canvas.width===0)this.#canvas.width=Math.max(1,Math.round(width*pixelRatio));
         if(this.#canvas.height===0)this.#canvas.height=Math.max(1,Math.round(height*pixelRatio));
-        const renderer=this.host.client.createRenderer(this.#canvas,{...(this.options.maximumQuads===undefined?{}:{maximumQuads:this.options.maximumQuads}),layout:'css',onRenderError:error=>this.#error(error)},this.#abort.signal);
+        const renderer=this.host.client.createRenderer(this.#canvas,{...(this.options.maximumQuads===undefined?{}:{maximumQuads:this.options.maximumQuads}),...(this.options.backend===undefined?{}:{backend:this.options.backend}),layout:'css',onRenderError:error=>this.#error(error)},this.#abort.signal);
         if(this.#disposed){renderer.dispose();throw new DOMException('The renderer mount ended during acquisition.','AbortError');}
         this.#renderer=renderer;
       }
@@ -234,7 +241,7 @@ function manage(kind:ManagedKind,owner:NSEViewController<unknown>,outlet:NSEView
     // A canvas has one context owner: AFXRenderer's, or the caller's under a display link.
     if(cached.manager.kind!==kind)throw new DOMException(kind==='renderer'?'A mounted canvas managed by a display link cannot also have a managed renderer.':'A mounted canvas with a managed renderer cannot also have a managed display link.','InvalidStateError');
     const previous=cached.manager.options;
-    if(previous.maximumQuads!==options.maximumQuads||previous.onRenderError!==options.onRenderError||previous.drawableSizeDidChange!==options.drawableSizeDidChange)throw new TypeError(kind==='renderer'?'A mounted canvas already has a renderer with different options.':'A mounted canvas already has a display link with different options.');
+    if(previous.maximumQuads!==options.maximumQuads||previous.maxPixelRatio!==options.maxPixelRatio||previous.onRenderError!==options.onRenderError||previous.drawableSizeDidChange!==options.drawableSizeDidChange)throw new TypeError(kind==='renderer'?'A mounted canvas already has a renderer with different options.':'A mounted canvas already has a display link with different options.');
     return cached.manager;
   }
   const host=getNSEOutletBinding(owner)?.fx?.animation;
@@ -248,5 +255,5 @@ export function manageNSEAnimationRenderer(owner:NSEViewController<unknown>,outl
 /** @internal Frame pacing without a context claim: the caller owns the canvas's drawing context. */
 export function manageNSEAnimationDisplayLink(owner:NSEViewController<unknown>,outlet:NSEViewOutlet<HTMLCanvasElement>,options:NSEManagedAFXDisplayLinkOptions={}):NSEManagedAFXDisplayLink {
   if('maximumQuads' in options)throw new TypeError('maximumQuads applies to managed renderers, not display links.');
-  return manage('display-link',owner,outlet,{onRenderError:options.onRenderError,drawableSizeDidChange:options.drawableSizeDidChange});
+  return manage('display-link',owner,outlet,{maxPixelRatio:options.maxPixelRatio,onRenderError:options.onRenderError,drawableSizeDidChange:options.drawableSizeDidChange});
 }

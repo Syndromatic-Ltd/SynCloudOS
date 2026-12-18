@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, lstatSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import Ajv2020 from "ajv/dist/2020.js";
@@ -11,7 +11,7 @@ import { createSynWareValidator, deriveManifestForFolder, discoverProjectFolders
 import { deriveSynWareManifest, kebabCase, titleFromFolderName, assertUniqueBundleIdentifiers } from "../synware/project-derivation.mjs";
 import { scaffoldProjectFiles, scaffoldBundleIdentifier } from "../synware/create-synware.mjs";
 import { auditSynWareIdioms } from "../synware/idiom-audit.mjs";
-import { hostEntryFor, runLaunchCheck } from "./launch-check.mjs";
+import { hostEntryFor, runBrowserLaunchCheck, runLaunchCheck } from "./launch-check.mjs";
 import { normalizeBundleIdentifier } from "../../src/SynCloudOS/Identity/bundleIdentifier.mjs";
 import { applicationHostHints, bundlePaths, discoveryKeys, inside, json, projectContext, sdkName, slash, viteHints } from "./project.mjs";
 import { docSections, lookupSdk, similarity } from "./lookup.mjs";
@@ -54,6 +54,7 @@ export async function validateProject(input={}) {
   }
   catch (error) {findings.push({file:vite.options.appsDirectory ?? "src/SynWare",line:1,rule:"synware.structure",message:error.message});}
   findings.push(...bundles.flatMap(bundle=>bundle.findings.map(finding=>({...finding,file:slash(relative(root,finding.file))}))));
+  findings.push(...unprovisionedDocumentTypeWarnings(root, bundles));
   let host=applicationHostHints(root);
   if (host.status==="checked" && host.application) {
     const primaries=bundles.filter(bundle=>bundle.bundleIdentifier && normalizeBundleIdentifier(bundle.bundleIdentifier)===normalizeBundleIdentifier(host.application.bundleIdentifier));
@@ -98,7 +99,13 @@ export async function validateProject(input={}) {
   let launch={ran:false,reason:"Skipped by launch: false."};
   if (input.launch!==false) {
     const checked=await runLaunchCheck(root);
-    launch={ran:checked.ran,...(checked.entry ? {entry:checked.entry} : {}),...(checked.limits ? {limits:checked.limits} : {}),...(checked.reason ? {reason:checked.reason} : {})};
+    launch={ran:checked.ran,...(checked.entry ? {entry:checked.entry} : {}),...(checked.limits ? {limits:checked.limits} : {}),...(checked.diagnostics ? {diagnostics:checked.diagnostics} : {}),...(checked.reason ? {reason:checked.reason} : {})};
+    findings.push(...checked.findings);
+  }
+  let browserLaunch={ran:false,reason:"Skipped unless browserLaunch: true."};
+  if (input.browserLaunch===true) {
+    const checked=await runBrowserLaunchCheck(root);
+    browserLaunch={ran:checked.ran,...(checked.entry ? {entry:checked.entry} : {}),...(checked.viewports ? {viewports:checked.viewports} : {}),...(checked.reason ? {reason:checked.reason} : {})};
     findings.push(...checked.findings);
   }
   // Audit the host and shell as well as applications: Webspring sites follow the same contract.
@@ -108,8 +115,51 @@ export async function validateProject(input={}) {
   if (shellEntry) for (const file of [shellEntry,resolve(dirname(shellEntry),"Info.ts")]) if (existsSync(file)) findings.push(...retiredWebspringNameFindings(file).map(finding=>({...finding,file:slash(relative(root,finding.file))})));
   const audit=input.idioms===false ? {findings:[],idiomAudit:null} : auditSynWareIdioms({root,sdkRoot:context.sdkRoot,applications:bundles.filter(bundle=>bundle.kind==="application" && bundle.ok),entries});
   findings.push(...audit.findings);
-  return {ok:findings.every(finding=>finding.severity==="warning"),idiomatic:audit.idiomAudit?.idiomatic ?? null,findings,bundles:bundles.map(({findings,...bundle})=>bundle),typescript,launch,host,idiomAudit:audit.idiomAudit};
+  return {ok:findings.every(finding=>finding.severity==="warning"),idiomatic:audit.idiomAudit?.idiomatic ?? null,findings,bundles:bundles.map(({findings,...bundle})=>bundle),typescript,launch,browserLaunch,host,idiomAudit:audit.idiomAudit};
 }
+/** Warn when an app opens or creates a document typeId not registered by any project integration. */
+function unprovisionedDocumentTypeWarnings(root, bundles) {
+  const integrationText = bundles
+    .filter(bundle => bundle.kind === "integration" && existsSync(bundle.directory))
+    .map(bundle => { try { return readFileSync(bundle.directory, "utf8"); } catch { return ""; } })
+    .join("\n");
+  const warnings = [];
+  const collectSources = (dir, out = []) => {
+    if (!existsSync(dir)) return out;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "__tests__" || entry.name === "node_modules") continue;
+      const full = resolve(dir, entry.name);
+      if (entry.isDirectory()) collectSources(full, out);
+      else if (/\.(?:[cm]?[jt]sx?)$/u.test(entry.name)) out.push(full);
+    }
+    return out;
+  };
+  const docCallPattern = /\b(?:openDocument|newDocument|newProjectionDocument)\s*(?:<[^>]*>)?\s*\(\s*\{[\s\S]{0,400}?\btypeId\s*:\s*["'`]([^"'`]+)["'`]/gu;
+  for (const bundle of bundles) {
+    if (bundle.kind !== "application" || !bundle.ok) continue;
+    const seen = new Set();
+    for (const file of collectSources(resolve(bundle.directory, "Contents"))) {
+      let text;
+      try { text = readFileSync(file, "utf8"); } catch { continue; }
+      for (const match of text.matchAll(docCallPattern)) {
+        const typeId = match[1];
+        if (!typeId || seen.has(typeId)) continue;
+        seen.add(typeId);
+        if (integrationText.includes(typeId)) continue;
+        const line = text.slice(0, match.index).split("\n").length;
+        warnings.push({
+          file: slash(relative(root, file)),
+          line,
+          severity: "warning",
+          rule: "synware.document-type-unprovisioned",
+          message: `Document type "${typeId}" is opened or created here, but no src/Integrations/*.integration.ts file registers it. Declaring documentTypes in Info.ts does not register a runtime codec; add a DocumentType in an integration via defineIntegration({ owners: [...], applicationDocuments: { initialTypes: [...] } }).`,
+        });
+      }
+    }
+  }
+  return warnings;
+}
+
 /** The TypeScript projects validate checks: the root config, or the projects a solution-style root config references. */
 function typescriptProjects(context,root) {
   let ts;

@@ -118,6 +118,11 @@ export interface LaunchServicesDependencies {
   readonly configurationProfiles: LaunchConfigurationProfiles;
 }
 
+// Named launch phases let a trace say which stage a long task landed in.
+function markLaunch(phase: "requested" | "staged" | "presented", detail: Record<string, unknown>) {
+  if (typeof performance !== "undefined" && typeof performance.mark === "function") performance.mark(`syncloudos:launch:${phase}`, { detail });
+}
+
 export function createLaunchServices(runtime: SynCloudOSRuntime, dependencies: LaunchServicesDependencies) {
 const AppRegistry = dependencies.appRegistry;
 const AppManagerController = dependencies.appManagerController;
@@ -183,9 +188,30 @@ function armLaunchCoverFallback(launchTransitionId: string, appId: string) {
   launchCoverFallbackTimers.set(launchTransitionId, timer);
 }
 
+// While held (the boot screen covers the stage), a staged launch waits: its painted
+// window is recorded as prepared, and it launches when the last hold is released.
+let launchStageHolds = 0;
+
+function holdLaunchStages(): () => void {
+  launchStageHolds++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    if (--launchStageHolds > 0 || launchServicesDisposed) return;
+    const { webspring, application } = RuntimeStore.getSnapshot();
+    const id = webspring.launchTransitionId, appId = webspring.launchingAppId ?? application.activeAppId;
+    if (webspring.launchPhase !== "staging" || !id || !appId) return;
+    if (webspring.launchStagePrepared === id) completeLaunchStageTransition(id, appId, "frame");
+    else beginLaunchStage(id, appId);
+  };
+}
+
 function beginLaunchStage(launchTransitionId: string, appId: string) {
   if (launchServicesDisposed) return;
   clearLaunchTimers(launchTransitionId);
+  // The fallback is armed when the hold is released.
+  if (launchStageHolds > 0) return;
   const timer = runtime.environment.setTimeout(() => {
     launchStageFallbackTimers.delete(launchTransitionId);
     completeLaunchStageTransition(launchTransitionId, appId, "fallback");
@@ -207,6 +233,11 @@ function completeLaunchStageTransition(
     snapshot.webspring.launchPhase !== "staging" ||
     snapshot.application.activeAppId !== targetAppId
   ) return false;
+  if (launchStageHolds > 0) {
+    if (completionSource === "frame" && snapshot.webspring.launchStagePrepared !== launchTransitionId)
+      RuntimeStore.mutate((draft) => { draft.webspring.launchStagePrepared = launchTransitionId; });
+    return false;
+  }
 
   clearLaunchTimers(launchTransitionId);
   if (runtime.apps.getApp(targetAppId)?.frame.presentationMotion === "content") {
@@ -978,6 +1009,9 @@ async function runLaunch(request: SynCloudOSLaunchRequestDetails) {
       EventBus.publish("multiswitch.settling", { switchId: multiSwitchId, toAppId: request.appId }, app.packageName);
     }
     request.options.statechart?.onActive?.(request);
+    // A Webspring cover marks presented when its animation ends; a switch or a launch without one is presented now.
+    const coverPhase = RuntimeStore.getSnapshot().webspring.launchPhase;
+    if (coverPhase !== "staging" && coverPhase !== "launching") markLaunch("presented", { appId: request.appId, launchTransitionId: request.requestId, completionSource: multiSwitch ? "switch" : "window" });
     EventBus.publish(
       "app.launch.complete",
       {
@@ -1254,6 +1288,7 @@ const launchServices = {
   runtimeId: runtime.runtimeId,
   openApp(appId: string, options: SynCloudOSOpenAppOptions = {}) {
     appId = AppRegistry.getApp(appId)?.bundleIdentifier ?? appId;
+    markLaunch("requested", { appId });
     const applicationMutation = WindowManager.captureApplicationMutation(appId);
     EventBus.publish("app.launch.requested", { appId, options }, appId);
     const app = AppRegistry.getApp(appId);
@@ -1651,11 +1686,14 @@ const launchServices = {
     activeLaunchRequest = null;
   },
 
+  holdLaunchStages,
+
   completeLaunchStage(
     launchTransitionId: string,
     appId?: string | null,
     completionSource: "frame" | "fallback" = "frame"
   ) {
+    markLaunch("staged", { appId: appId ?? null, launchTransitionId, completionSource });
     return completeLaunchStageTransition(launchTransitionId, appId, completionSource);
   },
 
@@ -1664,6 +1702,7 @@ const launchServices = {
     appId?: string | null,
     completionSource: "animation" | "fallback" = "animation"
   ) {
+    markLaunch("presented", { appId: appId ?? null, launchTransitionId, completionSource });
     return completeLaunchCoverTransition(launchTransitionId, appId, completionSource);
   }
 };

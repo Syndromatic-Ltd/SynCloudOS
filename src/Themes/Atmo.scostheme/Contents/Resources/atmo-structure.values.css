@@ -1,7 +1,7 @@
 :where(:scope) [data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"])) [data-nse-button-type="radio"],
 :where(:scope):is([data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"]))) [data-nse-button-type="radio"] {
-  height:var(--nse-atmo-bar-h,50px);
-  min-height:var(--nse-atmo-bar-h,50px);
+  height:var(--nse-control-height, var(--nse-atmo-bar-h, 50px));
+  min-height:var(--nse-control-height, var(--nse-atmo-bar-h, 50px));
   border-style:solid;
   border-color:transparent;
   color:#ededed;
@@ -9,7 +9,7 @@
 
 :where(:scope) [data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"])) [data-nse-button-type="radio"][data-nse-position="first"],
 :where(:scope):is([data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"]))) [data-nse-button-type="radio"][data-nse-position="first"] {
-  border-width:0 1px 0 23px;
+  border-width:0 1px 0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.46);
   border-image:var(--nse-atmo-grouped-toolbutton)0 1 950 23 fill stretch;
 }
 
@@ -21,13 +21,13 @@
 
 :where(:scope) [data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"])) [data-nse-button-type="radio"][data-nse-position="last"],
 :where(:scope):is([data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"]))) [data-nse-button-type="radio"][data-nse-position="last"] {
-  border-width:0 23px 0 1px;
+  border-width:0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.46) 0 1px;
   border-image:var(--nse-atmo-grouped-toolbutton)500 23 450 1 fill stretch;
 }
 
 :where(:scope) [data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"])) [data-nse-button-type="radio"][data-nse-position="single"],
 :where(:scope):is([data-nse-segment-style="texturedRounded"]:where([data-nse-control="segmented-control"]:has([data-nse-button-type="radio"]))) [data-nse-button-type="radio"][data-nse-position="single"] {
-  border-width:0 23px;
+  border-width:0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.46);
   border-image:var(--nse-atmo-grouped-toolbutton)750 23 200 23 fill stretch;
 }
 
@@ -445,14 +445,25 @@
   --nse-control-bezel-block-size:22px;
 }
 
-:where(:scope) [data-nse-control="stepper"]>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])::before,
-:where(:scope):is([data-nse-control="stepper"])>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])::before {
+:where(:scope) [data-nse-control="stepper"][data-nse-orientation="horizontal"],
+:where(:scope):is([data-nse-control="stepper"][data-nse-orientation="horizontal"]) {
+  --nse-control-bezel-inline-size:94px;
+  --nse-control-bezel-block-size:44px;
+}
+
+:where(:scope) [data-nse-control="stepper"][data-nse-orientation="horizontal"]>[data-nse-part="bezel"],
+:where(:scope):is([data-nse-control="stepper"][data-nse-orientation="horizontal"])>[data-nse-part="bezel"] {
+  border-radius:10px;
+}
+
+:where(:scope) [data-nse-control="stepper"]:not([data-nse-orientation="horizontal"])>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])::before,
+:where(:scope):is([data-nse-control="stepper"]:not([data-nse-orientation="horizontal"]))>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])::before {
   -webkit-mask:var(--nse-atmo-stepper-glyph, var(--nse-image-stepper-increment, image-set(url("./controls/stepper-increment.svg") 1x, url("./controls/stepper-increment@2x.svg") 2x))) center/8px 5px no-repeat;
   mask:var(--nse-atmo-stepper-glyph, var(--nse-image-stepper-increment, image-set(url("./controls/stepper-increment.svg") 1x, url("./controls/stepper-increment@2x.svg") 2x))) center/8px 5px no-repeat;
 }
 
-:where(:scope) [data-nse-control="stepper"]>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])[data-nse-part="decrement"]::before,
-:where(:scope):is([data-nse-control="stepper"])>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])[data-nse-part="decrement"]::before {
+:where(:scope) [data-nse-control="stepper"]:not([data-nse-orientation="horizontal"])>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])[data-nse-part="decrement"]::before,
+:where(:scope):is([data-nse-control="stepper"]:not([data-nse-orientation="horizontal"]))>[data-nse-part="bezel"]>:is([data-nse-part="bezel"],[data-nse-part="disclosure"],[data-nse-part="overflow"],[data-nse-part="increment"],[data-nse-part="decrement"])[data-nse-part="decrement"]::before {
   --nse-atmo-stepper-glyph: var(--nse-image-stepper-decrement, image-set(url("./controls/stepper-decrement.svg#svgView(viewBox(0,0,8,5))") 1x, url("./controls/stepper-decrement@2x.svg#svgView(viewBox(0,0,8,5))") 2x));
   transform:var(--nse-image-stepper-decrement-transform, scaleY(-1));
 }

@@ -71,6 +71,11 @@ export function NSELevelIndicator(props: NSELevelIndicatorProps) {
     );
   }
 
+  const segments = Math.max(1, Math.round(props.maximum - props.minimum));
+  const meterStyle = props.mode === "discrete"
+    ? ({ "--nse-level-segments": String(segments) } as React.CSSProperties)
+    : undefined;
+
   return (
     <meter
       aria-label={props["aria-label"]}
@@ -79,7 +84,7 @@ export function NSELevelIndicator(props: NSELevelIndicatorProps) {
       value={props.value}
       data-nse-part="track" {...hooks} {...theme.events}
       data-state={state} data-nse-level={state}
-
+      style={meterStyle}
     >
       <span data-nse-part="segment" >{props.value}</span>
     </meter>

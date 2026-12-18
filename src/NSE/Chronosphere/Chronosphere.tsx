@@ -21,9 +21,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LoadingSpinner } from "../Components/LoadingSpinner";
-import { NSEButton } from "../Controls/Buttons/NSEButton";
+import { NSEAlert, NSEModalResponse } from "../Application/NSEAlert";
 import { FocusScope } from "../Focus/NSEFocusPort";
 import { useNSEOverlayProvider } from "../Overlays/OverlayProvider";
+import { useNSEModalOcclusion } from "../Overlays/modalOcclusion";
 import { useChronosphereEnvironment } from "./chronosphereEnvironment";
 import { ChronosphereVortexView } from "./ChronosphereVortexView";
 import { sortChronosphereEntriesNewestFirst } from "./chronosphereStackLayout";
@@ -39,10 +40,12 @@ import {
   type ChronosphereViewComponent,
   type ChronosphereViewModel,
 } from "./chronosphereViewTypes";
+import type { ChronosphereShot } from "./ChronosphereShot";
 import "./chronosphere.css";
 
 /** Draws a surface to an image URL; resolves null when it cannot. */
-export type ChronosphereCapture = (signal: AbortSignal) => Promise<string | null>;
+/** Draws a surface for the archive: a picture URL, or a still copy made with copyNSEView, which is far quicker. */
+export type ChronosphereCapture = (signal: AbortSignal) => Promise<ChronosphereShot | null>;
 
 // A cancelled SnapDOM request can still be running in the host. Serialize its
 // replacement as well as distinct surfaces; keep only a settled void tail.
@@ -71,6 +74,8 @@ export interface ChronosphereProps<TPrepared = unknown, TDetail = unknown> {
   readonly capturePresent?: ChronosphereCapture;
   /** Omit, or reuse capturePresent, when both views are the same surface. */
   readonly captureForeground?: ChronosphereCapture;
+  /** Called once the archive is drawn over the app: the moment the app's own surface is covered. */
+  readonly onPresent?: () => void;
   /** Called once the archive has gone. */
   readonly onReturn: () => void;
   /** Restores a past version of a document subject. Leave it out for a read-only history. */
@@ -89,13 +94,13 @@ export interface ChronosphereProps<TPrepared = unknown, TDetail = unknown> {
   readonly presentOrigin?: () => ChronosphereRect | null;
 }
 
-type Ready<TPrepared> = { readonly present: string | null; readonly foreground: string | null; readonly prepared: TPrepared; readonly rect: ChronosphereRect | null };
+type Ready<TPrepared> = { readonly present: ChronosphereShot | null; readonly foreground: ChronosphereShot | null; readonly prepared: TPrepared; readonly rect: ChronosphereRect | null };
 
 /**
  * Chronosphere, the version archive. Any app presents its history through it: the archive takes
  * over the screen above the app, in the view the app chose, and returns when the person is done.
  */
-export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, view = ChronosphereVortexView as unknown as ChronosphereViewComponent<TPrepared, TDetail>, capturePresent, captureForeground, onReturn, onRestore, renderPreparation, renderFace, renderDetail, labels: labelOverrides, presentOrigin }: ChronosphereProps<TPrepared, TDetail>) {
+export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, view = ChronosphereVortexView as unknown as ChronosphereViewComponent<TPrepared, TDetail>, capturePresent, captureForeground, onPresent, onReturn, onRestore, renderPreparation, renderFace, renderDetail, labels: labelOverrides, presentOrigin }: ChronosphereProps<TPrepared, TDetail>) {
   const app = useChronosphereEnvironment();
   const { portalHost } = useNSEOverlayProvider();
   const scopeId = useId();
@@ -116,6 +121,7 @@ export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, 
   const [preparation, setPreparation] = useState<{ request: typeof request; ready?: Ready<TPrepared>; error?: Error }>();
   const returned = useRef(false);
   const [dismissed, setDismissed] = useState(false);
+  useNSEModalOcclusion(!dismissed);
   const returnAction = useRef(onReturn); returnAction.current = onReturn;
   const restoreAction = useRef(onRestore); restoreAction.current = onRestore;
   const retry = useCallback(() => setAttempt(value => value + 1), []);
@@ -135,7 +141,7 @@ export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, 
     setPreparation({ request });
     void (async () => {
       controller.signal.throwIfAborted();
-      let present: string | null = null, foreground: string | null = null, rect: ChronosphereRect | null = null;
+      let present: ChronosphereShot | null = null, foreground: ChronosphereShot | null = null, rect: ChronosphereRect | null = null;
       if (request.present) {
         // SnapDOM has shared capture state. Never overlap the two surface captures.
         present = await captureInOrder(request.present, controller.signal);
@@ -167,17 +173,39 @@ export function Chronosphere<TPrepared = unknown, TDetail = unknown>({ subject, 
     subject, entries, presentImage: ready.present, foregroundImage: ready.foreground, presentRect: ready.rect, labels, prepared: ready.prepared,
   } : null, [ready, subject, entries, labels]);
 
+  // A failure is the system's alert, as any other: Retry tries again, Cancel goes back.
+  const failure = !renderPreparation && !model ? current?.error : undefined;
+  useEffect(() => {
+    if (!failure || dismissed) return;
+    const alert = new NSEAlert();
+    alert.messageText = labels.couldNotOpen;
+    alert.informativeText = failure.message;
+    alert.addButton(labels.retry);
+    alert.addButton(labels.cancel);
+    let live = true;
+    void alert.runModal().then((response) => {
+      if (!live) return;
+      if (response === NSEModalResponse.alertFirstButtonReturn) retry();
+      else finishReturn();
+    });
+    return () => { live = false; };
+  }, [failure, dismissed, labels, retry, finishReturn]);
+
+  const presentedRef = useRef(onPresent);
+  presentedRef.current = onPresent;
+  const presented = Boolean(model && portalHost && !dismissed);
+  useEffect(() => { if (presented) presentedRef.current?.(); }, [presented]);
+
   if (dismissed) return null;
   if (!model || !portalHost) {
     const state = { loading: !current?.error, error: current?.error, retry };
     if (renderPreparation) return renderPreparation(state);
     // A HUD bezel over the window, as OS X shows a short wait: the document stays in view. It
     // lives in the overlay layer, outside the app, so the window capture never contains it.
-    const bezel = <div className="chronosphere-preparation" data-nse-control="chronosphere" data-nse-part="background" data-nse-style="preparation" role={state.error ? "alert" : "status"} data-nse-state={state.error ? "error" : "loading"}>
+    if (state.error) return null;
+    const bezel = <div className="chronosphere-preparation" data-nse-control="chronosphere" data-nse-part="background" data-nse-style="preparation" role="status" data-nse-state="loading">
       <div className="chronosphere-preparation-bezel" data-nse-part="bezel" data-nse-role="preparation">
-        {state.error ? <><p className="chronosphere-preparation-title" data-nse-part="title" data-nse-role="preparation">{labels.couldNotOpen}</p><p className="chronosphere-preparation-error" data-nse-part="error" data-nse-role="preparation">{state.error.message}</p>
-          <div className="chronosphere-preparation-actions" data-nse-part="actions" data-nse-role="preparation"><NSEButton title={labels.cancel} onClick={finishReturn} /><NSEButton title={labels.retry} onClick={retry} /></div></>
-          : <><LoadingSpinner variant="dark" label="" ariaLabel={labels.opening} className="chronosphere-preparation-spinner" /><p className="chronosphere-preparation-title" data-nse-part="title" data-nse-role="preparation">{labels.opening}</p></>}
+        <><LoadingSpinner variant="dark" label="" ariaLabel={labels.opening} className="chronosphere-preparation-spinner" /><p className="chronosphere-preparation-title" data-nse-part="title" data-nse-role="preparation">{labels.opening}</p></>
       </div>
     </div>;
     return portalHost ? createPortal(bezel, portalHost) : bezel;

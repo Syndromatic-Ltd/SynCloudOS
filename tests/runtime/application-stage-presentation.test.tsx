@@ -64,13 +64,13 @@ describe("stage presentation", () => {
     const presented = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: false });
     expect(presented.surface.style).toEqual({});
     const zoom = resolved(presented.surface.enter, "staged");
-    expect(zoom).toMatchObject({ duration: 0.68 });
+    expect(zoom).toMatchObject({ duration: 0.52 });
     expect(endpoints(zoom)).toEqual({ opacity: [0, 1], transform: ["translate(0px, 0px) scale(0.04)", "none"] });
     // Leaving an incoming MultiSwitch role does not replay the launch.
     expect(resolved(presented.surface.enter, "incoming")).toBeNull();
     expect(resolved(presented.root.enter, "incoming")).toBeNull();
     const launching = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: true });
-    expect(resolved(launching.surface.enter, null)).toMatchObject({ delay: 0.72 });
+    expect(resolved(launching.surface.enter, null)).toMatchObject({ delay: 0.42 });
   });
 
   it("exits from the pose the element shows, so a staged window never flashes", () => {
@@ -78,27 +78,25 @@ describe("stage presentation", () => {
     const exit = compileNSEPresentation(staged.surface.exit!, "surface", "exit");
     expect(exit.animations.find(({ keyPath }) => keyPath === "opacity")!.keyframes!.every(({ value }) => value === 0)).toBe(true);
     expect(exit.animations.find(({ keyPath }) => keyPath === "transform")).toMatchObject({ from: "translate(0px, 0px) scale(0.04)" });
-    expect(staged.root.exit).toMatchObject({ delay: 0.3, duration: 0.2 });
+    expect(staged.root.exit).toMatchObject({ duration: 0.44 });
     expect(endpoints(staged.root.exit)).toEqual({ opacity: [0, 0] });
     const presented = resolveApplicationStageMotion({ reducedMotion: false, role: null, staged: false, launching: false });
-    // The plane shrinks for 0.48 s while its opacity follows from 0.22 s to 0.44 s.
+    // The plane shrinks for 0.44 s while its opacity holds until 0.22 s and fades by 0.42 s.
     const surfaceExit = compileNSEPresentation(presented.surface.exit!, "surface", "exit");
     const opacity = surfaceExit.animations.find(({ keyPath }) => keyPath === "opacity")!.keyframes!;
-    expect(surfaceExit.duration).toBe(0.48);
-    expect(opacity.find(({ offset }) => offset > 0.22 / 0.48 - 0.01 && offset < 0.22 / 0.48)!.value).toBe(1);
-    expect(opacity.find(({ offset }) => offset > 0.44 / 0.48)!.value).toBe(0);
+    expect(surfaceExit.duration).toBe(0.44);
+    expect(opacity.find(({ offset }) => offset > 0.22 / 0.44 - 0.02 && offset < 0.22 / 0.44)!.value).toBe(1);
+    expect(opacity.find(({ offset }) => offset > 0.42 / 0.44)!.value).toBe(0);
   });
 
   it("holds each MultiSwitch plane at the pose its presentation ends on", () => {
     const outgoing = resolveApplicationStageMotion({ reducedMotion: false, role: "outgoing", staged: false, launching: false });
     expect(outgoing.surface.style).toEqual({
       opacity: 0.94,
-      filter: "brightness(0.4)",
       transform: "translate3d(0px, 0px, -480px) scale(0.78) rotateY(40deg)",
     });
     expect(endpoints(resolved(outgoing.surface.enter, "presented"))).toEqual({
       opacity: [1, 0.94],
-      filter: ["none", "brightness(0.4)"],
       transform: ["translate3d(0px, 0px, -40px) scale(0.96) rotateY(4deg)", "translate3d(0px, 0px, -480px) scale(0.78) rotateY(40deg)"],
     });
     expect(outgoing.root.style).toEqual({ transform: "translate(-72vw, 0vw) scale(1)" });
@@ -337,7 +335,7 @@ describe("stage view MultiSwitch", () => {
     rendered.rerender(view("outgoing"));
     const surface = rendered.container.querySelector<HTMLElement>(".webspring-app-view-surface")!;
     expect(surface.style.transform).toBe("translate3d(0px, 0px, -480px) scale(0.78) rotateY(40deg)");
-    expect(surface.style.filter).toBe("brightness(0.4)");
+    expect(surface.style.filter).toBe("");
     const out = presentations.of(".webspring-app-view-frame").at(-1)!;
     expect(out.request.animations[0]).toMatchObject({ from: "none", to: "translate(-72vw, 0vw) scale(1)" });
     await out.finish();

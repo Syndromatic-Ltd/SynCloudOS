@@ -44,6 +44,7 @@ import { runtimeFontCatalogue, type SynWareFontCatalogue } from "../SynCloudOS/A
 import { useActiveLocale, useResolvedMode } from "./serviceHooks";
 import { resolveSiteBranding, type ResolvedSiteBranding } from "../SynCloudOS/Branding/siteBranding";
 import { exposeSynCloudOS } from "../SynCloudOS/Developer/exposeSynCloudOS";
+import { installDeveloperProbe } from "../SynCloudOS/Developer/developerProbe";
 import { createSynWareBundle } from "../SynCloudOS/AppSDK/createSynWare";
 import { normalizeBundleIdentifier } from "../SynCloudOS/Identity/bundleIdentifier.mjs";
 import { captureSynWareManifest, projectRuntimeManifest, type SynWareManifestV1 } from "../SynCloudOS/AppSDK";
@@ -112,6 +113,8 @@ interface BrowserHostOptions {
   /** What the project's folders declare. Defaults to `virtual:syncloudos/project`,
    * which the Vite plugin generates; pass one to host a build without it. */
   readonly composition?: SynCloudOSProjectComposition;
+  /** Mount the OS notification banner presenter in standalone single-application mode. Defaults to true. */
+  readonly mountNotificationBanner?: boolean;
 }
 
 /** Present the primary full screen or use its declared presentation. */
@@ -415,7 +418,7 @@ function renderHost(
               {frameworkTest
                 ? <DevelopmentFrameworkTestHost {...frameworkTest} />
                 : home
-                  ? <ApplicationHost applicationId={home.primaryId} authentication={options.authentication ?? "disabled"} home={home} />
+                  ? <ApplicationHost applicationId={home.primaryId} authentication={options.authentication ?? "disabled"} home={home} mountNotificationBanner={options.mountNotificationBanner} />
                   : Shell && <Shell shell={options.shell!} shellResources={options.shellResources} authentication={options.authentication} />}
               {!home ? <SCOSAlertPresenter center={runtime.alerts} presentation={runtime.presentationTraits} /> : null}
             </RootRecoveryBoundary></RubberBandProvider>
@@ -702,6 +705,7 @@ async function mountInternal(options: ResolvedMountOptions, projectBundles: bool
         installationAbort.abort(reason);
         try { root?.unmount(); } catch (error) { errors.push(error); }
         root = undefined;
+        try { options.element.removeAttribute("data-syncloudos-host-root"); } catch { /* detached element */ }
         // Join the active disposal even when a caller disposed the runtime
         // directly. Keep its owner registered until every commit completes.
         void disposeHost(reason);
@@ -839,6 +843,13 @@ async function mountInternal(options: ResolvedMountOptions, projectBundles: bool
       prepare: () => ({ status: "ready", commit: () => recoveryWatchdog.dispose() }),
     });
     recoveryWatchdog.install();
+    const probe = installDeveloperProbe(runtime);
+    if (probe) {
+      runtime.registerDisposalParticipant({
+        id: "developer-probe",
+        prepare: () => ({ status: "ready", commit: () => probe.dispose() }),
+      });
+    }
     const exposure = exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime));
     if (exposure) {
       runtime.registerDisposalParticipant({
@@ -864,6 +875,7 @@ async function mountInternal(options: ResolvedMountOptions, projectBundles: bool
       ? (await import("../Webspring/WebspringHost")).WebspringHost
       : undefined;
     assertMountCurrent(options.element, attempt);
+    options.element.setAttribute("data-syncloudos-host-root", home ? "application" : "shell");
     root = renderHost(
       options.element,
       runtime,

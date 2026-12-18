@@ -21,8 +21,10 @@
 // Static module-relative URLs let the package build emit the original artwork.
 // Keep these as individual exports so consumers only retain the assets they use.
 import synCloudOSLogo from "../../SynCloudOSReact/Resources/SynCloudOSLogo.png?url&no-inline";
+import alertCautionIcon from "../../SynCloudOSReact/Resources/AlertCautionIcon.png?url&no-inline";
 
 export const synCloudOSLogoUrl = synCloudOSLogo;
+export const alertCautionIconUrl = alertCautionIcon;
 export const newsIconUrl = new URL("../../../public/assets/icons/system/news.png?no-inline", import.meta.url).href;
 export const webspringIconUrl = new URL("../../../public/assets/icons/system/Webspring.png?no-inline", import.meta.url).href;
 export const selectionCircleUrl = new URL("../../../public/assets/icons/system/select circle.png?no-inline", import.meta.url).href;

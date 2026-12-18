@@ -33,7 +33,7 @@ import {
 } from "react";
 import { getPageTearStubOutline, isPageBookSurfaceActive, resolvePageBookStripGeometry } from "./pageGeometry";
 import { usePage } from "./usePage";
-import { usePageCurlSurface } from "./usePageCurlSurface";
+import { usePageCurlSurface, type DrawnPage } from "./usePageCurlSurface";
 import type { PageHandle, PageProps } from "./pageTypes";
 
 function classes(...values: Array<string | false | null | undefined>) {
@@ -67,6 +67,9 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
     curlUnderside = "print-through",
     tearStubs = true,
     turnSurface,
+    surfaceCache,
+    pageKey,
+    holdOnPageSwap,
     as: Component = "div",
     preset,
     presetOverrides,
@@ -115,6 +118,8 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
   const awaitSurface = useCallback(() => awaitSurfaceRef.current(), []);
   const surfacePendingRef = useRef<() => boolean>(() => false);
   const surfacePending = useCallback(() => surfacePendingRef.current(), []);
+  const surfaceFellBackRef = useRef<() => boolean>(() => false);
+  const surfaceFellBack = useCallback(() => surfaceFellBackRef.current(), []);
   const page = usePage({
     preset,
     presetOverrides,
@@ -138,7 +143,8 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
     onTurnEnd,
     onTear,
     awaitSurface,
-    surfacePending
+    surfacePending,
+    surfaceFellBack
   });
   const isCurl = page.geometry.mode === "curl";
   // A tear rolls its sheet off the page as a curl does, drawn by the same surface.
@@ -156,10 +162,14 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
     backRef: isTear ? frontFaceRef : curlFlapRef,
     insideRef,
     underside: isTear ? "print-through" : curlUnderside,
-    subscribeFrame: page.subscribeFrame
+    subscribeFrame: page.subscribeFrame,
+    surfaceCache: surfaceCache as Map<string, DrawnPage> | undefined,
+    pageKey,
+    holdOnPageSwap
   });
   awaitSurfaceRef.current = curlSurface.whenReady;
   surfacePendingRef.current = curlSurface.pending;
+  surfaceFellBackRef.current = curlSurface.fellBack;
   const isBookTurn = page.geometry.bookTurn;
   const frontContent = front ?? children;
   const insideContent = inside;
@@ -180,11 +190,13 @@ export const PageCurlLeaf = forwardRef<PageHandle, PageProps>(function PageCurlL
   const isOpen = page.geometry.progress >= openProgress * 0.98;
   const dogEarActive = page.geometry.dogEarOpacity > 0.05;
   const peekDelta = page.preset.motion.peekDelta ?? 0.045;
-  // Past the hover peek the page is genuinely curling: it elevates above
-  // surrounding chrome and the underside ghost wakes up.
+  // Past the hover peek (or immediately for a flat-resting book leaf) the page
+  // is curling: it elevates above surrounding chrome and the facing page.
   const isCurling = isTear
     ? !page.geometry.reduced && (page.geometry.progress > 0.001 || page.geometry.torn)
-    : isCurl && !page.geometry.reduced && page.geometry.progress > restProgress + peekDelta + 0.03;
+    : isCurl && !page.geometry.reduced && (restProgress === 0
+      ? page.geometry.progress > 0.001 || page.geometry.phase === "turning" || page.geometry.phase === "dragging"
+      : page.geometry.progress > restProgress + peekDelta + 0.03);
   const bookSurfaceActive = turnSurface != null &&
     (page.geometry.edge === "left" || page.geometry.edge === "right") &&
     isPageBookSurfaceActive(page.geometry);

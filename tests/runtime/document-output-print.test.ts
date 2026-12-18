@@ -19,8 +19,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { transformSync } from "esbuild";
+import { build as viteBuild } from "vite";
 import { chromium } from "playwright";
 import { createDocumentOutputPreparation } from "../../src/SynCloudOS/Documents/DocumentOutputPreparation";
 import type { DocumentOutputPDFArtifact } from "../../src/SynCloudOS/Documents/documentOutputTypes";
@@ -68,9 +67,18 @@ describe("document output print activation", () => {
   });
 
   it("uses actual Chromium user activation and requests nothing before a user click", async () => {
-    const source = readFileSync("src/SynCloudOS/Documents/documentOutputPrint.ts", "utf8");
-    // Transpile only the owned print module; no server, application or package build.
-    const script = transformSync(source, { loader: "ts", format: "iife", globalName: "OutputPrint" }).code;
+    // Bundle only the owned print module in memory; no server, application or package build.
+    const built = await viteBuild({
+      configFile: false,
+      publicDir: false,
+      logLevel: "silent",
+      build: {
+        write: false,
+        minify: false,
+        lib: { entry: "src/SynCloudOS/Documents/documentOutputPrint.ts", formats: ["iife"], name: "OutputPrint" },
+      },
+    }) as { output: Array<{ type: string; code?: string }> }[];
+    const script = (Array.isArray(built) ? built : [built])[0].output.find(o => o.type === "chunk")!.code!;
     const pdf = await artifact();
     const browser = await chromium.launch({ headless: true });
     try {

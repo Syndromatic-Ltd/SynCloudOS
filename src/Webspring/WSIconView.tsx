@@ -89,7 +89,9 @@ function pendingFolder(app: WSApp): WSFolderItem {
 /** Where an icon is in the entrance and launch choreography. Only icons with an exit take part in a launch. */
 function iconState(launcher: WSLauncherViewController, exit: WSRadialExit | undefined): WebspringIconState {
   if (exit) {
-    if (launcher.launchPhase === "launching" || launcher.launchPhase === "staging") return "launching";
+    // Wait until the staged app is ready to present ("launching") before scattering
+    // Board icons, matching the Dial so slow loads never leave an empty screen.
+    if (launcher.launchPhase === "launching") return "launching";
     if (launcher.launchPhase === "covered") return "covered";
     if (launcher.launchPhase === "returning") return "returning";
   }
@@ -138,6 +140,17 @@ function useIconInteraction(
 ) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [focusedVisible, setFocusedVisible] = useState(false);
+  const launcherVisible = launcher.launchPhase !== "covered"
+    && (!launcher.activeAppId || launcher.launchPhase === "launching" || launcher.launchPhase === "staging");
+  useEffect(() => {
+    if (!launcherVisible) {
+      setHovered(false);
+      setFocused(false);
+      setFocusedVisible(false);
+      launcher.previewApp(null);
+    }
+  }, [launcher, launcherVisible]);
   const cancelLongPress = useRef<(() => void) | null>(null);
   const pressStart = useRef<{ x: number; y: number } | null>(null);
   const clearTimer = useCallback(() => {
@@ -160,19 +173,34 @@ function useIconInteraction(
     editing,
     hovered,
     focused,
+    focusedVisible,
     dragging: launcher.draggingItemId === itemId,
     dataProps: { "data-webspring-item-id": itemId, "data-order-index": index },
     hoverEvents: {
-      onPointerEnter() { setHovered(true); beginHover(); },
-      onPointerLeave(event: PointerEvent<HTMLButtonElement>) { setHovered(false); endHover(event); },
+      onPointerEnter(event: PointerEvent<HTMLButtonElement>) {
+        if (event.pointerType === "touch") return;
+        setHovered(true);
+        beginHover();
+      },
+      onPointerLeave(event: PointerEvent<HTMLButtonElement>) {
+        if (event.pointerType === "touch") return;
+        setHovered(false);
+        endHover(event);
+      },
     },
     onFocusChange(focus: boolean, event: FocusEvent<HTMLButtonElement>) {
       setFocused(focus);
-      if (focus) beginHover();
-      else endHover(event);
-    },
-    onDoubleClick() {
-      if (!disabled && !editing) launcher.beginEditing(itemId);
+      let visibleFocus = false;
+      if (focus) {
+        try { visibleFocus = event.currentTarget.matches(":focus-visible") || !event.currentTarget.matches(":focus"); }
+        catch { visibleFocus = true; }
+      }
+      setFocusedVisible(visibleFocus);
+      if (focus) {
+        if (visibleFocus) beginHover();
+      } else {
+        endHover(event);
+      }
     },
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
       if (event.key === "Escape" && editing) {
@@ -207,7 +235,7 @@ function useIconInteraction(
 
 /**
  * The Webspring icon view, after SpringBoard's: an app or a folder on a launcher. It launches,
- * opens folders, enters edit mode on a long press or a double-click, and drags and reorders.
+ * opens folders, enters edit mode on a long press, and drags and reorders.
  */
 export function WSIconView(props: WSIconViewProps) {
   const launcher = useWSLauncher();
@@ -246,11 +274,13 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   const loading = normalizeBundleIdentifier(launcher.openingAppId) === appId || app.state === "loading" || app.state === "launching" || normalizeBundleIdentifier(launcher.launchingAppId) === appId;
   const { editing, dragging } = interaction;
   const dropTarget = normalizeBundleIdentifier(launcher.folders.dropTargetId) === appId;
-  const selected = normalizeBundleIdentifier(launcher.hoveredAppId ?? launcher.selectedAppId) === appId;
+  const launcherVisible = launcher.launchPhase !== "covered"
+    && (!launcher.activeAppId || launcher.launchPhase === "launching" || launcher.launchPhase === "staging");
+  const effectActive = launcherVisible && (interaction.hovered || interaction.focusedVisible) && !editing && !disabled;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
 
   // A slot springs to wherever an update lays it out; the dragged icon follows the pointer's proxy, so its slot moves at once.
-  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion}><button
+  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion} layoutKey={coveredLayoutKey(launcherVisible, launcher.launchPhase)}><button
     type="button"
     {...drawing.events} {...nseControlHooks({ control: "app-icon", enabled: !disabled, highlighted: drawing.highlighted, hovered: drawing.hovered, focused: drawing.focused, selected: editing && dragging, variants: { type: "application" } })} data-nse-part="content"
     className={className ?? "webspring-board-icon"} style={jiggles ? { ...style, ...jiggleStyle(index) } : style} data-nse-style={editing ? "editing" : undefined} data-nse-state={dragging ? "dragging" : undefined}
@@ -264,7 +294,6 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
     title={disabled ? app.disabledReason : undefined}
     onFocus={(event) => { launcher.prefetchApp(app.bundleIdentifier, true); interaction.onFocusChange(true, event); }}
     onBlur={(event) => { launcher.prefetchApp(app.bundleIdentifier, false); interaction.onFocusChange(false, event); }}
-    onDoubleClick={interaction.onDoubleClick}
     onPointerDown={interaction.onPointerDown}
     onPointerMove={interaction.onPointerMove}
     onPointerUp={interaction.onPointerEnd}
@@ -275,7 +304,7 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   >
     <Artwork choreography={choreography} index={index} total={launcher.items.length} state={iconState(launcher, radialExit)} exit={radialExit}>
       <span data-nse-part="bezel" className="webspring-board-icon-well" data-nse-state={loading ? "loading" : undefined} data-nse-highlighted={dropTarget ? "" : undefined}>
-        {iconEffect ? <WSIconEffect active={(interaction.hovered || interaction.focused || selected) && !editing && !disabled} className="webspring-icon-effect" /> : null}
+        {iconEffect ? <WSIconEffect active={effectActive} className="webspring-icon-effect" /> : null}
         {dropWell && dropTarget ? <WSFolderTileView folder={pendingFolder(app)} dropTarget className="webspring-drop-well" /> : null}
         {!app.iconUrl ? <span aria-hidden="true">{app.displayName.slice(0, 1)}</span>
           : glowArtwork ? <WSIconArtwork src={app.iconUrl} />
@@ -288,21 +317,29 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   </button></LayoutView>;
 }
 
+/** An app zooming in or covering the board stops its slots laying out, as SpringBoard
+ * does under a full-screen app: a constant key stops each slot measuring itself,
+ * which forced a page restyle on every board update behind the app. */
+function coveredLayoutKey(launcherVisible: boolean, launchPhase: WSLauncherViewController["launchPhase"]): string | undefined {
+  return launcherVisible && launchPhase !== "launching" ? undefined : "covered";
+}
+
 function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit, layoutTransition, showLabel = true, className, style, onHoverStart, onHoverEnd, iconEffect, jiggle, choreography = true, folderSpinner }: IconProps & { readonly folder: WSFolderItem }) {
   const interaction = useIconInteraction(launcher, plumbing, folder.id, folder.title, false, index, launcher.items.map((item) => item.id), columns, { onHoverStart, onHoverEnd });
   const reorderMotion = useReorderMotion(layoutTransition);
   const { reducedMotion } = useNSEAnimationEnvironment();
   const { editing, dragging } = interaction;
-  const focusedId = normalizeBundleIdentifier(launcher.hoveredAppId ?? launcher.selectedAppId);
-  // A folder is selected when it, or one of its apps, is.
-  const selected = folder.id === launcher.hoveredAppId || folder.id === launcher.selectedAppId || folder.apps.some((app) => normalizeBundleIdentifier(app.bundleIdentifier) === focusedId);
+  const launcherVisible = launcher.launchPhase !== "covered"
+    && (!launcher.activeAppId || launcher.launchPhase === "launching" || launcher.launchPhase === "staging");
+  // A folder lights up while it is actively hovered or keyboard-focused on a visible launcher.
+  const effectActive = launcherVisible && (interaction.hovered || interaction.focusedVisible) && !editing;
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
   const open = launcher.folders.openFolder?.id === folder.id;
   const drawing = useNSEThemeInteraction<HTMLButtonElement>(true, true);
   const launchingIds = [launcher.openingAppId, launcher.launchingAppId].filter(Boolean).map(normalizeBundleIdentifier);
   const loading = Boolean(folderSpinner) && folder.apps.some((app) => launchingIds.includes(normalizeBundleIdentifier(app.bundleIdentifier)));
 
-  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion}><button
+  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion} layoutKey={coveredLayoutKey(launcherVisible, launcher.launchPhase)}><button
     type="button"
     {...drawing.events} {...nseControlHooks({ control: "app-icon", highlighted: drawing.highlighted, hovered: drawing.hovered, focused: drawing.focused, selected: open || dragging, variants: { type: "folder" } })} data-nse-part="content"
     className={`${className ?? "webspring-board-icon"} is-folder`} style={jiggles ? { ...style, ...jiggleStyle(index) } : style} data-nse-style={editing ? "editing" : undefined} data-nse-state={dragging ? "dragging" : undefined}
@@ -315,18 +352,17 @@ function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit
     aria-expanded={open}
     onFocus={(event) => interaction.onFocusChange(true, event)}
     onBlur={(event) => interaction.onFocusChange(false, event)}
-    onDoubleClick={interaction.onDoubleClick}
     onPointerDown={interaction.onPointerDown}
     onPointerMove={interaction.onPointerMove}
     onPointerUp={interaction.onPointerEnd}
     onPointerCancel={interaction.onPointerEnd}
     onLostPointerCapture={interaction.onPointerEnd}
     onKeyDown={interaction.onKeyDown}
-    onClick={(event) => plumbing.openFolder(folder, event.currentTarget)}
+    onClick={(event) => { if (!editing) plumbing.openFolder(folder, event.currentTarget); }}
   >
     <Artwork choreography={choreography} index={index} total={launcher.items.length} state={iconState(launcher, radialExit)} exit={radialExit}>
       <span data-nse-part="bezel" className="webspring-board-icon-well" data-nse-state={loading ? "loading" : undefined}>
-        {iconEffect ? <WSIconEffect active={(interaction.hovered || interaction.focused || selected) && !editing} className="webspring-icon-effect" /> : null}
+        {iconEffect ? <WSIconEffect active={effectActive} className="webspring-icon-effect" /> : null}
         <WSFolderTileView folder={folder} dropTarget={launcher.folders.dropTargetId === folder.id} />
         {loading ? <LoadingSpinner label={`Loading ${folder.title}`} variant="dark" /> : null}
         <Badge count={folder.badgeCount} />

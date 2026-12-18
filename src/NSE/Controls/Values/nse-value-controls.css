@@ -28,7 +28,30 @@
 :where(:scope):is([data-nse-control="slider"][data-nse-slider-type="circular"]) [data-nse-part="circular-body"]{position:relative;display:inline-block;inline-size:34px;block-size:34px;border:1px solid currentColor;border-radius:50%;touch-action:none}[data-nse-control="slider"][data-nse-slider-type="circular"] [data-nse-part="circular-body"]:focus-visible,
 :where(:scope):is([data-nse-control="slider"][data-nse-slider-type="circular"]) [data-nse-part="circular-body"]:focus-visible{outline:2px solid Highlight;outline-offset:2px}[data-nse-control="slider"][data-nse-slider-type="circular"] [data-nse-part="knob"],
 :where(:scope):is([data-nse-control="slider"][data-nse-slider-type="circular"]) [data-nse-part="knob"]{position:absolute;inset-inline-start:50%;inset-block-start:50%;inline-size:2px;block-size:42%;border-radius:1px;transform-origin:50% 100%;transform:translate(-50%,-100%) rotate(var(--nse-circular-angle))}[data-nse-control="stepper"]>[data-nse-part="bezel"] button,
-:where(:scope):is([data-nse-control="stepper"])>[data-nse-part="bezel"] button{inline-size:19px;min-block-size:12px}[data-nse-control="level-indicator"],
+:where(:scope):is([data-nse-control="stepper"])>[data-nse-part="bezel"] button{inline-size:19px;min-block-size:12px}
+[data-nse-control="stepper"][data-nse-orientation="horizontal"]>[data-nse-part="bezel"],
+:where(:scope):is([data-nse-control="stepper"][data-nse-orientation="horizontal"])>[data-nse-part="bezel"] {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: stretch;
+  inline-size: 94px;
+  block-size: 44px;
+  min-block-size: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+[data-nse-control="stepper"][data-nse-orientation="horizontal"]>[data-nse-part="bezel"]>button,
+:where(:scope):is([data-nse-control="stepper"][data-nse-orientation="horizontal"])>[data-nse-part="bezel"]>button {
+  flex: 1 1 50%;
+  inline-size: 47px;
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+[data-nse-control="level-indicator"],
 :where(:scope):is([data-nse-control="level-indicator"]){min-block-size:18px}
 
 /* Linear-slider mechanics are appearance-neutral. Themes own only paint/resources

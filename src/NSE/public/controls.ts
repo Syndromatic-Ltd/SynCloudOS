@@ -35,6 +35,12 @@ export { NSESlider } from "../Controls/Values/NSESlider";
 export type { NSESliderProps } from "../Controls/Values/valueControlTypes";
 export { NSESegmentedControl } from "../Controls/Values/NSESegmentedControl";
 export type { NSESegmentedControlProps, NSESegmentedItem, NSESegmentedSelection, NSESegmentStyle } from "../Controls/Values/valueControlTypes";
+export { NSEPickerView } from "../Controls/Values/NSEPickerView";
+export type { NSEPickerViewComponent, NSEPickerViewDetentEvent, NSEPickerViewHandle, NSEPickerViewProps, NSEPickerViewRow } from "../Controls/Values/NSEPickerView";
+export { GroupedRow } from "../Controls/Selection/GroupedRow";
+export type { GroupedRowProps } from "../Controls/Selection/GroupedRow";
+export { GroupedRows } from "../Controls/Selection/GroupedRows";
+export type { GroupedRowsEdge, GroupedRowsProps } from "../Controls/Selection/GroupedRows";
 export type { NSEMetalSurfaceProps } from "../Material";
 
 
@@ -47,6 +53,7 @@ export {
 } from "../Controls/Buttons/NSEButton";
 export type {
   NSEBezelStyle,
+  NSEButtonAlignment,
   NSEButtonControlSize,
   NSEButtonProps,
   NSEButtonType,

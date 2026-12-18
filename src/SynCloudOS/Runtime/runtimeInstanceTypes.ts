@@ -686,6 +686,8 @@ export interface SynCloudOSLaunchServices extends RuntimeOwnedService {
   }): SynCloudOSLaunchHistoryRecord;
   completeMultiSwitch(switchId: string): boolean;
   completeLaunchStage(launchTransitionId: string, appId?: string | null, completionSource?: "frame" | "fallback"): boolean;
+  /** Holds staged launches (their windows paint, the launch waits) until the returned release is called. */
+  holdLaunchStages(): () => void;
   completeLaunchCover(launchTransitionId: string, appId?: string | null, completionSource?: "animation" | "fallback"): boolean;
 }
 export interface SynCloudOSNotificationCenter extends RuntimeOwnedService {
@@ -809,6 +811,8 @@ export interface SynCloudOSWebspringStateController extends RuntimeOwnedService 
   refresh(): void;
   returnToWebspring(): void;
   completeLaunchStage(launchTransitionId: string, appId?: string | null): boolean;
+  /** Holds staged launches while the boot screen covers the stage; see the launch service's. */
+  holdLaunchStages(): () => void;
   completeLaunchCover(launchTransitionId: string, appId?: string | null): boolean;
   completeReturnRole(returnTransitionId: string, role: string): boolean;
   isLaunchSuppressed(): boolean;

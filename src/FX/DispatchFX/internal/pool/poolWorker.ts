@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { loadWorkerChunk } from "./loadWorkerChunk.mjs";
+import { platformDispatchClosure } from "./platformClosures";
 import {
   collectTransferables,
   deepFreezeWorkerValue,
@@ -61,7 +62,8 @@ export function createPoolWorkerHandler(
       try {
         const mod = await loadChunk(job.chunkURL);
         const table = mod.__dfxClosures ?? mod.closures;
-        const fn = table?.[job.closureId];
+        // A platform chunk registers its closures as it loads instead of exporting them.
+        const fn = table?.[job.closureId] ?? platformDispatchClosure(job.closureId);
         if (typeof fn !== "function") {
           throw new Error(`DispatchFX worker closure "${job.closureId}" not found in "${job.chunkURL}"`);
         }

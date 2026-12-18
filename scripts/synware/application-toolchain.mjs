@@ -35,7 +35,13 @@ export function createApplicationToolchain() {
   return {
     config: decorators.config,
     api: decorators.api,
-    transform: hot.transform,
+    transform(code, id) {
+      const hotResult = hot.transform.call(this, code, id);
+      const nextCode = (typeof hotResult === "string" ? hotResult : hotResult?.code) ?? code;
+      const lowered = decorators.transform.call(this, nextCode, id);
+      if (lowered) return lowered;
+      return hotResult;
+    },
     acceptsHotUpdate: hot.acceptsHotUpdate,
   };
 }

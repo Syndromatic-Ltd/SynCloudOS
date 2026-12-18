@@ -22,7 +22,7 @@ import type { CSSProperties, ElementType, ReactNode } from "react";
 
 export type SmoothSurfaceRadius = "none" | "xs" | "sm" | "md" | "lg" | "xl" | "xxl" | "app" | "pill" | number;
 
-export type SmoothSurfaceCurve = "arc" | "squircle" | "superellipse" | "clothoid";
+export type SmoothSurfaceCurve = "arc" | "squircle" | "continuous" | "superellipse" | "clothoid";
 
 export type SmoothSurfaceFocus = "none" | "ring" | "within" | "inset";
 

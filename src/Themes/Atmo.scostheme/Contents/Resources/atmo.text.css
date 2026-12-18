@@ -106,7 +106,7 @@
 :scope [data-nse-part="cancel"]:where([data-nse-control="search-field"]>[data-nse-part="bezel"]>*)[data-nse-part="cancel"],
 :scope:is([data-nse-part="cancel"]:where([data-nse-control="search-field"]>[data-nse-part="bezel"]>*)[data-nse-part="cancel"]),
 :scope[data-nse-part="cancel"]:where([data-nse-control="search-field"]>[data-nse-part="bezel"]>*)[data-nse-part="cancel"] {
-  background-image:var(--nse-image-search-field-cancel, image-set(url("./controls/search-field-cancel.svg") 1x, url("./controls/search-field-cancel@2x.svg") 2x));
+  background-image:var(--nse-image-search-field-cancel, image-set(url("./controls/search-field-cancel.svg?no-inline") 1x, url("./controls/search-field-cancel@2x.svg?no-inline") 2x));
   /* Atmo paints the cross, so the framework's fallback glyph stays unseen. */
   color:transparent;
 }

@@ -35,6 +35,7 @@ export {
 export { resolveNSEFocusReturnTarget, isWithinNSEFocusOrigin } from "./Focus/focusOrigin";
 export { isNSEDOMNode, isNSEDOMElement, isNSEHTMLElement } from "./Focus/domRealm";
 export { PresentingDocumentContext } from "./Overlays/presentingDocument";
+export { useNSEModalOcclusion } from "./Overlays/modalOcclusion";
 
 export { AlertSurface } from "./Components/NSEAlertSurface";
 
@@ -78,6 +79,7 @@ export { WindowTitlebarView } from "./Windows/WindowTitlebarView";
 export { TitlebarGlyphButton } from "./Windows/TitlebarGlyphButton";
 export type { WindowTitlebarSlots } from "./Windows/windowTitlebarContext";
 export { nseTopBarGlyphs } from "./Windows/Chrome/topBarAssets";
+export { useNSEBackGesture } from "./Navigation/backGestureCoordinator";
 
 // Application lifetime and ownership primitives shared with Webspring's WSApplication host.
 export { ObjectLifetime, assertFrameworkConstructedApplication } from "./Application/objectLifetime";

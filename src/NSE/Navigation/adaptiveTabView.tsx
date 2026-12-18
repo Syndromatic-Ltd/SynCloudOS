@@ -5,13 +5,15 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { isNSEDOMNode } from "../Focus/domRealm";
+import { isNSEDOMNode, isNSEHTMLElement } from "../Focus/domRealm";
 import { useNSEAppearance } from "../Appearance/NSEAppearanceProvider";
 import { WindowLayoutContext, useNSEWindowChromeElement } from "../Layout/windowObstructions";
+import { WindowTitleSlotContext } from "../Windows/windowTitlebarContext";
 import { useNSEViewSafeArea } from "../Layout/useNSESafeArea";
 import { useContext, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { NSEOutlineView } from "../DataViews/Outline/NSEOutlineView";
 import { NSESplitView } from "../DataViews/Split/NSESplitView";
+import { nseSplitViewLayout } from "../DataViews/Split/NSESplitViewController";
 import { NSETableCellView } from "../DataViews/Table/NSETableCellView";
 import { TabBar, TabBarOverflowList } from "./TabBar";
 import { TabBarMoreDestinationId } from "./TabBarController";
@@ -21,7 +23,21 @@ import type { NSETabViewController } from "./NSETabViewController";
 import type { NSENavigationIcon } from "./navigationTypes";
 import { tabViewProjection } from "./tabViewInternals";
 import "./adaptiveTabView.css";
-import { useNSECompactMoreTitle } from "./compactMoreTitle";
+import { useNSECompactMoreTitle, useNSEMoreTitle } from "./compactMoreTitle";
+import { useNSEControllerNavigationChrome } from "./NSEApplicationNavigationChrome";
+import {
+  nseNavigationPaneAttributes,
+  nseNavigationTransitionAttributes,
+  useNSENavigationTransition,
+  useNSENavigationTransitionAnimation,
+  type NSENavigationTransitionDirection,
+} from "./nseNavigationTransition";
+
+const morePage = "more";
+const detailPage = (identifier: string) => `detail:${identifier}`;
+// The More list and its overflow destinations form a hierarchy; every other change is a peer tab switch.
+const moreDirection = (from: string, to: string): NSENavigationTransitionDirection | null =>
+  from === morePage && to.startsWith("detail:") ? "push" : from.startsWith("detail:") && to === morePage ? "pop" : null;
 
 /** @internal Plain source-list data; view controllers stay with the tab view items. */
 export interface AdaptiveTabOutlineItem {
@@ -40,6 +56,16 @@ const minimumRailContentWidth = 360;
 const maximumRailHeight = 480;
 const sidebarMinimumWidth = 768;
 
+// An adaptive tab controller only owns the window's sidebar rail when no enclosing split view owns it.
+function isOutermostSidebarOwner(controller: NSETabViewController, root: unknown): boolean {
+  if (controller === root) return true;
+  for (let parent = controller.parent; parent; parent = parent.parent) {
+    if (nseSplitViewLayout in parent) return false;
+    if (parent === root) return true;
+  }
+  return false;
+}
+
 /** @internal The sidebar-adaptable theme projection of NSTabViewController's items. */
 export function AdaptiveTabView({ controller, scope }: { readonly controller: NSETabViewController; readonly scope: string }) {
   const { theme } = useNSEAppearance();
@@ -47,6 +73,7 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
   const chrome = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLDivElement>(null);
   const layout = useContext(WindowLayoutContext);
+  const titleSlot = useContext(WindowTitleSlotContext);
   const safeArea = useNSEViewSafeArea(root);
   const [allocation, setAllocation] = useState<Bounds | null>(null);
   const traits = controller.traitCollection.presentation;
@@ -80,8 +107,42 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
   const moreListOpen = compact && modelSnapshot?.activeTabId === TabBarMoreDestinationId
     && modelSnapshot.moreStack?.currentDestinationId === TabBarMoreDestinationId;
   useNSECompactMoreTitle(controller.view.window, Boolean(moreListOpen), root);
+  const moreTitle = useNSEMoreTitle();
+  const inMoreDetail = Boolean(
+    compact
+    && model
+    && modelSnapshot?.activeTabId === TabBarMoreDestinationId
+    && !moreListOpen
+    && selected,
+  );
+  const returnToMore = useCallback(() => {
+    void model?.openOverflow();
+  }, [model]);
+  useNSEControllerNavigationChrome(inMoreDetail && selected ? {
+    ownerId: `tab-more:${scope}`,
+    title: selected.label,
+    back: { label: moreTitle, onActivate: returnToMore },
+  } : null);
+  // The More stack leads the tab selection by a render when a row is chosen, so it names the detail page.
+  const stackDestination = modelSnapshot?.moreStack?.currentDestinationId;
+  const pageKey = !compact || !model || !modelSnapshot ? null
+    : moreListOpen ? morePage
+    : stackDestination && modelSnapshot.overflowDestinationIds.includes(stackDestination) ? detailPage(stackDestination)
+    : inMoreDetail && selected ? detailPage(selected.identifier)
+    : `tab:${modelSnapshot.activeTabId}`;
+  const [moreTransition, finishMoreTransition] = useNSENavigationTransition(pageKey, moreDirection);
+  const morePanelId = getNSETabBarPanelId(scope, TabBarMoreDestinationId);
+  const findPage = useCallback((key: string) => {
+    const id = key === morePage ? morePanelId : key.startsWith("detail:") ? getNSETabBarPanelId(scope, key.slice("detail:".length)) : null;
+    const element = id ? root.current?.ownerDocument.getElementById(id) : null;
+    return element && root.current?.contains(element) && isNSEHTMLElement(element) ? element : null;
+  }, [morePanelId, scope]);
+  useNSENavigationTransitionAnimation(moreTransition, findPage, finishMoreTransition, controller.traitCollection.reducedMotion);
+  const movingPage = (identifier: string) => moreTransition !== null
+    && (moreTransition.from === detailPage(identifier) || moreTransition.to === detailPage(identifier));
   const visited = useRef(new Set<string>());
   if (selected) visited.current.add(selected.identifier);
+  if (pageKey?.startsWith("detail:")) visited.current.add(pageKey.slice("detail:".length));
   const navigationHadFocus = useRef(false);
 
   useLayoutEffect(() => {
@@ -108,6 +169,51 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
   useLayoutEffect(() => {
     if (selected) outline.select([selected.identifier]);
   }, [outline, selected?.identifier]);
+
+  // Report desktop sidebar width to the metal title bar just like a root NSESplitViewController (#30),
+  // but never overwrite an enclosing NSESplitViewController's sidebar rail when nested inside a split view.
+  const ownsSidebarWidth = titleSlot != null && isOutermostSidebarOwner(controller, titleSlot.root);
+  const publishSidebarWidth = ownsSidebarWidth ? titleSlot.setSidebarWidth : undefined;
+  const publishedSidebarWidth = useRef(false);
+  useLayoutEffect(() => {
+    if (!publishSidebarWidth) return undefined;
+    if (renderer !== "source-list-content") {
+      if (publishedSidebarWidth.current) {
+        publishedSidebarWidth.current = false;
+        publishSidebarWidth(undefined);
+      }
+      return undefined;
+    }
+    const element = sidebar.current;
+    if (!element) {
+      publishedSidebarWidth.current = true;
+      publishSidebarWidth(264);
+      return () => {
+        if (publishedSidebarWidth.current) {
+          publishedSidebarWidth.current = false;
+          publishSidebarWidth(undefined);
+        }
+      };
+    }
+    const report = () => {
+      const width = element.getBoundingClientRect().width || element.offsetWidth || 264;
+      publishedSidebarWidth.current = width > 0.01;
+      publishSidebarWidth(width > 0.01 ? width : undefined);
+    };
+    report();
+    const stopLayout = layout ? layout.observeElement(element, report) : undefined;
+    const Observer = !stopLayout ? element.ownerDocument.defaultView?.ResizeObserver : undefined;
+    const observer = Observer ? new Observer(report) : null;
+    observer?.observe(element);
+    return () => {
+      stopLayout?.();
+      observer?.disconnect();
+      if (publishedSidebarWidth.current) {
+        publishedSidebarWidth.current = false;
+        publishSidebarWidth(undefined);
+      }
+    };
+  }, [layout, publishSidebarWidth, renderer]);
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -145,15 +251,19 @@ export function AdaptiveTabView({ controller, scope }: { readonly controller: NS
       defaultSidebarWidth={264}
       minSidebarWidth={208} maxSidebarWidth={460}
       resizable={renderer === "source-list-content"} bookRegions={adaptive ? bookRegions : null}>
-      <div className="nse-adaptive-tab-content">
+      <div className="nse-adaptive-tab-content" {...nseNavigationTransitionAttributes(moreTransition)}>
         {controller.tabViewItems.filter(item => visited.current.has(item.identifier)).map(item => <div key={item.identifier}
-          className="nse-adaptive-tab-panel" hidden={item !== selected || moreListOpen} inert={item !== selected || moreListOpen}
+          className="nse-adaptive-tab-panel" hidden={moreTransition !== null ? !movingPage(item.identifier) : (item !== selected || moreListOpen)}
+          inert={item !== selected || moreListOpen || (moreTransition !== null && moreTransition.to !== detailPage(item.identifier))}
+          {...nseNavigationPaneAttributes(moreTransition, detailPage(item.identifier))}
           role={compact ? "tabpanel" : undefined} data-nse-role={compact ? "tabpanel" : undefined} id={getNSETabBarPanelId(scope, item.identifier)}
           aria-labelledby={compact ? getNSETabBarTabId(scope, item.identifier) : undefined}>
           <item.viewController.view />
         </div>)}
         {model && compact && modelSnapshot && modelSnapshot.overflowDestinationIds.length > 0
-          ? <TabBarOverflowList controller={model} aria-label={controller.title ?? "Tabs"} idScope={scope} />
+          ? <TabBarOverflowList controller={model} aria-label={controller.title ?? "Tabs"} idScope={scope}
+            retainOverflowPage={moreTransition?.from === morePage}
+            panelAttributes={nseNavigationPaneAttributes(moreTransition, morePage)} />
           : null}
       </div>
     </NSESplitView>

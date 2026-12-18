@@ -256,23 +256,33 @@ void main() {
   vec3 frontNormal = vNormal;
   vec4 front = texture(uFront, vUv);
   vec3 ink = front.a > 0.001 ? front.rgb / front.a : vec3(1.0);
+  float paperLuma = dot(uPaper, vec3(0.299, 0.587, 0.114));
+  float darkFactor = 1.0 - smoothstep(0.25, 0.55, paperLuma);
+  float lifted = smoothstep(0.0, uBands.x, vHeight);
   vec3 colour;
   float alpha;
   if (c >= 0.0) {
     // The printed side, falling into shade as it rolls away towards the crest.
     float diffuse = clamp(dot(frontNormal, light) / light.z, 0.0, 1.0);
-    float shade = mix(0.38, 1.0, pow(diffuse, 1.25));
+    float frontMin = mix(0.34, 0.16, darkFactor);
+    float frontExp = mix(1.25, 1.45, darkFactor);
+    float shade = mix(frontMin, 1.0, pow(diffuse, frontExp));
     colour = ink * shade;
     alpha = front.a;
   } else {
     // The underside: thin paper, its own print reading back to front through
     // it. Dark where it turns edge on at the crest, brightest where it faces
-    // the reader, with a soft sheen between.
+    // the reader, with a soft matte-paper sheen across the curved roll.
     vec3 normal = -frontNormal;
     float diffuse = clamp(dot(normal, light) / light.z, 0.0, 1.0);
-    float shade = mix(0.66, 0.99, pow(diffuse, 0.7));
+    float backMin = mix(0.62, 0.34, darkFactor);
+    float backMax = mix(1.0, 1.32, darkFactor);
+    float backExp = mix(0.72, 0.85, darkFactor);
+    float shade = mix(backMin, backMax, pow(diffuse, backExp));
     vec3 halfway = normalize(light + vec3(0.0, 0.0, 1.0));
-    float sheen = pow(max(dot(normal, halfway), 0.0), 30.0) * 0.03;
+    float ndh = max(dot(normal, halfway), 0.0);
+    float sheen = pow(ndh, mix(28.0, 18.0, darkFactor)) * mix(0.035, 0.15, darkFactor)
+                + pow(ndh, 5.0) * mix(0.0, 0.08, darkFactor);
     vec3 paper;
     if (uPrintThrough > 0.5) {
       paper = uPaper * vec3(0.985, 0.988, 0.995);
@@ -282,15 +292,26 @@ void main() {
       paper = back.a > 0.001 ? back.rgb / back.a : uPaper;
       alpha = back.a;
     }
-    colour = paper * mix(vec3(1.0), ink, uPrint) * shade + sheen;
+    // Print shows through, and specular sheen appears, only while the paper is
+    // lifted into the light; lying flat on the next page it matches the DOM
+    // page pixel-for-pixel so handoff never flashes. For single-page print-through
+    // undersides, interpolate toward the front texture instead of multiplying so
+    // dark-mode ruled/textured paper stays dark with subtle print-through.
+    vec3 printed = uPrintThrough > 0.5
+      ? mix(paper, ink, uPrint * lifted)
+      : paper * mix(vec3(1.0), ink, uPrint * lifted);
+    colour = printed * mix(1.0, shade, lifted) + sheen * lifted;
   }
   // The lifted paper's shadow darkens the paper lying on the page, fading out
   // as the paper itself lifts, so it never meets the roll in a hard line.
-  colour *= 1.0 - shadowAt(gl_FragCoord.xy) * (1.0 - smoothstep(0.0, uBands.x, vHeight));
+  colour *= 1.0 - clamp(shadowAt(gl_FragCoord.xy), 0.0, 0.95) * (1.0 - lifted);
   // The torn edge shows the paper's pale fibres, whatever is printed there.
   colour = mix(colour, min(uPaper * 1.04 + 0.02, vec3(1.0)), rim * 0.85);
-  // Soften the paper's cut edges, which the roll turns towards the viewer.
+  // Soften the paper's cut edges, which the roll turns towards the viewer,
+  // and catch a faint paper-thickness rim on dark lifted sheets so the
+  // silhouette separates cleanly against dark paper and dark chrome.
   float edge = min(min(vPage.x, vPage.y), min(uSize.x - vPage.x, uSize.y - vPage.y));
+  colour += vec3((1.0 - smoothstep(0.0, 2.2, edge)) * lifted * darkFactor * 0.1);
   alpha *= clamp(edge / max(fwidth(edge), 1e-4) + 0.5, 0.0, 1.0) * coverage * uOpacity;
   float shade = contact * (1.0 - alpha);
   outColour = vec4(colour * alpha, alpha + shade);
@@ -306,8 +327,8 @@ void main() {
   gl_Position = vec4(corner, uDepth, 1.0);
 }`;
 
-// A separable Gaussian per band: 25 taps each, spaced so they span three of
-// that band's deviations.
+// A separable Gaussian per band: 13 taps each, spaced so they span three of
+// that band's deviations (2x fewer texture lookups on mobile tile GPUs).
 const blurFragmentSource = `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
@@ -318,8 +339,8 @@ out vec4 outColour;
 void main() {
   vec3 total = vec3(0.0);
   float weights = 0.0;
-  for (int i = -12; i <= 12; i++) {
-    float weight = exp(-float(i * i) / 32.0);
+  for (int i = -6; i <= 6; i++) {
+    float weight = exp(-float(i * i) / 8.0);
     vec3 offset = uSpacing * float(i);
     total.r += texture(uSource, vUv + uDirection * offset.r).r * weight;
     total.g += texture(uSource, vUv + uDirection * offset.g).g * weight;
@@ -338,7 +359,7 @@ uniform vec3 uShadowWeights;
 in vec2 vUv;
 out vec4 outColour;
 void main() {
-  outColour = vec4(0.0, 0.0, 0.0, dot(texture(uShadow, vUv).rgb, uShadowWeights));
+  outColour = vec4(0.0, 0.0, 0.0, clamp(dot(texture(uShadow, vUv).rgb, uShadowWeights), 0.0, 0.94));
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -384,14 +405,16 @@ const SHADOW_SCALE = 0.25;
  * shadow pales with it.
  */
 const SHADOW_BANDS = Object.freeze([0.012, 0.06, 0.2] as const);
-const SHADOW_PENUMBRA = 0.16;
+const SHADOW_PENUMBRA = 0.17;
 /** How dark each band's shadow falls on the page beneath, the curl lifted from it. */
-const SHADOW_DARKNESS = Object.freeze([0.55, 0.48, 0.36] as const);
+const SHADOW_DARKNESS = Object.freeze([0.64, 0.54, 0.4] as const);
+const DARK_SHADOW_DARKNESS = Object.freeze([0.95, 0.88, 0.72] as const);
 /**
  * How dark each band's shadow falls on the curling page itself: paper rolled
  * back over its own page shades it deeply, as a hand-held leaf does.
  */
-const SELF_SHADOW_DARKNESS = Object.freeze([0.85, 0.8, 0.7] as const);
+const SELF_SHADOW_DARKNESS = Object.freeze([0.88, 0.82, 0.72] as const);
+const DARK_SELF_SHADOW_DARKNESS = Object.freeze([0.96, 0.92, 0.82] as const);
 /**
  * The shadow light sits this far up and to the left of the camera, as a share
  * of the camera's distance, so shadows fall just below and right of the paper.
@@ -428,22 +451,34 @@ export class PageCurlRenderer {
   #frontSource: TexImageSource | null = null;
   #backSource: TexImageSource | null = null;
   #disposed = false;
+  readonly #onContextLostListener: (event: Event) => void;
 
   /** Returns null where WebGL 2 is unavailable; the CSS curl then stands in. */
-  static create(canvas: HTMLCanvasElement): PageCurlRenderer | null {
+  static create(canvas: HTMLCanvasElement, onContextLost?: () => void): PageCurlRenderer | null {
     if (typeof WebGL2RenderingContext === "undefined") return null;
-    const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true, depth: true });
-    if (!gl) return null;
+    const gl = canvas.getContext("webgl2", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: true,
+      depth: true,
+      powerPreference: "high-performance",
+    });
+    if (!gl || gl.isContextLost()) return null;
     try {
-      return new PageCurlRenderer(canvas, gl);
+      return new PageCurlRenderer(canvas, gl, onContextLost);
     } catch {
       return null;
     }
   }
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, onContextLost?: () => void) {
     this.#canvas = canvas;
     this.#gl = gl;
+    this.#onContextLostListener = (event: Event) => {
+      event.preventDefault();
+      if (!this.#disposed) onContextLost?.();
+    };
+    canvas.addEventListener("webglcontextlost", this.#onContextLostListener);
     this.#paper = link(gl, paperVertexSource, paperFragmentSource, [
       "uSize", "uBend", "uNormal", "uRadius", "uSweep", "uFocal", "uDepthRange", "uCanvas",
       "uPass", "uLight", "uFront", "uBack", "uPrint", "uPrintThrough", "uPaper",
@@ -508,9 +543,9 @@ export class PageCurlRenderer {
   #ensureMesh(size: PageSize) {
     if (this.#meshSize && this.#meshSize.width === size.width && this.#meshSize.height === size.height) return;
     const gl = this.#gl;
-    // Dense enough that the roll stays round on a large page.
-    const columns = Math.max(24, Math.min(160, Math.round(size.width / 7)));
-    const rows = Math.max(24, Math.min(200, Math.round(size.height / 7)));
+    // Dense enough that the roll stays round while keeping vertex count fast on mobile GPUs.
+    const columns = Math.max(24, Math.min(84, Math.round(size.width / 9)));
+    const rows = Math.max(24, Math.min(100, Math.round(size.height / 9)));
     const vertices = new Float32Array((columns + 1) * (rows + 1) * 2);
     let offset = 0;
     for (let row = 0; row <= rows; row += 1) {
@@ -567,8 +602,8 @@ export class PageCurlRenderer {
     const gl = this.#gl;
     const [, scratch] = this.#shadowTextures;
     const u = this.#blur.uniforms;
-    // The shader's 25 taps, spaced at σ/4, reach three deviations either side.
-    const [r, g, b] = sigmas.map((sigma) => Math.max(sigma / 4, 0.25));
+    // The shader's 13 taps, spaced at σ/2, reach three deviations either side.
+    const [r, g, b] = sigmas.map((sigma) => Math.max(sigma / 2, 0.25));
     gl.useProgram(this.#blur.program);
     gl.uniform1f(u.uDepth!, 0);
     gl.uniform1i(u.uSource!, 0);
@@ -592,7 +627,15 @@ export class PageCurlRenderer {
     const tear = frame.tear ?? null;
     const cssWidth = size.width + margin.left + margin.right;
     const cssHeight = size.height + margin.top + margin.bottom;
-    const ratio = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2);
+    const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    const maxDim = Math.max(2048, Math.min(
+      Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 4096,
+      Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096,
+    ));
+    // Phone-sized canvases draw at the screen's own density; large ones stop at 2x.
+    const baseRatio = Math.min(dpr, cssWidth * cssHeight > 450_000 ? 2 : 3);
+    const limitRatio = Math.min(baseRatio, maxDim / Math.max(1, cssWidth), maxDim / Math.max(1, cssHeight));
+    const ratio = Math.max(0.5, limitRatio);
     const width = Math.max(1, Math.round(cssWidth * ratio));
     const height = Math.max(1, Math.round(cssHeight * ratio));
     if (this.#canvas.width !== width || this.#canvas.height !== height) {
@@ -610,8 +653,10 @@ export class PageCurlRenderer {
     const sheetShown = opacity > 0.001;
     const strength = sheetShown ? Math.max(0, Math.min(1, frame.shadowStrength)) : 0;
     const bands = SHADOW_BANDS.map((share) => share * diagonal) as unknown as readonly [number, number, number];
-    const weights = SHADOW_DARKNESS.map((darkness) => darkness * strength) as unknown as readonly [number, number, number];
-    const selfWeights = SELF_SHADOW_DARKNESS.map((darkness) => darkness * strength) as unknown as readonly [number, number, number];
+    const paperLuma = 0.299 * this.#paperColour[0] + 0.587 * this.#paperColour[1] + 0.114 * this.#paperColour[2];
+    const darkFactor = Math.max(0, Math.min(1, (0.55 - paperLuma) / 0.3));
+    const weights = SHADOW_DARKNESS.map((lightDarkness, index) => (lightDarkness + (DARK_SHADOW_DARKNESS[index]! - lightDarkness) * darkFactor) * strength) as unknown as readonly [number, number, number];
+    const selfWeights = SELF_SHADOW_DARKNESS.map((lightDarkness, index) => (lightDarkness + (DARK_SELF_SHADOW_DARKNESS[index]! - lightDarkness) * darkFactor) * strength) as unknown as readonly [number, number, number];
 
     const paper = this.#paper.uniforms;
     gl.useProgram(this.#paper.program);
@@ -741,6 +786,9 @@ export class PageCurlRenderer {
     gl.deleteTexture(this.#back);
     for (const texture of this.#shadowTextures) gl.deleteTexture(texture);
     gl.deleteFramebuffer(this.#framebuffer);
+    this.#canvas.removeEventListener("webglcontextlost", this.#onContextLostListener);
+    const allowRestore = (event: Event) => event.preventDefault();
+    this.#canvas.addEventListener("webglcontextlost", allowRestore, { once: true });
     gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }

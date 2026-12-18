@@ -6,7 +6,7 @@ A theme draws controls through these hooks only: `[data-nse-control]`, `[data-ns
 
 Each hook is also mirrored on its element as a class token beginning `nse:`, and the build rewrites hook selectors to those classes so the browser can index them. The classes are private and may change without notice: write the attributes, and never select on the classes.
 
-Contract version 1: 72 controls, 48 colours.
+Contract version 1: 73 controls, 48 colours.
 
 ## Controls
 
@@ -26,7 +26,7 @@ Contract version 1: 72 controls, 48 colours.
 ### `board`
 
 - Parts: `accessory`, `background`, `button`, `content`, `group`, `header`
-- States: `selected`, `state=ready`
+- States: `selected`, `state=ready`, `state=waiting`
 - Variants:
   - `data-nse-presentation`: `idle`
   - `data-nse-role`: `launcher`, `page-controls`
@@ -63,8 +63,10 @@ Contract version 1: 72 controls, 48 colours.
 - Parts: `alignment-glyph`, `arrow`, `background`, `bezel`, `cancel`, `cell`, `choose`, `colour-chip`, `content`, `effect-colour`, `effect-colour-face`, `effect-glyph`, `field`, `image`, `indicator`, `label`, `path-item`, `tab-icon`, `title`, `title-measurement`
 - States: `enabled=false`, `focused`, `highlighted`, `hovered`, `selected`, `state=mixed`, `state=off`, `state=on`, `tracking=false`, `tracking=true`
 - Variants:
+  - `data-nse-alignment`: `centre`, `justified`, `left`, `natural`, `right`
   - `data-nse-appearance-name`: `dark`, `light`
-  - `data-nse-bezel-style`: `disclosure`, `rounded`, `texturedRounded`
+  - `data-nse-bezel-style`: `disclosure`, `inline`, `rounded`, `texturedRounded`
+  - `data-nse-bordered`: `false`
   - `data-nse-button-type`: `momentaryPushIn`, `pushOnPushOff`, `switch`, `toggle`
   - `data-nse-chrome`: `hud`
   - `data-nse-content-tint`: `true`
@@ -76,7 +78,7 @@ Contract version 1: 72 controls, 48 colours.
   - `data-nse-key-equivalent`: ``, ``
   - `data-nse-position`: `leading`, `trailing`
   - `data-nse-role`: `archive-action`, `back`, `close`, `current`, `default`, `ground`, `ink`, `minimise`, `sign-in`, `zoom`
-  - `data-nse-style`: `edited`
+  - `data-nse-style`: `bar`, `edited`
 
 ### `chronosphere`
 
@@ -86,7 +88,7 @@ Contract version 1: 72 controls, 48 colours.
   - `data-nse-material`: `paper`
   - `data-nse-position`: `past`, `present`
   - `data-nse-revealed`: `true`
-  - `data-nse-role`: `archive`, `caption`, `current-version`, `details`, `grid`, `preparation`, `signal`, `stack`, `time-navigation`, `timeline`
+  - `data-nse-role`: `archive`, `caption`, `current-version`, `grid`, `preparation`, `signal`, `stack`, `time-navigation`, `timeline`
   - `data-nse-style`: `grid`, `preparation`, `stack`
 
 ### `clip-view`
@@ -286,6 +288,7 @@ Contract version 1: 72 controls, 48 colours.
 - Parts: `background`, `disclosure`, `group`, `group-row`, `label`, `loading`, `row`, `separator`, `sidebar`
 - States: `enabled=false`, `selected`
 - Variants:
+  - `data-nse-draws-background`: `false`
   - `data-nse-expanded`: `false`, `true`
   - `data-nse-role`: `children`
   - `data-nse-selection-highlight-style`: `regular`, `sourceList`
@@ -321,6 +324,11 @@ Contract version 1: 72 controls, 48 colours.
 - States: none
 - Variants:
   - `data-nse-style`: `standard`
+
+### `picker-view`
+
+- Parts: `background`, `column`, `effects`, `lens`, `row`, `well`, `wheel`
+- States: `selected`
 
 ### `pop-up-button`
 
@@ -369,7 +377,7 @@ Contract version 1: 72 controls, 48 colours.
 
 ### `quick-switch`
 
-- Parts: `background`, `bezel`, `content`, `leading`, `trailing`
+- Parts: `backdrop`, `background`, `bezel`, `content`, `leading`, `trailing`
 - States: none
 
 ### `route-picker-view`
@@ -458,7 +466,7 @@ Contract version 1: 72 controls, 48 colours.
 
 ### `sheet`
 
-- Parts: `content`, `surface`, `title`
+- Parts: `backdrop`, `content`, `handle`, `indicator`, `sheet`, `surface`, `title`
 - States: none
 - Variants:
   - `data-nse-chrome`: `standard`
@@ -466,7 +474,7 @@ Contract version 1: 72 controls, 48 colours.
   - `data-nse-placement`: `block-end-inline-start`
   - `data-nse-presentation`: `sheet`
   - `data-nse-role`: `overlay`
-  - `data-nse-style`: `action-sheet`
+  - `data-nse-style`: `action-sheet`, `stack`
 
 ### `slider`
 
@@ -500,7 +508,8 @@ Contract version 1: 72 controls, 48 colours.
 - Parts: `bezel`, `content`, `decrement`, `increment`
 - States: `enabled=false`, `focused`
 - Variants:
-  - `data-nse-control-size`: `regular`, `small`
+  - `data-nse-control-size`: `large`, `mini`, `regular`, `small`
+  - `data-nse-orientation`: `horizontal`
 
 ### `switch`
 
@@ -512,10 +521,10 @@ Contract version 1: 72 controls, 48 colours.
 
 ### `system-alert`
 
-- Parts: `actions`, `backdrop`, `background`, `badge`, `content`, `decoration`, `disclosure`, `image`, `label`, `title`
+- Parts: `actions`, `backdrop`, `background`, `badge`, `content`, `decoration`, `disclosure`, `image`, `label`, `subtitle`, `title`
 - States: none
 - Variants:
-  - `data-nse-appearance-name`: `light`
+  - `data-nse-appearance-name`: `dark`, `light`
   - `data-nse-chrome`: `standard`
   - `data-nse-presentation`: `sheet`
   - `data-nse-role`: `details`
@@ -549,11 +558,11 @@ Contract version 1: 72 controls, 48 colours.
 
 ### `table-view`
 
-- Parts: `background`, `body`, `cell`, `column`, `column-resize-handle`, `font-list-label`, `header`, `row`, `sort-glyph`, `title`
+- Parts: `background`, `body`, `button`, `cell`, `column`, `column-resize-handle`, `font-list-label`, `header`, `item`, `menu`, `row`, `row-menu`, `sort-glyph`, `swipe-actions`, `title`
 - States: `enabled=false`, `focused`, `selected`
 - Variants:
   - `data-nse-alignment`: `start`
-  - `data-nse-role`: `sort`
+  - `data-nse-role`: `default`, `destructive`, `sort`
   - `data-nse-sort-direction`: `ascending`, `none`
 
 ### `text-field`
@@ -670,6 +679,7 @@ Contract version 1: 72 controls, 48 colours.
   - `data-nse-chrome`: `hud`, `metal`, `standard`
   - `data-nse-content-border`: `large`, `small`
   - `data-nse-edge`: `block-end`, `block-end-inline-end`, `block-end-inline-start`, `block-start`, `block-start-inline-end`, `block-start-inline-start`, `inline-end`, `inline-start`, `minY`
+  - `data-nse-exiting`: `true`
   - `data-nse-focus-style`: `ring`
   - `data-nse-material`: `cumulus`, `metal`
   - `data-nse-presentation`: `attached`, `floating`, `stage`
@@ -744,6 +754,15 @@ Non-paintable layout wrappers, spacers and hidden inputs excluded from theme pai
 - `reducedMotion`: true
 - `semanticProperties`: `display`, `visibility`, `content`
 - `forbiddenProperties`: `animation`
+
+## Geometry
+
+Structural relations every theme keeps. The Developer MCP's check tool reports a rendered page that breaks them.
+
+- `fill` stays inside `track` along the track.
+- `segment` stays inside `track` along the track.
+- `knob` stays inside `track` (its centre) along the track.
+- Layer parts line up with their host: `backdrop`, `background`, `effects`, `shadow`, `surface`.
 
 ## Renamed identities
 

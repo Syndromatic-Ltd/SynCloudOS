@@ -1,7 +1,7 @@
 {
   "name": "@syndromatic/syncloudos-source",
   "private": true,
-  "version": "1.0.0-beta.2",
+  "version": "1.0.0-beta.3",
   "description": "SynCloudOS framework source and package tooling",
   "type": "module",
   "scripts": {
@@ -34,7 +34,7 @@
     "@floating-ui/dom": "^1.7.6",
     "@pdf-lib/fontkit": "^1.1.1",
     "@tiptap/pm": "^3.24.0",
-    "@vitejs/plugin-react": "^5.0.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "@zumer/snapdom": "^2.12.9",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
@@ -49,7 +49,7 @@
     "react-dom": "^19.1.1",
     "regenerator-runtime": "^0.14.1",
     "unicode-script": "1.2.0",
-    "vite": "^7.3.7",
+    "vite": "^8.4.1",
     "woff2-encoder": "3.0.0-beta.1"
   },
   "devDependencies": {

@@ -62,9 +62,9 @@ it("keeps product content-service contracts out of the generic AppSDK entry", ()
   expect(sdkEntry).not.toMatch(/journal(?:Reader|Publisher|Content)|synCalCalendarServiceToken|SynCalCalendarService/u);
 });
 
-it("packages the private browser recovery worker without admitting arbitrary JavaScript assets", () => {
-  expect(() => assertReviewedPackageFiles(["assets/browserResponsiveness.worker-DBPIAVzy.js"])).not.toThrow();
-  for (const file of ["assets/browserResponsiveness.worker.js", "assets/browserResponsiveness.worker-../../host.js", "assets/recovery-demo-abc123.js"]) {
+it("packages the private recovery heartbeat chunk without admitting arbitrary JavaScript assets", () => {
+  expect(() => assertReviewedPackageFiles(["assets/responsiveness.dispatch-DBPIAVzy.js"])).not.toThrow();
+  for (const file of ["assets/responsiveness.dispatch.js", "assets/responsiveness.dispatch-../../host.js", "assets/browserResponsiveness.worker-DBPIAVzy.js", "assets/recovery-demo-abc123.js"]) {
     expect(() => assertReviewedPackageFiles([file])).toThrow();
   }
 });

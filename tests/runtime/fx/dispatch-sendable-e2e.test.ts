@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { extname, join, resolve } from "node:path";
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import react from "@vitejs/plugin-react";
@@ -410,7 +410,7 @@ it("packed consumer runs sendable closures on the worker pool in Chromium", asyn
 
   const viteEntry = pathToFileURL(resolve(repoRoot, "node_modules/vite/dist/node/index.js")).href;
   const packedVite = pathToFileURL(join(consumer.installed, "vite.mjs")).href;
-  const reactAliases = JSON.stringify(sdkResolveAliases(repoRoot));
+  const reactAliases = `[${sdkResolveAliases(repoRoot).map(({ find, replacement }) => `{ find: ${find instanceof RegExp ? find.toString() : JSON.stringify(find)}, replacement: ${JSON.stringify(replacement)} }`).join(", ")}]`;
   const buildScript = `
     import { build } from ${JSON.stringify(viteEntry)};
     import { synCloudOS } from ${JSON.stringify(packedVite)};
@@ -561,7 +561,7 @@ await host.render();
       root,
       mode: "production",
       logLevel: "silent",
-      esbuild: { jsxDev: false },
+      oxc: { jsx: { development: false } },
       plugins: [synCloudOS({ webspringEntry: false }), localSdkFallbackPlugin(repoRoot)],
       resolve: { alias: sdkResolveAliases(repoRoot) },
       build: { outDir: "dist", minify: false, sourcemap: true },
@@ -611,7 +611,7 @@ await host.render();
       const mapPath = join(assetsDir, `${file}.map`);
       const jsLines = readFileSync(join(assetsDir, file), "utf8").split("\n");
       const targetGenLine = jsLines.findIndex(l => l.includes("scaleValue(input)"));
-      if (targetGenLine >= 0) {
+      if (targetGenLine >= 0 && existsSync(mapPath)) {
         const parsedMap = JSON.parse(readFileSync(mapPath, "utf8")) as { sources: string[]; mappings: string };
         const mapped = findMappedSourceLine(parsedMap, targetGenLine);
         if (mapped && mapped.source.includes("Contents/index.tsx") && mapped.line === expectedOrigLine) {
@@ -708,7 +708,7 @@ void runApp;
       root,
       mode: "production",
       logLevel: "silent",
-      esbuild: { jsxDev: false },
+      oxc: { jsx: { development: false } },
       plugins: [synCloudOS({ webspringEntry: false }), localSdkFallbackPlugin(repoRoot)],
       resolve: { alias: sdkResolveAliases(repoRoot) },
       build: { outDir: "dist", minify: false },

@@ -94,12 +94,56 @@
 
 .nse-app-topbar-content,
 :where(:scope):is(.nse-app-topbar-content) {
+  position: relative;
   z-index: 2;
   display: grid;
   grid-template-columns: minmax(116px, 15vw) minmax(0, 1fr) minmax(116px, 15vw);
   align-items: center;
   height: var(--nse-topbar-height, var(--nse-topbar-height-cumulus));
   padding: 0;
+}
+
+.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)),
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))) {
+  height: auto;
+}
+
+.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))::before,
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)))::before,
+.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)) > .nse-app-topbar-base,
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-base {
+  height: calc(100% - 4px);
+  border-radius: calc(var(--nse-topbar-glass-height) / 2);
+}
+
+.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty)) > .nse-app-topbar-base > .nse-app-topbar-base-glass,
+:where(:scope):is(.nse-app-topbar:has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-base > .nse-app-topbar-base-glass {
+  border-radius: calc(var(--nse-topbar-glass-height) / 2);
+}
+
+.nse-app-topbar > .nse-window-titlebar-view__bottom:empty,
+:where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom:empty) {
+  display: none;
+}
+
+.nse-app-topbar > .nse-window-titlebar-view__bottom:not(:empty),
+:where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom:not(:empty)) {
+  position: relative;
+  z-index: 4;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nse-app-topbar > .nse-window-titlebar-view__bottom,
+  :where(:scope):is(.nse-app-topbar > .nse-window-titlebar-view__bottom) {
+    transition: none;
+  }
 }
 
 .nse-app-topbar-slot,
@@ -126,12 +170,14 @@
   place-items: center;
 }
 
-/* Same 50px circular end-cap geometry as the NSE Preferences Back control. */
-.nse-app-topbar-slot-left .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button,
-:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button,
-.nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button,
-:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button {
+/* Same 50px circular end-cap geometry as the NSE Preferences Back control, unless bar-matched (#40). */
+.nse-app-topbar-slot-left .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+.nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
   position: relative;
+  --nse-control-height: 50px;
+  --nse-control-minimum-inline-size: 50px;
   width: 50px;
   min-width: 50px;
   height: 50px;
@@ -146,13 +192,37 @@
 .nse-app-topbar-metal-leading .webspring-application-navigation-back .nse-control-button-icon,
 :where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back .nse-control-button-icon {
   position: absolute;
-  inset: 0 -25px;
+  inset: 0 calc(var(--nse-control-height, 50px) * -0.5);
   width: auto;
   height: auto;
   margin: 0;
   display: grid;
   place-items: center;
   pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .nse-app-topbar-slot-left .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  :where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  .nse-app-topbar-metal-leading .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]),
+  :where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back.nse-control-button.nse-extended-tool-button:not([data-nse-style="bar"]) {
+    --nse-control-height: 44px;
+    --nse-control-minimum-inline-size: 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    line-height: 44px;
+  }
+}
+
+.nse-app-topbar-slot-left .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-slot-left) .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+.nse-app-topbar-metal-leading .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon,
+:where(:scope):is(.nse-app-topbar-metal-leading) .webspring-application-navigation-back[data-nse-style="bar"] .nse-control-button-icon {
+  position: static;
+  inset: auto;
+  display: inline-flex;
 }
 
 .webspring-application-navigation-chrome-balance,
@@ -447,7 +517,8 @@
   height: var(--nse-topbar-height, var(--nse-topbar-height-metal));
   min-height: var(--nse-topbar-height, var(--nse-topbar-height-metal));
   isolation: isolate;
-  overflow: hidden;
+  /* Keep overflow visible so the header's own drop shadow isn't clipped (#35); clip the grain layer instead. */
+  overflow: visible;
   /* The bar's outer corners are the corners of the surface it sits on (see the
      chrome corner contract): square unless that window or app frame is actually
      rounded at its top edge. The middle strip is clipped to that radius rather
@@ -496,21 +567,29 @@
   border-top-left-radius: var(--nse-metal-corner);
 }
 
-/* A labelled unified toolbar grows the bar by a row: the metal and its grain span both rows, and the title row keeps the bar's height. */
+/* A labelled unified toolbar or bottom titlebar accessory grows the bar by a row: the metal and its grain span all rows, and the title row keeps the bar's height (#29). */
 .nse-app-topbar-metal[data-toolbar-row="true"],
-:where(:scope):is(.nse-app-topbar-metal[data-toolbar-row="true"]) {
+:where(:scope):is(.nse-app-topbar-metal[data-toolbar-row="true"]),
+.nse-app-topbar-metal:has(> .nse-window-titlebar-view__bottom:not(:empty)),
+:where(:scope):is(.nse-app-topbar-metal:has(> .nse-window-titlebar-view__bottom:not(:empty))) {
   height: auto;
   grid-template-rows: var(--nse-topbar-height, var(--nse-topbar-height-metal)) auto;
 }
 
-.nse-app-topbar-metal[data-toolbar-row="true"] > :is(.nse-app-topbar-metal-main, .nse-app-topbar-metal-rail) > .nse-app-topbar-metal-grain,
-:where(:scope):is(.nse-app-topbar-metal[data-toolbar-row="true"] > :is(.nse-app-topbar-metal-main, .nse-app-topbar-metal-rail) > .nse-app-topbar-metal-grain) {
+.nse-app-topbar-metal > .nse-app-topbar-metal-grain-full,
+:where(:scope):is(.nse-app-topbar-metal > .nse-app-topbar-metal-grain-full) {
+  display: none;
+}
+
+.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > :is(.nse-app-topbar-metal-main, .nse-app-topbar-metal-rail) > .nse-app-topbar-metal-grain,
+:where(:scope):is(.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > :is(.nse-app-topbar-metal-main, .nse-app-topbar-metal-rail) > .nse-app-topbar-metal-grain) {
   display: none;
 }
 
 /* The bar-wide grain sits under the rows, whose content draws above it. */
-.nse-app-topbar-metal[data-toolbar-row="true"] > .nse-app-topbar-metal-grain,
-:where(:scope):is(.nse-app-topbar-metal[data-toolbar-row="true"] > .nse-app-topbar-metal-grain) {
+.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-metal-grain-full,
+:where(:scope):is(.nse-app-topbar-metal:is([data-toolbar-row="true"], :has(> .nse-window-titlebar-view__bottom:not(:empty))) > .nse-app-topbar-metal-grain-full) {
+  display: block;
   z-index: 1;
 }
 
@@ -537,6 +616,8 @@
   position: absolute;
   inset: 0;
   z-index: 3;
+  border-radius: inherit;
+  overflow: hidden;
   pointer-events: none;
 }
 

@@ -79,6 +79,23 @@ export interface NSETableColumnMenu {
   readonly overlay: MenuOverlayOptions;
 }
 
+/** An item in a per-row context / overflow menu (`NSETableView.rowMenu`) (#26). */
+export interface NSETableViewRowMenuItem {
+  readonly id: string;
+  readonly title: string;
+  readonly role?: "default" | "destructive";
+  readonly isEnabled?: boolean;
+  readonly onSelect: () => void;
+}
+
+/** A trailing swipe action revealed when swiping a row horizontally (`NSETableView.trailingSwipeActions`) (#26). */
+export interface NSETableViewSwipeAction {
+  readonly id: string;
+  readonly title: string;
+  readonly role?: "default" | "destructive";
+  readonly onTrigger: () => void;
+}
+
 export interface NSETableViewProps<T, TId extends NSEDataViewKey>
   extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onDoubleClick"> {
   readonly adapter: NSEDataViewAdapter<T, TId>;
@@ -91,10 +108,10 @@ export interface NSETableViewProps<T, TId extends NSEDataViewKey>
   /** NSTableView with no header view: the rows alone, as a list. */
   readonly headerHidden?: boolean;
   /**
-   * The rows' visible height in CSS pixels, or `"fill"` to take the height of the table's container
-   * (an NSTableView in an NSScrollView that fills its pane), measured as it resizes.
+   * The rows' visible height in CSS pixels, `"fill"` to take the height of the table's container,
+   * or `"content"` to size to all rows without an inner scroller.
    */
-  readonly viewportBlockSize?: number | "fill";
+  readonly viewportBlockSize?: number | "fill" | "content";
   readonly locale?: string;
   readonly columnVisibility?: Readonly<Record<string, boolean>>;
   readonly columnOrder?: readonly string[];
@@ -114,6 +131,14 @@ export interface NSETableViewProps<T, TId extends NSEDataViewKey>
   readonly commands?: DragCommandPort;
   /** A live responder that owns the three generic NSE drag commands. */
   readonly responderId?: string;
+  /** Optional per-row context / overflow menu items (#26). */
+  readonly rowMenu?: (item: T, id: TId) => readonly NSETableViewRowMenuItem[] | null | undefined;
+  /** Optional trailing swipe actions revealed by swiping left on a row (#26). */
+  readonly trailingSwipeActions?: (item: T, id: TId) => readonly NSETableViewSwipeAction[] | null | undefined;
+  /** Enables single-list row drag-and-drop and Alt+Up/Down reordering reporting to `onMove` (#26). */
+  readonly reorderable?: boolean;
+  /** Called when a user reorders a row in a `reorderable` table (`fromIndex` → `toIndex`). */
+  readonly onMove?: (fromIndex: number, toIndex: number) => void;
   /** Establishes the table's responder focus before a keyboard drag command
    * is dispatched. The owning application supplies this narrow focus bridge. */
   readonly onCommandFocus?: (responderId: string) => void;

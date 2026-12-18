@@ -21,10 +21,8 @@
 import { useMemo, type CSSProperties } from "react";
 import {
   AnimationDefaults,
-  nseFilterStyle,
   nseTransformStyle,
   useNSEAnimationEnvironment,
-  type FilterComponents,
   type PresentationEnter,
   type PresentationSpec,
   type PresentationTrack,
@@ -65,10 +63,11 @@ export interface ApplicationStageMotionInput {
   readonly presentationMotion?: "host" | "content";
 }
 
-const { standard: material, accelerate } = AnimationDefaults.easing;
+const { standard: material, decelerate } = AnimationDefaults.easing;
 const reducedFade = AnimationDefaults.durationSeconds.reducedFade;
 const bezier = (x1: number, y1: number, x2: number, y2: number): AFXAnimationTiming =>
   Object.freeze({ kind: "cubic-bezier", x1, y1, x2, y2 });
+const closeShrinkEase = bezier(0.22, 0.72, 0.32, 1);
 const multiSwitchEase = bezier(0.55, 0.06, 0.18, 1);
 const multiSwitchSettleEase = bezier(0.33, 0.01, 0.22, 1);
 // The outgoing plane trails the incoming one, so the incoming app slides over it.
@@ -83,8 +82,6 @@ const opacityTrack = (values: readonly number[], keyTimes?: readonly number[]): 
   Object.freeze({ keyPath: "opacity", values: Object.freeze(values), ...(keyTimes ? { keyTimes: Object.freeze(keyTimes) } : {}) });
 const transformTrack = (values: readonly TransformComponents[], options: Partial<Pick<Extract<PresentationTrack, { keyPath: "transform" }>, "keyTimes" | "unit" | "timingFunctions">> = {}): PresentationTrack =>
   Object.freeze({ keyPath: "transform", values: Object.freeze(values), ...options });
-const filterTrack = (values: readonly FilterComponents[], keyTimes: readonly number[]): PresentationTrack =>
-  Object.freeze({ keyPath: "filter", values: Object.freeze(values), keyTimes: Object.freeze(keyTimes) });
 const spec = (duration: number, timing: AFXAnimationTiming, tracks: readonly PresentationTrack[], delay = 0): PresentationSpec =>
   Object.freeze({ duration, timing, tracks: Object.freeze(tracks), ...(delay > 0 ? { delay } : {}) });
 const fade = (from: number, to: number, duration: number, timing: AFXAnimationTiming, delay = 0) =>
@@ -95,24 +92,23 @@ const onPresentation = (presentation: PresentationSpec) =>
 const onMount = (presentation: PresentationSpec) =>
   (previous: string | null) => previous === null ? presentation : null;
 
-// The outgoing MultiSwitch plane recedes, darkens and leans well inward; the
-// incoming plane settles forward from a mirrored lean. Sinking early keeps the incoming plane in front.
+// The outgoing MultiSwitch plane recedes and leans well inward while its CSS
+// scrim overlay dims it on the compositor (avoiding filter: brightness(), which
+// corrupts 3D tiles on mobile Skia GPUs); the incoming plane settles forward
+// from a mirrored lean. Sinking early keeps the incoming plane in front.
 const outgoingKeyTimes = [0, 0.4, 1];
 const outgoingPoses: readonly TransformComponents[] = [
   { scale: 0.96, z: -40, rotateY: 4 },
   { scale: 0.8, z: -380, rotateY: 30 },
   { scale: 0.78, z: -480, rotateY: 40 },
 ];
-const outgoingFilters: readonly FilterComponents[] = [{ brightness: 1 }, { brightness: 0.6 }, { brightness: 0.4 }];
 const outgoingOpacity = [1, 1, 0.94];
 const outgoingSurface = spec(multiSwitchDuration, framerTween, [
   opacityTrack(outgoingOpacity, outgoingKeyTimes),
-  filterTrack(outgoingFilters, outgoingKeyTimes),
   transformTrack(outgoingPoses, { keyTimes: outgoingKeyTimes }),
 ]);
 const outgoingSurfaceStyle: CSSProperties = Object.freeze({
   opacity: outgoingOpacity.at(-1),
-  filter: nseFilterStyle(outgoingFilters.at(-1)!),
   transform: nseTransformStyle(outgoingPoses.at(-1)!),
 });
 const incomingSurface = spec(multiSwitchDuration, framerTween, [transformTrack([
@@ -128,7 +124,7 @@ const modelOpacity = (style: CSSProperties) => typeof style.opacity === "number"
 
 /** The stage's presentations for one app view in one role. Timings match the
  * Framer definitions they replace. */
-const defaultLaunchZoom = Object.freeze({ delay: 0.72, duration: 0.68, easing: "accelerate" as const });
+const defaultLaunchZoom = Object.freeze({ delay: 0.42, duration: 0.52, easing: "decelerate" as const });
 
 export function resolveApplicationStageMotion({ reducedMotion, role, staged, launching, launchZoom = defaultLaunchZoom, presentationMotion = "host" }: ApplicationStageMotionInput): ApplicationStageMotion {
   if (presentationMotion === "content") {
@@ -164,7 +160,7 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
     // A launch from Webspring waits for the launch choreography before zooming.
     const delay = launching ? launchZoom.delay : 0;
     const duration = launching ? launchZoom.duration : defaultLaunchZoom.duration;
-    const easing = launching ? AnimationDefaults.easing[launchZoom.easing] : accelerate;
+    const easing = launching ? AnimationDefaults.easing[launchZoom.easing] : decelerate;
     return {
       state: "presented", style: {},
       enter: onPresentation(reducedMotion
@@ -181,7 +177,11 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
       ...root,
       exit: switching
         ? fade(rootOpacity, 0, 0.08, "linear")
-        : fade(rootOpacity, 0, 0.2, "linear", 0.3),
+        // Keep the root container opaque while the surface shrinks so the two
+        // opacity tracks never multiply and fade the closing app prematurely.
+        : reducedMotion
+          ? fade(rootOpacity, 0, 0.08, framerTween)
+          : spec(0.44, "linear", [opacityTrack([rootOpacity, rootOpacity, 0], [0, 0.9, 1])]),
     },
     surface: {
       ...surface,
@@ -189,9 +189,10 @@ export function resolveApplicationStageMotion({ reducedMotion, role, staged, lau
         ? fade(surfaceOpacity, 0, 0.01, "linear")
         : reducedMotion
           ? fade(surfaceOpacity, 0, 0.08, framerTween)
-          // The plane shrinks away while its opacity follows 0.22 s later.
-          : spec(0.48, accelerate, [
-              opacityTrack([surfaceOpacity, surfaceOpacity, 0, 0], [0, 0.22 / 0.48, 0.44 / 0.48, 1]),
+          // Pull away from the viewport edges immediately so the dimmed launcher
+          // is revealed around the shrinking window before the window fades out.
+          : spec(0.44, closeShrinkEase, [
+              opacityTrack([surfaceOpacity, surfaceOpacity, 0, 0], [0, 0.22 / 0.44, 0.42 / 0.44, 1]),
               transformTrack([{ scale: surfaceScale }, { scale: 0 }]),
             ]),
     },

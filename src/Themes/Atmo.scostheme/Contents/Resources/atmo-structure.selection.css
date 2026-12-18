@@ -35,7 +35,7 @@
 
 :where(:scope) [data-nse-button-type="radio"],
 :where(:scope):is([data-nse-button-type="radio"]) {
-  height:50px;
+  height:var(--nse-control-height, var(--nse-atmo-bar-h, 50px));
   min-width:54px;
   max-width:220px;
   padding:0 13px;
@@ -47,7 +47,7 @@
 
 :where(:scope) [data-nse-button-type="radio"][data-nse-position="first"],
 :where(:scope):is([data-nse-button-type="radio"][data-nse-position="first"]) {
-  border-width:0 2px 0 15px;
+  border-width:0 2px 0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.3);
   border-image:var(--nse-atmo-radio-group)0 2 550 15 fill stretch;
   padding-left:0;
 }
@@ -60,14 +60,14 @@
 
 :where(:scope) [data-nse-button-type="radio"][data-nse-position="last"],
 :where(:scope):is([data-nse-button-type="radio"][data-nse-position="last"]) {
-  border-width:0 15px 0 1px;
+  border-width:0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.3) 0 1px;
   border-image:var(--nse-atmo-radio-group)300 15 250 1 fill stretch;
   padding-right:0;
 }
 
 :where(:scope) [data-nse-button-type="radio"][data-nse-position="single"],
 :where(:scope):is([data-nse-button-type="radio"][data-nse-position="single"]) {
-  border-width:0 15px;
+  border-width:0 calc(var(--nse-control-height, var(--nse-atmo-bar-h, 50px)) * 0.3);
   border-image:var(--nse-atmo-radio-group)450 15 100 15 fill stretch;
 }
 

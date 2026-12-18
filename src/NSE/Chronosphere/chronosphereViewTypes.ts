@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { ChronosphereShot } from "./ChronosphereShot";
 import type { ReactNode } from "react";
 import type { ChronosphereImageClient } from "./chronosphereEnvironment";
 import type { ChronosphereSubject } from "./chronosphereSubject";
@@ -95,9 +96,9 @@ export interface ChronosphereViewModel<TPrepared = unknown, TDetail = unknown> {
   /** The subject's history, newest first. */
   readonly entries: readonly ChronosphereVersion<TDetail>[];
   /** The live subject as it looked when the archive opened, or null when the app captures none. */
-  readonly presentImage: string | null;
+  readonly presentImage: ChronosphereShot | null;
   /** The whole launching window, which a view may send away as the archive arrives. */
-  readonly foregroundImage: string | null;
+  readonly foregroundImage: ChronosphereShot | null;
   /** Where the present page sat on screen, in viewport px; it can lift off from there. */
   readonly presentRect: ChronosphereRect | null;
   readonly labels: ChronosphereLabels;

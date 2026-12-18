@@ -170,16 +170,12 @@ export function useNSEOverlay({
     () => parentId === null || manager.getRegistration(parentId) !== null,
     () => parentId === null,
   );
-  const workArea = useSyncExternalStore(
-    (listener) => runtime.environment.workArea.subscribe(listener),
-    () => runtime.environment.workArea.getSnapshot(),
-    () => runtime.environment.workArea.getSnapshot(),
-  );
-  const visualViewport = useSyncExternalStore(
-    (listener) => runtime.environment.visualViewport.subscribe(listener),
-    () => runtime.environment.visualViewport.getSnapshot(),
-    () => runtime.environment.visualViewport.getSnapshot(),
-  );
+  const subscribeWorkArea = useCallback((listener: () => void) => (open ? runtime.environment.workArea.subscribe(listener) : () => undefined), [open, runtime]);
+  const getWorkAreaSnapshot = useCallback(() => runtime.environment.workArea.getSnapshot(), [runtime]);
+  const workArea = useSyncExternalStore(subscribeWorkArea, getWorkAreaSnapshot, getWorkAreaSnapshot);
+  const subscribeVisualViewport = useCallback((listener: () => void) => (open ? runtime.environment.visualViewport.subscribe(listener) : () => undefined), [open, runtime]);
+  const getVisualViewportSnapshot = useCallback(() => runtime.environment.visualViewport.getSnapshot(), [runtime]);
+  const visualViewport = useSyncExternalStore(subscribeVisualViewport, getVisualViewportSnapshot, getVisualViewportSnapshot);
   const { region, hostViewport, getBoundary } = useNSEOverlayRegion({ source: runtime.environment.presentation, open, origin: anchor, document: runtime.environment.browser.getDocument(), direction });
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const [controlledDismissGeneration, setControlledDismissGeneration] = useState(0);

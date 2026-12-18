@@ -134,6 +134,8 @@ export type {
 } from "./Layout";
 import * as NSEScroll from "./Scroll";
 export * from "./Scroll";
+import * as NSEGestures from "./Gestures";
+export * from "./Gestures";
 import { GlassPanel, LinenSurface as MaterialLinenSurface, MaterialProvider, materialTokens } from "./Material";
 import { typographyTokens } from "./Typography/typographyTokens";
 import * as NSETypography from "./Typography";
@@ -151,6 +153,7 @@ export const NSE = {
   ...NSEAppearance,
   ...NSELayout,
   ...NSEScroll,
+  ...NSEGestures,
   ...NSEControlCore,
   ...NSEColourControls,
   ...NSENavigation,
@@ -178,6 +181,7 @@ export const NSE = {
   ProgressIndicators: NSEProgressIndicators,
   Layout: NSELayout,
   Scroll: NSEScroll,
+  Gestures: NSEGestures,
   Containers: NSEContainers,
   Controllers: NSEControllers,
   DataViews: NSEDataViews,

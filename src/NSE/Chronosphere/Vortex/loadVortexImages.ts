@@ -24,8 +24,24 @@ import { vortexAssets } from "./vortexAssets";
 
 export type VortexImages = Record<keyof typeof vortexAssets, GFXImage>;
 
-/** Transfer immutable pixels, then release all source-resource leases. */
+// The textures are immutable and the same for every archive, so once decoded they are kept
+// for the page: the decode is the costliest part of opening one.
+let decoded: VortexImages | null = null;
+
+/** @internal Forgets the decoded textures, for tests. */
+export function resetVortexImageCacheForTesting(): void { decoded = null; }
+
+/** The vortex's textures, decoded on first use and shared by every later archive. */
 export async function loadVortexImages(client: ChronosphereImageClient, signal: AbortSignal): Promise<VortexImages> {
+  signal.throwIfAborted();
+  if (decoded) return decoded;
+  const images = await decodeVortexImages(client, signal);
+  decoded ??= images;
+  return decoded;
+}
+
+/** Transfer immutable pixels, then release all source-resource leases. */
+async function decodeVortexImages(client: ChronosphereImageClient, signal: AbortSignal): Promise<VortexImages> {
   signal.throwIfAborted();
   const controller = new AbortController();
   const resources: ReturnType<ChronosphereImageClient["load"]>[] = [];

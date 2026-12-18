@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { AFXReplication } from "./AFXReplication";
 import type { GFXPoint, GFXRect } from "../GraphicsFX/GFXGeometry";
 import type { GFXImage } from "../GraphicsFX/GFXImage";
 import {
@@ -33,7 +34,8 @@ import { createAFXLayer } from "./host";
 import { AFXTransform3D } from "./AFXTransform3D";
 import { VFXFrame } from "../VideoFX/VFXFrame";
 import { batchAFXFrameScheduler } from './AFXFrameBatch';
-import type { AFXEmitterParticle } from './AFXLayerContent';
+import type { AFXEmitterParticle, AFXPackedParticles } from './AFXLayerContent';
+import type { VFXSampleBufferVideoRenderer } from '../VideoFX/VFXSampleBufferVideoRenderer';
 import type { IFXShader } from '../ImageFX/IFXShader';
 import type { IFXFilter } from '../ImageFX/IFXFilterRegistry';
 
@@ -72,6 +74,11 @@ export interface AFXRendererQuad {
   readonly minificationFilter?: "nearest" | "trilinear";
   /** The layer's magnification filter, when it is not `"linear"`. */
   readonly magnificationFilter?: "nearest";
+  /**
+   * For targets with `supportsTransformSpaces`: the id of the scene space (`AFXRendererScene.spaces`) that
+   * `transform` is relative to. Absent, `transform` is the quad's complete transform.
+   */
+  readonly space?: number;
 }
 
 /** Adapter submission for a bounded, local-coordinate content and sublayer image. */
@@ -87,12 +94,35 @@ export interface AFXRendererScene {
   readonly quads: readonly AFXRendererQuad[];
   /** Compact submissions interleaved at their original position in layer order. */
   readonly particleBatches?: readonly AFXRendererParticleBatch[];
+  /** This frame's transform for each space that quads' `space` ids name. */
+  readonly spaces?: readonly AFXRendererSpace[];
+}
+
+/**
+ * A transform layer's sublayer space. Like Core Animation's render server, which keeps a moving camera's
+ * subtree resident and changes only its transform, a target that supports spaces receives quads relative
+ * to the space, unchanged from frame to frame, and applies the space's transform on the GPU.
+ */
+export interface AFXRendererSpace {
+  /** Stable across frames for the same transform layer. */
+  readonly id: number;
+  readonly transform: AFXTransform3D;
+}
+
+/** A quad's complete transform, resolving its space against the scene it was published in. */
+export function afxRendererQuadTransform(scene: AFXRendererScene, quad: AFXRendererQuad): AFXTransform3D {
+  if (!quad.space) return quad.transform;
+  const space = scene.spaces?.find(candidate => candidate.id === quad.space);
+  if (!space) throw new RangeError("Renderer quad names a space its scene does not publish.");
+  return space.transform.multiply(quad.transform);
 }
 
 export interface AFXRendererParticleBatch {
   readonly compositingFilter?: IFXFilter<'blend'> | null;
   readonly beforeQuad: number;
+  /** Empty when `packed` carries the batch. */
   readonly particles: readonly AFXEmitterParticle[];
+  readonly packed?: AFXPackedParticles;
   readonly transform: AFXTransform3D;
   readonly opacity: number;
   readonly colourModulation: AFXRendererColourModulation;
@@ -104,6 +134,8 @@ export interface AFXRendererParticleBatch {
 export interface AFXRendererTarget {
   /** Opt-in instancing; other targets receive equivalent ordinary quads. */
   readonly supportsParticleBatches?: boolean;
+  /** Opt-in transform spaces (`AFXRendererSpace`); other targets receive complete quad transforms. */
+  readonly supportsTransformSpaces?: boolean;
   /** Submit one scene synchronously while its content surfaces remain borrowed. */
   render(scene: AFXRendererScene): void | boolean;
   /** Adapter availability. A lost device suspends submission, not layer ownership. */
@@ -139,7 +171,7 @@ class RendererLayerSurface implements AFXLayerSurface {
   constructor(private readonly invalidate: () => void) {}
   #snapshot: AFXLayerSnapshot | null = null;
   readonly supportedProperties = Object.freeze(["frame", "opacity", "transform", "sublayerTransform"]);
-  readonly supportedContentKinds = Object.freeze(["video", "image", "emitter", 'shader'] as const);
+  readonly supportedContentKinds = Object.freeze(["video", "videoRenderer", "image", "emitter", 'shader'] as const);
   readonly supportsFilters = true;
   readonly supportsReplication = true;
   get snapshot(): AFXLayerSnapshot | null { return this.#snapshot; }
@@ -158,6 +190,7 @@ const identityModulation: AFXRendererColourModulation = Object.freeze({
   offset: Object.freeze({ r: 0, g: 0, b: 0, a: 0 }),
 });
 const unitRect: GFXRect = Object.freeze({ x: 0, y: 0, width: 1, height: 1 });
+const noParticles: readonly AFXEmitterParticle[] = Object.freeze([]);
 
 /** Per-layer derived state, reused while its inputs keep their identity. */
 interface LayerRecord {
@@ -168,6 +201,14 @@ interface LayerRecord {
   mask: AFXRendererMask | null;
   /** The last quad published for this layer's own content (not particles). */
   quad: AFXRendererQuad | null;
+  /** The id of the space this transform layer gives its sublayers, once it has one. */
+  spaceId?: number;
+  /** Sublayers in draw order, kept while the list and their zPositions hold. */
+  order?: { children: readonly AFXLayer[]; z: Float64Array; sorted: readonly AFXLayer[] };
+  /** A replicator's per-instance sublayer transforms and modulations, kept while their inputs hold, so the
+   * replicas' placements and quads are reused from frame to frame like any other layer's. */
+  replicas?: { world: AFXTransform3D; bounds: GFXRect; sublayer: AFXTransform3D; replication: AFXReplication;
+    modulation: AFXRendererColourModulation; parents: AFXTransform3D[]; modulations: AFXRendererColourModulation[] };
 }
 
 /** Renders a presentation layer tree to a target; source synchronization belongs to the caller. */
@@ -187,6 +228,9 @@ export class AFXRenderer {
   #ready = false;
   #disposed = false;
   #lastScene: AFXRendererScene | null = null;
+  /** Video surfaces the last scene drew: a presentation on one schedules a frame. */
+  #observedSurfaces = new Map<VFXSampleBufferVideoRenderer, () => void>();
+  #spaceIds = 0;
   readonly #pickable = new Set<AFXLayer>();
   readonly #ownedLayers = new Set<AFXLayer>();
   readonly #surfaces = new WeakMap<AFXLayer, RendererLayerSurface>();
@@ -328,7 +372,7 @@ export class AFXRenderer {
       if (quadContext !== context) { context = quadContext; writtenDepth = -Infinity; }
       const opacity = parentOpacity * quad.opacity;
       if ((!quad.group && (!quad.pickable || !quad.layer)) || opacity <= 0) continue;
-      const m = quad.transform.values, b = quad.bounds, x = point.x, y = point.y;
+      const m = afxRendererQuadTransform(scene, quad).values, b = quad.bounds, x = point.x, y = point.y;
       const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]];
       if (corners.some(([cx, cy]) => m[3] * cx + m[7] * cy + m[15] <= 0)) continue;
       const a = m[0] - x * m[3], c = m[1] - y * m[3];
@@ -413,14 +457,32 @@ export class AFXRenderer {
     let particleBatches: AFXRendererParticleBatch[] = [];
     let submittedCount = 0;
     let contexts = 0;
+    const spaces: AFXRendererSpace[] = [];
+    // A group's nested scene carries complete transforms: it is composited as one texture.
+    let usesSpaces = this.#renderer.supportsTransformSpaces === true;
+    const surfaces = new Set<VFXSampleBufferVideoRenderer>();
     // Siblings draw in zPosition order, as in Core Animation; equal positions keep their sublayer order.
-    const ordered = (children: readonly AFXLayer[]): readonly AFXLayer[] => {
+    // A wall of thousands of tiles re-sorted, allocating, every frame; like Core
+    // Animation, keep the order until the sublayers or their zPositions change.
+    const ordered = (record: LayerRecord, children: readonly AFXLayer[]): readonly AFXLayer[] => {
+      if (children.length < 2) return children;
+      const cached = record.order;
+      if (cached?.children === children) {
+        let same = true;
+        for (let index = 0; index < children.length && same; index++)
+          same = cached.z[index] === this.#presentationFor(children[index]!).zPosition;
+        if (same) return cached.sorted;
+      }
+      const z = new Float64Array(children.length);
       let sorted = true;
-      for (let index = 1; index < children.length && sorted; index++)
-        sorted = this.#presentationFor(children[index - 1]!).zPosition <= this.#presentationFor(children[index]!).zPosition;
-      if (sorted) return children;
-      return children.map((layer, index) => ({ layer, index, z: this.#presentationFor(layer).zPosition }))
-        .sort((a, b) => a.z - b.z || a.index - b.index).map(entry => entry.layer);
+      for (let index = 0; index < children.length; index++) {
+        z[index] = this.#presentationFor(children[index]!).zPosition;
+        if (index && z[index - 1]! > z[index]!) sorted = false;
+      }
+      const result = sorted ? children : Object.freeze(children.map((layer, index) => ({ layer, index }))
+        .sort((a, b) => z[a.index]! - z[b.index]! || a.index - b.index).map(entry => entry.layer));
+      record.order = { children, z, sorted: result };
+      return result;
     };
     const admit = (count = 1) => {
       submittedCount += count;
@@ -462,6 +524,7 @@ export class AFXRenderer {
       modulation: AFXRendererColourModulation,
       isolatedRoot = false,
       depthContext = 0,
+      space: AFXRendererSpace | null = null,
     ): void => {
       if (layer.hidden) return;
       const p = this.#presentationFor(layer);
@@ -484,7 +547,10 @@ export class AFXRenderer {
           throw new DOMException('Layer renderer layer clipping is unsupported.', 'NotSupportedError');
         const outerQuads = quads, outerBatches = particleBatches;
         quads = []; particleBatches = [];
+        const outerSpaces = usesSpaces;
+        usesSpaces = false;
         visit(layer, identity, 1, identityModulation, true);
+        usesSpaces = outerSpaces;
         const scene = Object.freeze({ width: p.bounds.width, height: p.bounds.height, pixelRatio: this.#pixelRatio,
           quads: Object.freeze(quads), ...(particleBatches.length ? { particleBatches: Object.freeze(particleBatches) } : {}) });
         quads = outerQuads; particleBatches = outerBatches;
@@ -493,14 +559,17 @@ export class AFXRenderer {
           group: Object.freeze({ scene, filters: p.filters ?? Object.freeze([]) }), compositingFilter,
           uv: unitRect, bounds: p.bounds, transform: world, opacity, colourModulation: modulation,
           mask: maskFor(layer, record), edgeAntialiasingMask: p.style.allowsEdgeAntialiasing ? p.style.edgeAntialiasingMask : 0,
-          ...(depthContext ? { depthContext } : {}) }));
+          ...(depthContext ? { depthContext } : {}), ...(space ? { space: space.id } : {}) }));
         return;
       }
       if (p.content?.kind === 'emitter') {
         if (this.#renderer.supportsParticleBatches) {
-          admit(p.content.particles.length);
-          particleBatches.push(Object.freeze({ beforeQuad: quads.length, particles: p.content.particles,
-            transform: world, opacity, colourModulation: modulation, compositingFilter,
+          const packed = p.content.packed;
+          admit(packed ? packed.count : p.content.particles.length);
+          particleBatches.push(Object.freeze({ beforeQuad: quads.length,
+            ...(packed ? { packed, particles: noParticles } : { particles: p.content.particles }),
+            // Batches carry a complete transform: one multiply per batch, not per particle.
+            transform: space ? space.transform.multiply(world) : world, opacity, colourModulation: modulation, compositingFilter,
             mask: isolatedRoot ? undefined : maskFor(layer, record), ...(depthContext ? { depthContext } : {}) }));
         } else {
         // Particle order is authored by the producer, as with AFXEmitterLayer.
@@ -521,12 +590,14 @@ export class AFXRenderer {
               offset: { r: 0, g: 0, b: 0, a: 0 } }), mask: isolatedRoot ? undefined : maskFor(layer, record),
             // Sprites keep all four analytic edges, avoiding the conservative
             // expanded-edge geometry needed by partially disabled layer edges.
-            edgeAntialiasingMask: 15, ...(depthContext ? { depthContext } : {}) }));
+            edgeAntialiasingMask: 15, ...(depthContext ? { depthContext } : {}), ...(space ? { space: space.id } : {}) }));
         }
         }
       }
       // A transform layer is a space for its sublayers; it draws no contents of its own.
-      if (!(layer instanceof AFXTransformLayer) && (p.content?.kind === "video" || p.content?.kind === "image" || p.content?.kind === 'shader')) {
+      if (p.content?.kind === "videoRenderer" && !(layer instanceof AFXTransformLayer)) surfaces.add(p.content.renderer);
+      if (!(layer instanceof AFXTransformLayer) && (p.content?.kind === "video" || p.content?.kind === "image" || p.content?.kind === 'shader' ||
+        p.content?.kind === "videoRenderer" && p.content.renderer.frame)) {
         if (p.contentsGravity !== "resize")
           throw new DOMException("Layer renderer content gravity is unsupported.", "NotSupportedError");
         if (p.contentsCenter.x !== 0 || p.contentsCenter.y !== 0 ||
@@ -534,7 +605,9 @@ export class AFXRenderer {
           throw new DOMException("Layer renderer nine-slice content is unsupported.", "NotSupportedError");
         if (p.clipsToBounds)
           throw new DOMException("Layer renderer layer clipping is unsupported.", "NotSupportedError");
-        const content = p.content.kind === "video" ? p.content.video : p.content.kind === 'shader' ? p.content.shader : p.content.image;
+        // A surface is resolved to its current frame here, so targets only ever see frames.
+        const content = p.content.kind === "video" ? p.content.video : p.content.kind === "videoRenderer" ? p.content.renderer.frame!
+          : p.content.kind === 'shader' ? p.content.shader : p.content.image;
         if (!(content instanceof VFXFrame) || !content.closed) {
           admit();
           const pickable = this.#pickable.has(layer), mask = isolatedRoot ? undefined : maskFor(layer, record);
@@ -548,16 +621,17 @@ export class AFXRenderer {
             prior.transform === world && prior.opacity === opacity && prior.colourModulation === modulation &&
             prior.mask === mask && prior.pickable === pickable && prior.edgeAntialiasingMask === edgeAntialiasingMask &&
             prior.compositingFilter === compositingFilter && (prior.depthContext ?? 0) === depthContext &&
-            prior.minificationFilter === minificationFilter && prior.magnificationFilter === magnificationFilter)
+            prior.minificationFilter === minificationFilter && prior.magnificationFilter === magnificationFilter &&
+            (prior.space ?? 0) === (space?.id ?? 0))
             quads.push(prior);
           else quads.push(record.quad = Object.freeze({ layer, pickable, content,
             uv: p.contentsRect, bounds: p.bounds, transform: world, opacity,
             colourModulation: modulation, mask, edgeAntialiasingMask, compositingFilter,
             ...(depthContext ? { depthContext } : {}), ...(minificationFilter ? { minificationFilter } : {}),
-            ...(magnificationFilter ? { magnificationFilter } : {}) }));
+            ...(magnificationFilter ? { magnificationFilter } : {}), ...(space ? { space: space.id } : {}) }));
         }
       }
-      const children = ordered(layer.sublayers);
+      const children = ordered(record, layer.sublayers);
       if (!children.length) return;
       const replication = p.replication;
       // A transform layer, or a replicator preserving projective depth, gives its sublayers one shared space; a
@@ -574,43 +648,76 @@ export class AFXRenderer {
           }
           placement.children = world.multiply(p.sublayerTransform);
         }
+        // A transform layer's sublayers are published relative to its space when the target applies spaces:
+        // a moving camera then changes one transform, and every placement and quad below it is reused.
+        if (usesSpaces && !space && layer instanceof AFXTransformLayer) {
+          const opened: AFXRendererSpace = Object.freeze({ id: record.spaceId ??= ++this.#spaceIds, transform: placement.children });
+          spaces.push(opened);
+          for (let index = 0; index < children.length; index++)
+            visit(children[index]!, identity, opacity, modulation, false, childContext, opened);
+          return;
+        }
         const childParent = placement.children;
-        for (let index = 0; index < children.length; index++) visit(children[index]!, childParent, opacity, modulation, false, childContext);
+        for (let index = 0; index < children.length; index++) visit(children[index]!, childParent, opacity, modulation, false, childContext, space);
         return;
       }
-      const colour = replication.instanceColour.converting("srgb").components;
-      let instanceTransform = identity;
+      let replicas = record.replicas;
+      if (!replicas || replicas.world !== world || replicas.bounds !== p.bounds || replicas.sublayer !== p.sublayerTransform ||
+        replicas.replication !== replication || replicas.modulation !== modulation) {
+        const colour = replication.instanceColour.converting("srgb").components;
+        const parents: AFXTransform3D[] = [], modulations: AFXRendererColourModulation[] = [];
+        let instanceTransform = identity;
+        for (let index = 0; index < replication.instanceCount; index++) {
+          const state = replication.instances[index];
+          const aroundBounds = AFXTransform3D.translation(-p.bounds.x, -p.bounds.y)
+            .multiply(instanceTransform)
+            .multiply(state?.transform ?? identity)
+            .multiply(AFXTransform3D.translation(p.bounds.x, p.bounds.y));
+          const replicaModulation: AFXRendererColourModulation = Object.freeze({
+            scale: Object.freeze({ r: colour.r, g: colour.g, b: colour.b, a: colour.a }),
+            offset: Object.freeze({
+              r: index * replication.instanceRedOffset,
+              g: index * replication.instanceGreenOffset,
+              b: index * replication.instanceBlueOffset,
+              a: index * replication.instanceAlphaOffset,
+            }),
+          });
+          parents.push(world.multiply(aroundBounds).multiply(p.sublayerTransform));
+          modulations.push(combineModulation(modulation, replicaModulation));
+          instanceTransform = instanceTransform.multiply(replication.instanceTransform);
+        }
+        replicas = record.replicas = { world, bounds: p.bounds, sublayer: p.sublayerTransform, replication, modulation, parents, modulations };
+      }
       for (let index = 0; index < replication.instanceCount; index++) {
-        const state = replication.instances[index];
-        const instanceOpacity = state?.opacity ?? 1;
-        const aroundBounds = AFXTransform3D.translation(-p.bounds.x, -p.bounds.y)
-          .multiply(instanceTransform)
-          .multiply(state?.transform ?? identity)
-          .multiply(AFXTransform3D.translation(p.bounds.x, p.bounds.y));
-        const replicaModulation: AFXRendererColourModulation = Object.freeze({
-          scale: Object.freeze({ r: colour.r, g: colour.g, b: colour.b, a: colour.a }),
-          offset: Object.freeze({
-            r: index * replication.instanceRedOffset,
-            g: index * replication.instanceGreenOffset,
-            b: index * replication.instanceBlueOffset,
-            a: index * replication.instanceAlphaOffset,
-          }),
-        });
-        const childParent = world.multiply(aroundBounds).multiply(p.sublayerTransform);
-        const childModulation = combineModulation(modulation, replicaModulation);
+        const instanceOpacity = replication.instances[index]?.opacity ?? 1;
+        const childParent = replicas.parents[index]!, childModulation = replicas.modulations[index]!;
         for (let child = 0; child < children.length; child++)
-          visit(children[child]!, childParent, opacity * instanceOpacity, childModulation, false, childContext);
-        instanceTransform = instanceTransform.multiply(replication.instanceTransform);
+          visit(children[child]!, childParent, opacity * instanceOpacity, childModulation, false, childContext, space);
       }
     };
     visit(this.layer, identity, 1, identityModulation);
+    this.#observeSurfaces(surfaces);
     return Object.freeze({ width: this.#width, height: this.#height, pixelRatio: this.#pixelRatio, quads: Object.freeze(quads),
-      ...(particleBatches.length ? { particleBatches: Object.freeze(particleBatches) } : {}) });
+      ...(particleBatches.length ? { particleBatches: Object.freeze(particleBatches) } : {}),
+      ...(spaces.length ? { spaces: Object.freeze(spaces) } : {}) });
+  }
+
+  #observeSurfaces(drawn: ReadonlySet<VFXSampleBufferVideoRenderer>): void {
+    const observed = this.#observedSurfaces;
+    if (drawn.size === observed.size) {
+      let same = true;
+      for (const surface of drawn) if (!observed.has(surface)) { same = false; break; }
+      if (same) return;
+    }
+    for (const [surface, stop] of observed) if (!drawn.has(surface)) { stop(); observed.delete(surface); }
+    for (const surface of drawn) if (!observed.has(surface)) observed.set(surface, surface.observe(() => this.#invalidate()));
   }
 
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    for (const stop of this.#observedSurfaces.values()) stop();
+    this.#observedSurfaces.clear();
     this.#signal?.removeEventListener("abort", this.#abort);
     this.#unsubscribeTarget?.();
     this.#cancelRender?.();

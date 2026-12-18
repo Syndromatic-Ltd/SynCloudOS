@@ -183,20 +183,6 @@
   box-shadow: inset 0 2px 0 rgba(230, 255, 250, .7), inset 0 7px 9px -7px #fff, 0 0 0 1px #050909;
 }
 
-[data-nse-part="backdrop"]:where([data-nse-role="details"]),
-:where(:scope):is([data-nse-part="backdrop"]:where([data-nse-role="details"])) {
-  background: rgba(2, 5, 10, 0.55);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-[data-nse-part="bezel"]:where([data-nse-role="details"]),
-:where(:scope):is([data-nse-part="bezel"]:where([data-nse-role="details"])) {
-  background: linear-gradient(180deg, rgba(28, 36, 47, 0.96), rgba(14, 20, 28, 0.96));
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 30px 90px -30px rgba(0, 0, 0, 0.85), 0 0 50px -16px var(--chronosphere-tint);
-}
-
 [data-nse-part="title"]:where([data-nse-role="details"]),
 :where(:scope):is([data-nse-part="title"]:where([data-nse-role="details"])) {
   color: #fff;
@@ -210,18 +196,6 @@
 [data-nse-part="content"]:where([data-nse-role="details"]),
 :where(:scope):is([data-nse-part="content"]:where([data-nse-role="details"])) {
   color: rgba(226, 236, 244, 0.88);
-}
-
-[data-nse-part="button"]:where([data-nse-role="details"]),
-:where(:scope):is([data-nse-part="button"]:where([data-nse-role="details"])) {
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-}
-
-[data-nse-part="button"]:where([data-nse-role="details"]):hover,
-:where(:scope):is([data-nse-part="button"]:where([data-nse-role="details"]):hover) {
-  background: rgba(255, 255, 255, 0.16);
 }
 
 [data-nse-part="surface"]:where([data-nse-role="transition"]),
@@ -390,9 +364,10 @@
   color: #fff;
 }
 
-[data-nse-part="track"]:where([data-nse-role="timeline"])::before,
-:where(:scope):is([data-nse-part="track"]:where([data-nse-role="timeline"]))::before {
-  background: repeating-linear-gradient(180deg, rgba(222, 237, 238, .36) 0 1px, transparent 1px 15px);
+[data-nse-part="tick"]:where([data-nse-role="timeline-filler"]),
+:where(:scope):is([data-nse-part="tick"]:where([data-nse-role="timeline-filler"])) {
+  background: rgba(222, 237, 238, 1);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 65%);
 }
 
 [data-nse-part="button"]:where([data-nse-role="timeline"]),
@@ -442,6 +417,33 @@
 }
 
 @media (max-width: 759px) {
+  /* Disable backdrop-filter readback over the WebGL2 Vortex canvas on mobile GPUs
+     to prevent Adreno/Mali tile glitches and cut per-frame offscreen passes. */
+  [data-nse-part="bezel"]:where([data-nse-role="preparation"]),
+  :where(:scope):is([data-nse-part="bezel"]:where([data-nse-role="preparation"])) {
+    background: rgba(16, 20, 26, 0.94);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* Bound stacked shadow aprons on mobile GPUs so receding planes do not bloat tile VRAM. */
+  [data-nse-part="cell"]:where([data-nse-role="stack"]),
+  :where(:scope):is([data-nse-part="cell"]:where([data-nse-role="stack"])) {
+    box-shadow:
+      0 12px 24px -10px rgba(0, 0, 0, 0.72),
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+  }
+  [data-nse-part="cell"]:where([data-nse-role="stack"])[data-nse-selected],
+  :where(:scope):is([data-nse-part="cell"]:where([data-nse-role="stack"])[data-nse-selected]) {
+    box-shadow:
+      0 16px 32px -10px rgba(0, 0, 0, 0.8),
+      0 0 0 1px rgba(255, 255, 255, 0.16),
+      inset 0 2px 0 rgba(255, 255, 255, 0.58);
+  }
+  [data-nse-part="decoration"]:where([data-nse-role="stack"]),
+  :where(:scope):is([data-nse-part="decoration"]:where([data-nse-role="stack"])) {
+    box-shadow: inset 0 1.5px 0 rgba(225,255,251,.55), 0 0 0 1px #050a0b;
+  }
   [data-nse-part="tick"]:where([data-nse-role="timeline"])[data-nse-revealed="true"]:not([data-nse-selected]) [data-nse-part="label"]:where([data-nse-role="timeline"]),
 :where(:scope):is([data-nse-part="tick"]:where([data-nse-role="timeline"])[data-nse-revealed="true"]:not([data-nse-selected])) [data-nse-part="label"]:where([data-nse-role="timeline"]) { opacity: 0; }
   [data-nse-part="tick"]:where([data-nse-role="timeline"]) [data-nse-part="button"]:where([data-nse-role="timeline"]):hover [data-nse-part="label"]:where([data-nse-role="timeline"]),

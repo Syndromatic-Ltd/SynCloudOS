@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -16,15 +16,17 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { writeDeveloperMcpPackage, writeDeveloperSdkData } from "../../scripts/developer-mcp/build-package.mjs";
 import { discoverSynWareProject } from "../../scripts/synware/vite-plugin.mjs";
+import { servePages } from "../fixtures/developer-mcp/serve-pages.mjs";
 
 const repository = resolve(import.meta.dirname, "../..");
+const sdkVersion: string = JSON.parse(readFileSync(resolve(repository, "package.json"), "utf8")).version;
 let project: string;
 function put(path: string, text: string) { const file = resolve(project, path); mkdirSync(resolve(file, ".."), { recursive: true }); writeFileSync(file, text); }
 beforeEach(() => {
   project = mkdtempSync(resolve(tmpdir(), "syncloudos-mcp-test-"));
-  put("package.json", JSON.stringify({ name: "consumer", version: "2.3.4", dependencies: { "@syndromatic/syncloudos": "1.0.0-beta.2" } }));
+  put("package.json", JSON.stringify({ name: "consumer", version: "2.3.4", dependencies: { "@syndromatic/syncloudos": sdkVersion } }));
   put("vite.config.ts", 'import { synCloudOS } from "@syndromatic/syncloudos/vite"; export default {plugins:[synCloudOS({appsDirectory:"applications",webspringEntry:false})]};');
-  put("node_modules/@syndromatic/syncloudos/package.json", JSON.stringify({ name: "@syndromatic/syncloudos", version: "1.0.0-beta.2", exports: { ".": { types: "./index.d.ts" }, "./sdk": { types: "./sdk.d.ts" }, "./nse": { types: "./nse.d.ts" }, "./nse/controls": { types: "./nse-controls.d.ts" }, "./nse/styles.css": "./nse/styles.css" } }));
+  put("node_modules/@syndromatic/syncloudos/package.json", JSON.stringify({ name: "@syndromatic/syncloudos", version: sdkVersion, exports: { ".": { types: "./index.d.ts" }, "./sdk": { types: "./sdk.d.ts" }, "./nse": { types: "./nse.d.ts" }, "./nse/controls": { types: "./nse-controls.d.ts" }, "./nse/styles.css": "./nse/styles.css" } }));
   const sdk = resolve(project, "node_modules/@syndromatic/syncloudos");
   cpSync(resolve(repository, "tests/fixtures/developer-mcp/sdk.d.ts"), resolve(sdk, "sdk.d.ts"));
   put("node_modules/@syndromatic/syncloudos/index.d.ts", "export declare const SCOS: { app: { bundleIdentifier: string; displayName: string; version: string } };\n");
@@ -36,11 +38,21 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(project, { recursive: true, force: true }));
 describe("developer MCP tools", () => {
+  it("accepts an installed SDK on the same release line when run from a framework checkout", async () => {
+    const sdkManifest = resolve(project, "node_modules/@syndromatic/syncloudos/package.json");
+    const manifest = JSON.parse(readFileSync(sdkManifest, "utf8"));
+    const [base, tag] = sdkVersion.split("-");
+    const tagName = (tag ?? "beta.1").split(".")[0];
+    writeFileSync(sdkManifest, JSON.stringify({ ...manifest, version: `${base}-${tagName}.0` }));
+    await expect(inspectProject({ projectRoot: project })).resolves.toMatchObject({ projectRoot: project });
+    writeFileSync(sdkManifest, JSON.stringify({ ...manifest, version: "0.0.1" }));
+    await expect(inspectProject({ projectRoot: project })).rejects.toThrow(/requires installed SDK/u);
+  });
   it("finds project roots, installed receipts and static Vite options", async () => {
     mkdirSync(resolve(project, "nested"));
     const result = await inspectProject({ projectRoot: resolve(project, "nested") });
     expect(result.projectRoot).toBe(project);
-    expect(result.sdk.version).toBe("1.0.0-beta.2");
+    expect(result.sdk.version).toBe(sdkVersion);
     expect(result.sdk.buildReceipt.commit).toBe("fixture");
     expect(result.vite.options.appsDirectory).toBe("applications");
     expect(result.shell.enabled).toBe(false);
@@ -208,7 +220,7 @@ describe("developer MCP tools", () => {
     expect(result.idiomAudit.applications).toEqual([expect.objectContaining({ bundleIdentifier: "org.example.field", classAuthoring: true, rawControls: 0, unmanagedLifecycle: 0, preferenceDocumentWrites: 0 })]);
   });
   it("allows static tables and overflow warnings but fails a renderer's raw HUD control", async () => {
-    put("package.json", JSON.stringify({ name:"consumer", dependencies:{ "@syndromatic/syncloudos":"1.0.0-beta.2", three:"^0.181.2" } }));
+    put("package.json", JSON.stringify({ name:"consumer", dependencies:{ "@syndromatic/syncloudos":sdkVersion, three:"^0.181.2" } }));
     put("applications/Lab.app/Contents/Info.ts", 'export default { bundleIdentifier: "org.example.lab", displayName: "Lab", version: "1.0.0" };');
     const application = 'import { NSEApplication } from "@syndromatic/syncloudos"; export default class Lab extends NSEApplication { mainMenu = null; }\n';
     put("applications/Lab.app/Contents/index.tsx", application + 'const view = <pre style={{overflow:"auto"}}><table><tbody><tr><td>42</td></tr></tbody></table></pre>;');
@@ -270,7 +282,7 @@ describe("developer MCP tools", () => {
     put("node_modules/@syndromatic/syncloudos/shared.d.ts", "export declare class Widget {\n" + members + "\n  private secret;\n}\nexport declare function makeWidget(): Widget;\n");
     put("node_modules/@syndromatic/syncloudos/a.d.ts", 'export * from "./shared";\n');
     put("node_modules/@syndromatic/syncloudos/b.d.ts", 'export * from "./shared";\n');
-    put("node_modules/@syndromatic/syncloudos/package.json", JSON.stringify({ name: "@syndromatic/syncloudos", version: "1.0.0-beta.2", exports: { "./a": { types: "./a.d.ts" }, "./b": { types: "./b.d.ts" } } }));
+    put("node_modules/@syndromatic/syncloudos/package.json", JSON.stringify({ name: "@syndromatic/syncloudos", version: sdkVersion, exports: { "./a": { types: "./a.d.ts" }, "./b": { types: "./b.d.ts" } } }));
     const result = await lookupSdk({ projectRoot: project, query: "Widget" });
     const widget = result.symbols.filter((symbol: { name: string }) => symbol.name === "Widget");
     expect(widget).toHaveLength(1);
@@ -467,7 +479,7 @@ describe("developer MCP tools", () => {
     try {
       await client.connect(transport);
       const listed = await client.listTools();
-      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(["explain_error", "inspect_project", "lookup_sdk", "scaffold", "scaffold_theme", "validate", "validate_theme"]);
+      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(["act", "check", "close_device", "explain_error", "inspect", "inspect_project", "list_devices", "list_scenarios", "look", "lookup_sdk", "open_device", "run_scenario", "scaffold", "scaffold_theme", "trace", "validate", "validate_theme"]);
       expect(listed.tools.find(tool=>tool.name==="scaffold")?.inputSchema.required).toEqual(["name"]);
       expect(listed.tools.find(tool=>tool.name==="scaffold")?.inputSchema.properties?.applicationMenuToolbar).toMatchObject({ type: "boolean" });
       const invalidLimit = await client.callTool({ name: "lookup_sdk", arguments: { limit: 101 } });
@@ -480,9 +492,36 @@ describe("developer MCP tools", () => {
       expect(readFileSync(resolve(project, "applications/Menu.app/Contents/index.tsx"), "utf8")).toContain("NSEToolbarItem.applicationMenu");
       const response = await client.callTool({name:"inspect_project",arguments:{}});
       expect(response.isError).not.toBe(true);
-      expect(response.structuredContent).toMatchObject({sdk:{version:"1.0.0-beta.2"}});
+      expect(response.structuredContent).toMatchObject({sdk:{version:sdkVersion}});
+      const scenarios = await client.callTool({name:"list_scenarios",arguments:{}});
+      expect(scenarios.isError).not.toBe(true);
+      expect(scenarios.structuredContent).toEqual({scenarios:[]});
     } finally {await client.close();}
   });
+  it("opens a device, returns what it sees as an image, and closes it over stdio", async () => {
+    const pages = await servePages();
+    const client = new Client({name:"unit-test",version:"1.0.0"});
+    const transport = new StdioClientTransport({command:process.execPath,args:[resolve(repository,"scripts/developer-mcp/server.mjs"),"--project",project],stderr:"pipe"});
+    try {
+      await client.connect(transport);
+      const devices = await client.callTool({ name: "list_devices", arguments: {} });
+      expect((devices.structuredContent as any).profiles.map((profile: any) => profile.name)).toContain("iphone");
+      const opened = await client.callTool({ name: "open_device", arguments: { profile: "android", url: pages.url + "controls.html" } });
+      expect(opened.isError).not.toBe(true);
+      const { sessionId, environment } = opened.structuredContent as any;
+      expect(environment).toMatchObject({ kind: "emulated", engine: "chromium" });
+      const seen = await client.callTool({ name: "look", arguments: { sessionId, outline: true } });
+      const content = seen.content as any[];
+      expect(content[0]).toMatchObject({ type: "image", mimeType: "image/png" });
+      expect(content[0].data.length).toBeGreaterThan(1000);
+      expect(JSON.stringify(seen.structuredContent)).not.toContain(content[0].data.slice(0, 40));
+      const tree = await client.callTool({ name: "inspect", arguments: { sessionId, target: { control: "window" } } });
+      expect((tree.structuredContent as any).nodes[0]).toMatchObject({ control: "window" });
+      expect((await client.callTool({ name: "close_device", arguments: { sessionId } })).structuredContent).toEqual({ closed: true });
+      const after = await client.callTool({ name: "look", arguments: { sessionId } });
+      expect(after.isError).toBe(true);
+    } finally { await client.close(); await pages.close(); }
+  }, 90_000);
   it("assembles a lockstep companion and generates offline SDK data from framework sources", async () => {
     const sdk = resolve(project,"node_modules/@syndromatic/syncloudos");
     await writeDeveloperSdkData({repositoryRoot:repository,directory:sdk,commit:"fixture",source:{sha256:"fixture-source"}});
@@ -490,8 +529,11 @@ describe("developer MCP tools", () => {
     expect(JSON.parse(readFileSync(resolve(sdk,"tooling/build-receipt.json"),"utf8"))).toMatchObject({commit:"fixture",sourceSha256:"fixture-source"});
     expect(readFileSync(resolve(sdk,"docs/framework/developer-mcp.md"),"utf8")).toContain("mcp_servers.syncloudos");
     const companion = resolve(project,"companion");
-    const manifest = writeDeveloperMcpPackage({repositoryRoot:repository,directory:companion,sdkVersion:"1.0.0-beta.2"});
-    expect(manifest.peerDependencies).toEqual({"@syndromatic/syncloudos":"1.0.0-beta.2"});
+    const manifest = writeDeveloperMcpPackage({repositoryRoot:repository,directory:companion,sdkVersion});
+    // An optional peer still has to match when installed, so Playwright is a range, not the version we build with.
+    expect(manifest.peerDependencies).toEqual({"@syndromatic/syncloudos":sdkVersion,playwright:"^1.49.0"});
+    expect(manifest.peerDependenciesMeta).toEqual({playwright:{optional:true}});
+    for (const shipped of ["scripts/developer-mcp/inpage/agent.js","scripts/developer-mcp/devices/profiles.mjs","scripts/developer-mcp/sessions.mjs"]) expect(existsSync(resolve(companion,shipped))).toBe(true);
     expect(manifest.bin).toEqual({"syncloudos-mcp":"scripts/developer-mcp/server.mjs"});
     expect(manifest.dependencies["@modelcontextprotocol/sdk"]).toBeTruthy();
     expect(readFileSync(resolve(companion,"scripts/synware/validation-core.mjs"),"utf8")).toContain("createSynWareValidator");

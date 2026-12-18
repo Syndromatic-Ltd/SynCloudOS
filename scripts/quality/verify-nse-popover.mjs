@@ -1,6 +1,6 @@
 // Server-free rendering probe: bundles the real component, CSS and Floating UI
 // into a blank Playwright page. Does not acquire or touch a listening port.
-import { build } from "esbuild";
+import { build as viteBuild } from "vite";
 import { chromium, firefox, webkit } from "playwright";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 const output = new URL("../../artifacts/nse-popover/", import.meta.url);
 const screenshotPath = name => fileURLToPath(new URL(name, output));
 await mkdir(output, { recursive: true });
-const bundle = await build({ entryPoints: ["tests/e2e/fixtures/nse-popover.tsx"], bundle: true, write: false, outdir: "artifacts/nse-popover", format: "iife", platform: "browser", jsx: "automatic", loader: { ".css": "empty" }, define: { "process.env.NODE_ENV": '"development"', "import.meta.env.DEV": "true" } });
+const built = await viteBuild({ configFile: false, publicDir: false, logLevel: "silent", define: { "process.env.NODE_ENV": '"development"', "import.meta.env.DEV": "true" }, build: { write: false, minify: false, lib: { entry: "tests/e2e/fixtures/nse-popover.tsx", formats: ["iife"], name: "PopoverFixture" } } });
+const fixtureScript = (Array.isArray(built) ? built : [built])[0].output.find(o => o.type === "chunk").code;
 // Atmo as it loads: control structure, then every Atmo.scostheme stylesheet in theme.css order.
 const bundle = "src/Themes/Atmo.scostheme/Contents/Resources/";
 const atmoFiles = [...(await readFile(bundle + "theme.css", "utf8")).matchAll(/@import "\.\/([^"]+)";/gu)].map(match => bundle + match[1]);
@@ -24,7 +25,7 @@ for (const [engine, launcher] of Object.entries({ chromium, firefox, webkit })) 
       const errors = []; page.on("pageerror", error => errors.push(error.message));
       await page.setContent('<div id="root"></div>');
       await page.addStyleTag({ content: css + fixtureCSS });
-      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+      await page.addScriptTag({ content: fixtureScript });
       const surface = page.locator("#browser-popover");
       await surface.waitFor({ state: "visible" });
       await page.waitForFunction(() => document.querySelector("#browser-popover")?.getAnimations().length > 0);

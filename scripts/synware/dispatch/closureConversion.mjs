@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { readFileSync } from "node:fs";
-import { parseAst } from "rollup/parseAst";
+import { parseAst } from "vite";
 import { WORKER_SAFE_GLOBALS } from "./workerGlobals.mjs";
 
 const workerSafeEntriesUrl = new URL("../../../src/FX/DispatchFX/internal/workerSafeEntries.json", import.meta.url);

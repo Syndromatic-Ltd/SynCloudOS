@@ -28,7 +28,7 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useId, use
 import { createPortal } from "react-dom";
 import { nseWindowInternals, type NSEAnyWindowController } from "../../NSE/applicationHostInterop";
 import type { NSEAppearance } from "../../NSE/applicationHostInterop";
-import { useRelocatedAppearance } from "../../NSE/applicationHostInterop";
+import { useNSEAppearance, useRelocatedAppearance } from "../../NSE/applicationHostInterop";
 import { useObserve, ActionResponderContext } from "../../NSE/applicationHostInterop";
 import { nseAttachToolbar, nseEndToolbarCustomization, nseToolbarEngine, nseToolbarTabViews } from "../../NSE/applicationHostInterop";
 import type { NSEToolbar } from "../../NSE/NSE";
@@ -82,6 +82,10 @@ export function useNSEWindowTitlebarDocument(controller: NSEAnyWindowController,
     (toolbar?.[nseToolbarTabViews]?.length ?? 0) > 0
     || (toolbar?.items.some(item => item.id !== "applicationMenu" && item.kind !== "space" && item.kind !== "flexible-space") ?? false)
   );
+  const toolbarHasLabelledRowItems = hasToolbar && (
+    (toolbar?.[nseToolbarTabViews]?.length ?? 0) > 0
+    || (toolbar?.items.some(item => item.id !== "applicationMenu" && item.kind !== "space" && item.kind !== "flexible-space" && item.kind !== "custom") ?? false)
+  );
   const toolbarDisplayMode = toolbar?.displayMode;
   const frameViewClass = window?.frameViewClass;
   const titled = window?.styleMask.includes("titled") ?? true;
@@ -94,9 +98,9 @@ export function useNSEWindowTitlebarDocument(controller: NSEAnyWindowController,
   const sidebarWidth = useNSEWindowSidebarWidth(controller, presentedSidebarWidth);
   useLayoutEffect(() => {
     if (!host || !claims) return undefined;
-    host.setDocument(Object.freeze({ titled, title, subtitle, documentEdited, toolbarStyle, titleVisibility, titlebarPresentation, titlebarAppearsTransparent, hasToolbar, toolbarHasRowItems, toolbarDisplayMode, frameViewClass, texturedBackground, sidebarWidth, fullSizeContentView, backgroundColour, appearance, isOpaque, cornerRadius }));
+    host.setDocument(Object.freeze({ titled, title, subtitle, documentEdited, toolbarStyle, titleVisibility, titlebarPresentation, titlebarAppearsTransparent, hasToolbar, toolbarHasRowItems, toolbarHasLabelledRowItems, toolbarDisplayMode, frameViewClass, texturedBackground, sidebarWidth, fullSizeContentView, backgroundColour, appearance, isOpaque, cornerRadius }));
     return undefined;
-  }, [appearance, backgroundColour, claims, cornerRadius, titled, documentEdited, frameViewClass, fullSizeContentView, hasToolbar, toolbarHasRowItems, toolbarDisplayMode, host, isOpaque, sidebarWidth, subtitle, texturedBackground, title, titlebarAppearsTransparent, titlebarPresentation, titleVisibility, toolbarStyle]);
+  }, [appearance, backgroundColour, claims, cornerRadius, titled, documentEdited, frameViewClass, fullSizeContentView, hasToolbar, toolbarHasRowItems, toolbarHasLabelledRowItems, toolbarDisplayMode, host, isOpaque, sidebarWidth, subtitle, texturedBackground, title, titlebarAppearsTransparent, titlebarPresentation, titleVisibility, toolbarStyle]);
   useLayoutEffect(() => {
     if (!host || !claims) return undefined;
     return () => { host.setDocument(null); };
@@ -124,7 +128,7 @@ export function WindowTitlebarAccessories({ accessories, renderController, host,
   readonly placement: "titlebar" | "row";
 }) {
   const shown = accessories.filter((accessory) => {
-    const inTitlebar = Boolean(host) && accessory.layoutAttribute !== "bottom";
+    const inTitlebar = Boolean(host) && (accessory.layoutAttribute !== "bottom" || Boolean(host?.bottomAccessories));
     return placement === "titlebar" ? inTitlebar : !inTitlebar;
   });
   if (!shown.length) return null;
@@ -137,6 +141,7 @@ export function WindowTitlebarAccessories({ accessories, renderController, host,
     return <>
       {host?.leadingAccessories ? createPortal(views("leading"), host.leadingAccessories) : null}
       {host?.trailingAccessories ? createPortal(views("trailing"), host.trailingAccessories) : null}
+      {host?.bottomAccessories ? createPortal(views("bottom"), host.bottomAccessories) : null}
     </>;
   }
   return <AccessoryRow>{views(null)}</AccessoryRow>;
@@ -186,11 +191,13 @@ export function WindowContentBorder({ thickness, sidebarWidth }: { readonly thic
   </>;
 }
 
-/** Light or dark, as the application's appearance resolves, for the window's own chrome. */
+/** Light or dark, as the window's or application's appearance resolves, for the window's own chrome. */
 function useAccessoryColourScheme(): "light" | "dark" {
+  const inherited = useNSEAppearance();
+  const relocated = useRelocatedAppearance();
   const appearance = useSynWareContext()?.appearance;
   const systemMode = useSyncExternalStore<"light" | "dark">(appearance?.subscribe ?? noSubscription, () => (appearance?.resolved() === "dark" ? "dark" : "light"), () => "light");
-  return useRelocatedAppearance()?.resolvedColourScheme ?? systemMode;
+  return relocated?.resolvedColourScheme ?? inherited?.resolvedColourScheme ?? systemMode;
 }
 
 /**

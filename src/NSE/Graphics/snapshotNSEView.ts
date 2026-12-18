@@ -94,6 +94,34 @@ export interface ViewSnapshotRender {
   readonly zoom: number;
 }
 
+function usesLoadedCustomFont(element: Element, view: Window | null): boolean {
+  const fonts = element.ownerDocument.fonts;
+  if (!fonts || !view) return false;
+  const loadedFamilies = new Set<string>();
+  fonts.forEach((face) => {
+    if (face.status === "loaded") {
+      loadedFamilies.add(face.family.replace(/^["']|["']$/g, "").toLowerCase());
+    }
+  });
+  if (!loadedFamilies.size) return false;
+  const checkNode = (node: Element) => {
+    const family = view.getComputedStyle(node).fontFamily;
+    if (!family) return false;
+    for (const part of family.split(",")) {
+      const normalized = part.trim().replace(/^["']|["']$/g, "").toLowerCase();
+      if (loadedFamilies.has(normalized)) return true;
+    }
+    return false;
+  };
+  if (checkNode(element)) return true;
+  const descendants = element.querySelectorAll("*");
+  const limit = Math.min(descendants.length, 48);
+  for (let i = 0; i < limit; i += 1) {
+    if (checkNode(descendants[i]!)) return true;
+  }
+  return false;
+}
+
 function abortBetweenStages(signal: AbortSignal) {
   const check = () => signal.throwIfAborted();
   return { name: "nse-abort", afterClone: check, beforeRender: check, afterRender: check, beforeExport: check };
@@ -105,7 +133,8 @@ export async function renderNSEViewSnapshot(element: Element, options: NSEViewSn
   signal?.throwIfAborted();
   if (!element.isConnected) throw new TypeError("snapshotNSEView needs an element that is in the document.");
   const view = element.ownerDocument.defaultView;
-  const scale = options.scale ?? Math.min(view?.devicePixelRatio || 1, 2);
+  const maxAutoScale = view && view.innerWidth > 0 && view.innerWidth < 760 ? 1.5 : 2;
+  const scale = options.scale ?? Math.min(view?.devicePixelRatio || 1, maxAutoScale);
   if (!Number.isFinite(scale) || scale <= 0 || scale > 4) throw new RangeError("snapshotNSEView scale must be greater than 0 and at most 4.");
   const region = options.region;
   if (region && ![region.x, region.y, region.width, region.height].every(Number.isFinite)) throw new RangeError("snapshotNSEView region must be finite.");
@@ -138,7 +167,7 @@ export async function renderNSEViewSnapshot(element: Element, options: NSEViewSn
         zoom: "1", transform: "none", translate: "none", rotate: "none", scale: "none",
         animation: "none", transition: "none", position: "relative", inset: "auto", margin: "0",
         "box-sizing": "border-box", width: `${layoutWidth}px`, height: `${layoutHeight}px`,
-        ...(options.unclipped ? { "clip-path": "none", mask: "none", "-webkit-mask": "none", filter: "none", opacity: "1" } : {}),
+        ...(options.unclipped ? { "clip-path": "none", mask: "none", "-webkit-mask": "none", filter: "none", opacity: "1", visibility: "visible" } : {}),
       };
       for (const [property, value] of Object.entries(properties)) clone.style.setProperty(property, value, "important");
     },
@@ -168,7 +197,7 @@ export async function renderNSEViewSnapshot(element: Element, options: NSEViewSn
     backgroundColor: options.backgroundColour ?? "transparent",
     cache: "soft",
     dpr: 1,
-    embedFonts: true,
+    embedFonts: usesLoadedCustomFont(element, view),
     fast: !options.idle,
     scale,
     width: outputWidth,

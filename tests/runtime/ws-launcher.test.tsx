@@ -28,7 +28,7 @@ import type { SynCloudOSRuntime } from "../../src/SynCloudOS/Runtime/runtimeInst
 import { WSApplication, createWebspring } from "../../src/Webspring/WSApplication";
 import { WSBoardViewController } from "../../src/Webspring/Contents/Views/WSBoardViewController/WSBoardViewController";
 import { WSIconView } from "../../src/Webspring/WSIconView";
-import { WSLauncherViewController } from "../../src/Webspring/WSLauncherViewController";
+import { WSLauncherPlumbingContext, WSLauncherViewController, type WSLauncherPlumbing } from "../../src/Webspring/WSLauncherViewController";
 import { WebspringHost } from "../../src/Webspring/WebspringHost";
 import { WEBSPRING_DRAG_MERGE_REST_MS, WEBSPRING_DRAG_REORDER_REST_MS } from "../../src/Webspring/webspringDragArbiter";
 import type { WSInfo } from "../../src/Webspring/WSInfo";
@@ -76,6 +76,30 @@ class MinimalGridLauncher extends WSLauncherViewController {
 }
 
 describe("WSLauncherViewController and WSIconView", () => {
+  it("keeps its icons' actions the same object while a launch changes the launcher", async () => {
+    const runtime = await createBootedRuntime(["com.example.one", "com.example.two"]);
+    const seen: WSLauncherPlumbing[] = [];
+    function Witness() {
+      const plumbing = React.useContext(WSLauncherPlumbingContext)!;
+      React.useLayoutEffect(() => { seen.push(plumbing); });
+      return null;
+    }
+    class WitnessedLauncher extends MinimalGridLauncher {
+      override renderView() { return <>{super.renderView()}<Witness /></>; }
+    }
+    class WitnessedApp extends WSApplication {
+      static override mainViewController = WitnessedLauncher;
+    }
+    const shell = createWebspring({ info: baseInfo, application: WitnessedApp });
+    render(<SynCloudOSProvider runtime={runtime}><WebspringHost shell={shell} startupPhase="complete" /></SynCloudOSProvider>);
+    const before = seen.length;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open One" })); await new Promise(done => setTimeout(done, 50)); });
+    expect(seen.length).toBeGreaterThan(before);
+    // A new actions object re-renders every icon, which happens on every launcher change during a launch.
+    expect(new Set(seen).size).toBe(1);
+  });
+
+
   it("gives a minimal subclass items, live announcements and drag proxy plumbing", async () => {
     vi.useFakeTimers();
     const runtime = await createBootedRuntime(["com.example.one", "com.example.two"]);
@@ -103,7 +127,7 @@ describe("WSLauncherViewController and WSIconView", () => {
     expect(proxy!.textContent).toContain("One");
   });
 
-  it("previews on hover and focus, and enters edit mode on a double-click", async () => {
+  it("previews on pointer hover and keyboard focus, ignores touch hover, and does not enter edit mode on double-click", async () => {
     const runtime = await createBootedRuntime(["com.example.one", "com.example.two"]);
     class MinimalApp extends WSApplication {
       static override mainViewController = MinimalGridLauncher;
@@ -114,15 +138,19 @@ describe("WSLauncherViewController and WSIconView", () => {
       </SynCloudOSProvider>,
     );
     const one = screen.getByRole("button", { name: "Open One" });
-    fireEvent.pointerEnter(one, { pointerId: 1 });
+    // Touch hover must never mutate preview state before click (prevents iOS Safari double-tap hover trap).
+    fireEvent.pointerEnter(one, { pointerId: 1, pointerType: "touch" });
+    expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBeNull();
+    fireEvent.pointerEnter(one, { pointerId: 1, pointerType: "mouse" });
     await waitFor(() => expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBe("com.example.one"));
-    fireEvent.pointerLeave(one, { pointerId: 1 });
+    fireEvent.pointerLeave(one, { pointerId: 1, pointerType: "mouse" });
     await waitFor(() => expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBeNull());
     fireEvent.focus(screen.getByRole("button", { name: "Open Two" }));
     await waitFor(() => expect(runtime.store.getSnapshot().webspring.hoveredAppId).toBe("com.example.two"));
 
     fireEvent.doubleClick(one);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Move One" })).toBeTruthy());
+    expect(runtime.store.getSnapshot().webspring.layout.isEditing).toBe(false);
+    expect(screen.queryByRole("button", { name: "Move One" })).toBeNull();
   });
 
   it("draws the icon effect, glow artwork and jiggle only where a launcher asks for them", async () => {

@@ -230,12 +230,13 @@ describe("WSStageWindowHost app menu", () => {
     const back = await screen.findByRole("button", { name: "Back to Home destination" });
     expect(document.querySelectorAll(".nse-app-topbar")).toHaveLength(1);
     expect(screen.queryByText("Back", { selector: ".nse-hierarchy-stack button" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Return to Webspring" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Return to Webspring" })).toBeNull();
     expect(screen.queryByRole("button", { name: "User Info" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Library destination" })).toBeTruthy();
 
     fireEvent.click(back);
     await waitFor(() => expect(document.activeElement).toBe(open));
+    expect(screen.getByRole("button", { name: "Return to Webspring" })).toBeTruthy();
   });
 
   it("keeps the shared hierarchy chrome controller live through StrictMode effect replay", async () => {

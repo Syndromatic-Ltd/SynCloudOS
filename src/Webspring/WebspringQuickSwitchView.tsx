@@ -18,11 +18,11 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { SystemSurfaceAppearance } from "../NSE/hostComposition";
+import { nseTopBarGlyphs, SystemSurfaceAppearance, useNSEModalOcclusion, useNSEThemeInteraction } from "../NSE/hostComposition";
+import { NSEButton } from "../NSE/public/controls";
 import { nseControlHooks } from "../NSE/NSE";
-import { useNSEThemeInteraction } from "../NSE/hostComposition";
 import { normalizeBundleIdentifier } from "../SynCloudOS/Identity/bundleIdentifier.mjs";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import {
   Presence,
   useNSEAnimationEnvironment,
@@ -35,7 +35,7 @@ import { WSIconEffect } from "./WSIconEffect";
 import { Badge, IconWell, LoadingSpinner } from "../NSE/NSE";
 import { useNSEFeedback } from "../NSE/hostComposition";
 import type { SynCloudOSAppInfo, SynCloudOSAppLifecycleState } from "../SynCloudOS/SynCloudOS";
-import { FocusScope, useKernelSynCloudOS } from "../SynCloudOSReact";
+import { FocusScope, useHostSiteBranding, useKernelSynCloudOS } from "../SynCloudOSReact";
 import { WSIconArtwork } from "./WSIconArtwork";
 import {
   getQuickSwitchInitialIndex,
@@ -101,6 +101,7 @@ export function WebspringQuickSwitchView({
   selectedAppId = null
 }: WebspringQuickSwitchViewProps) {
   const feedback = useNSEFeedback();
+  useNSEModalOcclusion(open);
 
   const quickSwitchId = useId();
   const runtime = useKernelSynCloudOS();
@@ -108,8 +109,21 @@ export function WebspringQuickSwitchView({
   const rootRef = useRef<HTMLDivElement>(null);
   const { reducedMotion } = useNSEAnimationEnvironment();
   const listRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const itemRefs = useRef<Array<HTMLElement | null>>([]);
   const locale = useWebspringLocale();
+  const siteBranding = useHostSiteBranding();
+  const homeGlyph = siteBranding?.homeIconUrl ?? nseTopBarGlyphs.webspring;
+  const returnLabel = locale.t("webspring.return", "Return to Webspring");
+  // The running app's slot is a way home: choosing it returns to Webspring.
+  const isActiveSlot = useCallback((index: number) => {
+    const app = apps[index];
+    return Boolean(app && activeAppId && normalizeBundleIdentifier(activeAppId) === normalizeBundleIdentifier(app.bundleIdentifier));
+  }, [activeAppId, apps]);
+  const returnHome = useCallback((source: "keyboard" | "menu") => {
+    feedback?.trigger("medium");
+    onClose();
+    void runtime.commands.dispatch("workspace.returnToWebspring", undefined, { source });
+  }, [feedback, onClose, runtime]);
   const appsSignature = useMemo(() => appKey(apps), [apps]);
   const isSelectable = useCallback(
     (app: { bundleIdentifier: string; isDisabled?: boolean }) => !app.isDisabled && lifecycle[normalizeBundleIdentifier(app.bundleIdentifier)] !== "disabled",
@@ -177,12 +191,13 @@ export function WebspringQuickSwitchView({
   }, [apps.length, open, overflow]);
 
   const commit = useCallback((index: number) => {
+    if (isActiveSlot(index)) { returnHome("keyboard"); return; }
     const app = apps[index];
     if (!app || app.isDisabled || lifecycle[normalizeBundleIdentifier(app.bundleIdentifier)] === "disabled") return;
     feedback?.trigger("medium");
     onClose();
     void runtime.commands.dispatch("workspace.openApp", { appId: app.bundleIdentifier }, { responderId: "workspace", source: "keyboard" });
-  }, [apps, lifecycle, onClose, runtime]);
+  }, [apps, isActiveSlot, lifecycle, onClose, returnHome, runtime]);
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (event.key === "Escape") {
@@ -242,6 +257,7 @@ export function WebspringQuickSwitchView({
   }, [onClose, open, runtime]);
 
   function openApp(index: number) {
+    if (isActiveSlot(index)) { returnHome("menu"); return; }
     const app = apps[index];
     if (!app || app.isDisabled || lifecycle[normalizeBundleIdentifier(app.bundleIdentifier)] === "disabled") return;
     feedback?.trigger("medium");
@@ -250,6 +266,19 @@ export function WebspringQuickSwitchView({
   }
 
   return <SystemSurfaceAppearance>
+    {open ? (
+      <div
+        data-nse-control="quick-switch"
+        data-nse-part="backdrop"
+        className="webspring-quickswitch-backdrop"
+        aria-hidden="true"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }}
+      />
+    ) : null}
     <Presence>
       {open ? (
         <FocusScope scopeId={`quickswitch:${quickSwitchId}`} kind="popover" parentResponderId="webspring">
@@ -278,6 +307,7 @@ export function WebspringQuickSwitchView({
             tabIndex={0}
             ref={listRef}
             data-nse-type={overflowing ? "overflowing" : undefined}
+            data-overflowing={overflowing ? "true" : undefined}
           >
             {apps.map((app, index) => {
               const state = lifecycle[normalizeBundleIdentifier(app.bundleIdentifier)];
@@ -287,6 +317,59 @@ export function WebspringQuickSwitchView({
               const mnemonic = getQuickSwitchMnemonic(app);
               const loading = isLoadingState(state);
               const appName = locale.appName(app);
+
+              if (active) {
+                // An option holding a circular textured tool button with the home glyph; the button is
+                // its drawing, so it stays out of the tab order and the accessibility tree.
+                return (
+                  <div
+                    key={app.bundleIdentifier}
+                    id={`${quickSwitchId}-${app.bundleIdentifier}`}
+                    ref={(element) => {
+                      itemRefs.current[index] = element;
+                    }}
+                    className={`webspring-quickswitch-item webspring-quickswitch-home ${selected ? "is-selected" : ""} is-opened is-active-app`}
+                    role="option"
+                    aria-selected={selected}
+                    aria-label={returnLabel}
+                    tabIndex={-1}
+                    data-active-app="true"
+                    data-nse-part="cell"
+                    onPointerEnter={(event) => {
+                      if (event.pointerType === "touch" || index === selectedIndex) return;
+                      pointerSelectionRef.current = true;
+                      setSelectedIndex(index);
+                    }}
+                  >
+                    <IconWell active={selected}>
+                      <WSIconEffect active={selected} subtle={false} className="webspring-quickswitch-icon-effect" />
+                      <NSEButton
+                        bezelStyle="texturedRounded"
+                        imagePosition="imageOnly"
+                        title={returnLabel}
+                        image={<span className="webspring-quickswitch-home-glyph" aria-hidden="true"
+                          style={{ "--webspring-quickswitch-home-glyph": `url(${JSON.stringify(homeGlyph)})` } as CSSProperties} />}
+                        className="webspring-quickswitch-home-button"
+                        // A textured capsule's caps are half its height, so one as wide as it is tall
+                        // is a perfect circle in the theme's own material, drawn at full resolution.
+                        style={{
+                          "--nse-control-height": "var(--webspring-quickswitch-home-diameter)",
+                          "--nse-control-minimum-inline-size": "var(--webspring-quickswitch-home-diameter)",
+                          inlineSize: "var(--webspring-quickswitch-home-diameter)",
+                          minInlineSize: "var(--webspring-quickswitch-home-diameter)",
+                          maxInlineSize: "var(--webspring-quickswitch-home-diameter)",
+                          padding: 0,
+                          // The caps are its borders, so a circle has no padding box left: let the glyph show.
+                          overflow: "visible",
+                        } as CSSProperties}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        onClick={() => openApp(index)}
+                      />
+                    </IconWell>
+                  </div>
+                );
+              }
 
               return (
                 <QuickSwitchItem selected={selected}
@@ -309,8 +392,8 @@ export function WebspringQuickSwitchView({
                   data-opened={opened ? "true" : "false"}
                   data-active-app={active ? "true" : "false"}
                   disabled={app.isDisabled || state === "disabled"}
-                  onPointerEnter={() => {
-                    if (index === selectedIndex) return;
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "touch" || index === selectedIndex) return;
                     pointerSelectionRef.current = true;
                     setSelectedIndex(index);
                   }}
@@ -320,7 +403,7 @@ export function WebspringQuickSwitchView({
                   onClick={() => openApp(index)}
                 >
                   <IconWell active={selected}>
-                    <WSIconEffect active={selected || opened} subtle={!selected} className="webspring-quickswitch-icon-effect" />
+                    <WSIconEffect active={selected} subtle={false} className="webspring-quickswitch-icon-effect" />
                     <WSIconArtwork src={app.icon.src} />
                     {loading ? (
                       <LoadingSpinner

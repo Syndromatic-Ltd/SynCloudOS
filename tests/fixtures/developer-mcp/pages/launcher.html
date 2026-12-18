@@ -1,0 +1,85 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>launcher</title>
+<style>
+body { margin: 0; font: 14px/20px system-ui, sans-serif; }
+#scroller { position: absolute; top: 100px; left: 0; right: 0; height: 300px; overflow: auto; overscroll-behavior: none; }
+#content { height: 900px; background: linear-gradient(#eee, #ccc); }
+.spinner.on { animation: spin 60s linear; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#notes-icon { animation: intro 500ms ease-out; }
+@keyframes intro { from { opacity: .2; } }
+</style></head>
+<body>
+<button data-nse-control="app-icon" data-nse-part="content" aria-label="Open Notes" id="notes-icon" style="position:absolute;left:10px;top:10px;width:60px;height:60px"><span data-nse-part="badge">2</span><span data-nse-part="title">Notes</span></button>
+<button data-nse-control="app-icon" data-nse-part="content" aria-label="Open Vault" id="vault-icon" style="position:absolute;left:10px;top:420px;width:60px;height:60px"><span data-nse-part="title">Vault</span></button>
+<button id="spin" style="position:absolute;left:90px;top:10px">Spin</button>
+<input id="field" aria-label="Field" style="position:absolute;left:160px;top:10px;width:100px">
+<div class="spinner" id="spinner" style="position:absolute;left:280px;top:10px;width:20px;height:20px;background:#09f"></div>
+<div id="scroller" data-nse-control="scroll-view"><div id="content">Scrolling content</div></div>
+<script>
+  window.launched = [];
+  if (window.__SYNCLOUDOS_PROBE__?.requested === 1) {
+    const apps = [
+      { bundleIdentifier: "com.example.journal", displayName: "Journal", route: "/journal" },
+      { bundleIdentifier: "com.example.journal-publisher", displayName: "Journal Publisher", route: "/publisher" },
+      { bundleIdentifier: "com.example.notes", displayName: "Notes", route: "/notes" },
+      { bundleIdentifier: "com.example.vault", displayName: "Vault", route: "/vault" },
+    ];
+    window.__SYNCLOUDOS_PROBE__ = {
+      version: 1,
+      apps: () => apps,
+      launch: async id => {
+        window.launched.push("route:" + id);
+        // Vault is refused like an app missing a capability: the runtime shows a system alert instead.
+        if (id === "com.example.vault") {
+          const alert = document.createElement("div");
+          alert.className = "syncloudos-system-alert";
+          alert.textContent = "Vault could not launch. This action requires additional capabilities: vault.open.";
+          document.body.append(alert);
+          return { ok: false, reason: id + " did not open." };
+        }
+        present(id);
+        return { ok: true };
+      },
+      launchState: () => ({ phase: "idle", active: null }),
+      settled: () => {
+        const running = document.getAnimations().filter(animation => animation.playState === "running").map(animation => animation.animationName);
+        return { settled: running.length === 0, pending: { animations: running, fonts: "loaded", launches: 0 } };
+      },
+    };
+  }
+  // Like LaunchServices: a launch is requested, then marked presented once the app is on screen.
+  function present(appId) {
+    performance.mark("syncloudos:launch:requested", { detail: { appId } });
+    setTimeout(() => performance.mark("syncloudos:launch:presented", { detail: { appId } }), 120);
+  }
+  // Like Webspring's board, icons ignore taps until their intro animation has finished.
+  const introRunning = () => document.getAnimations().some(animation => animation.animationName === "intro" && animation.playState === "running");
+  document.getElementById("notes-icon").addEventListener("click", () => {
+    if (introRunning()) return;
+    window.launched.push("icon:com.example.notes");
+    present("com.example.notes");
+  });
+  // Vault asks for sign-in and never presents, like an app behind the login gate.
+  document.getElementById("vault-icon").addEventListener("click", () => {
+    performance.mark("syncloudos:launch:requested", { detail: { appId: "com.example.vault" } });
+    const gate = document.createElement("div");
+    gate.className = "syncloudos-login-gate";
+    gate.textContent = "Sign in to continue";
+    gate.style.cssText = "position:fixed;inset:200px 20px auto;height:100px;background:#fff";
+    document.body.append(gate);
+  });
+  document.getElementById("spin").addEventListener("click", () => document.getElementById("spinner").classList.add("on"));
+  // A small rubber band like NSE's: at the top edge a touch pull moves the content down by half the drag.
+  const scroller = document.getElementById("scroller"), content = document.getElementById("content");
+  let startY = null;
+  scroller.addEventListener("touchstart", event => { startY = scroller.scrollTop === 0 ? event.touches[0].clientY : null; }, { passive: true });
+  scroller.addEventListener("touchmove", event => {
+    if (startY === null) return;
+    const pull = Math.max(0, event.touches[0].clientY - startY) / 2;
+    content.style.transform = `translateY(${pull}px)`;
+    window.lastPull = pull;
+  }, { passive: true });
+  scroller.addEventListener("touchend", () => { content.style.transform = ""; startY = null; });
+</script>
+</body></html>

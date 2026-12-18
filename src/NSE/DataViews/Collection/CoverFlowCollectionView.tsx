@@ -253,8 +253,9 @@ function aspectFillRect(imageAspect: number, itemAspect: number) {
 
 /** Points the camera: the selected item's centre is the orbit target, `cameraDistance` item widths away. */
 function aimCamera(scene: CoverFlowScene, layout: NSECollectionViewCoverFlowLayout) {
-  const itemHeight = Math.max(1, scene.height * layout.itemHeightFraction);
-  const itemWidth = itemHeight * layout.itemAspectRatio;
+  const widest = Math.max(1, scene.width * layout.itemWidthFraction);
+  const itemWidth = Math.min(Math.max(1, scene.height * layout.itemHeightFraction) * layout.itemAspectRatio, widest);
+  const itemHeight = itemWidth / layout.itemAspectRatio;
   const resized = itemWidth !== scene.itemWidth || itemHeight !== scene.itemHeight;
   scene.itemWidth = itemWidth;
   scene.itemHeight = itemHeight;
@@ -387,6 +388,15 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
   reducedMotionRef.current = reducedMotion;
   /** Lays the scene out on the next frame, and keeps doing so while the scroll moves. */
   const wakeRef = useRef<() => void>(() => undefined);
+  const [suspended, setSuspended] = useState(() => Boolean(frames?.suspended));
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
+
+  useLayoutEffect(() => {
+    setSuspended(Boolean(frames?.suspended));
+    return frames?.subscribeState?.(() => setSuspended(Boolean(frames.suspended)));
+  }, [frames]);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -396,10 +406,36 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
       setRendering("unavailable");
       return;
     }
+    if (suspended) return;
     const controller = new AbortController();
     let scene: CoverFlowScene | null = null;
     let observer: ResizeObserver | undefined;
-    const dispose = () => {
+    const captureSnapshot = () => {
+      if (!scene || !canvas.width || !canvas.height) return;
+      try {
+        // Draw one synchronous frame so the WebGL backbuffer is populated before snapshot.
+        scene.renderer.render();
+        const maxWidth = 960;
+        const scale = Math.min(1, maxWidth / Math.max(1, scene.width));
+        const outWidth = Math.max(1, Math.round(scene.width * scale));
+        const outHeight = Math.max(1, Math.round(scene.height * scale));
+        const copy = host.ownerDocument.createElement("canvas");
+        copy.width = outWidth;
+        copy.height = outHeight;
+        const ctx = copy.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(canvas, 0, 0, outWidth, outHeight);
+        let url = copy.toDataURL("image/webp", 0.84);
+        // Safari does not encode WebP via canvas.toDataURL and silently falls back to uncompressed PNG;
+        // use compact JPEG there instead of holding a large PNG data URL in RAM.
+        if (url.startsWith("data:image/png")) url = copy.toDataURL("image/jpeg", 0.86);
+        if (url && url.startsWith("data:image/")) setSnapshotUrl(url);
+      } catch {
+        // Fallback cleanly to the dark CoverFlow well if snapshot capture is unavailable.
+      }
+    };
+    const dispose = (keepSnapshot = false) => {
+      if (keepSnapshot) captureSnapshot();
       observer?.disconnect();
       controller.abort();
       sceneRef.current = null;
@@ -439,6 +475,21 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         };
       let cancelFrame: (() => void) | null = null;
       let previous: number | null = null;
+      let clearedSnapshot = false;
+      const clearSnapshotAfterPaint = () => {
+        if (clearedSnapshot || controller.signal.aborted) return;
+        const gl = canvas.getContext("webgl2");
+        if (gl && gl.isContextLost()) return;
+        clearedSnapshot = true;
+        const view = host.ownerDocument.defaultView;
+        if (view?.requestAnimationFrame) {
+          view.requestAnimationFrame(() => {
+            if (!controller.signal.aborted) setSnapshotUrl(null);
+          });
+        } else {
+          setSnapshotUrl(null);
+        }
+      };
       const tick = (seconds: number) => {
         cancelFrame = null;
         if (!scene || controller.signal.aborted) return;
@@ -449,6 +500,7 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         const frame = frameRef.current;
         if (frame) layOut(scene, frame);
         renderer.render();
+        clearSnapshotAfterPaint();
         if (moving) cancelFrame = requestFrame(tick);
         else previous = null;
       };
@@ -456,31 +508,44 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         if (controller.signal.aborted || cancelFrame) return;
         cancelFrame = requestFrame(tick);
       };
-      controller.signal.addEventListener("abort", () => { cancelFrame?.(); cancelFrame = null; wakeRef.current = () => undefined; }, { once: true });
+      const onContextRestored = () => {
+        if (controller.signal.aborted) return;
+        resize();
+        wakeRef.current();
+      };
+      canvas.addEventListener("webglcontextrestored", onContextRestored);
+      controller.signal.addEventListener("abort", () => {
+        canvas.removeEventListener("webglcontextrestored", onContextRestored);
+        cancelFrame?.();
+        cancelFrame = null;
+        wakeRef.current = () => undefined;
+      }, { once: true });
       const resize = () => {
         if (!scene || controller.signal.aborted) return;
         const rect = host.getBoundingClientRect();
         scene.width = Math.max(1, Math.round(host.clientWidth || rect.width));
         scene.height = Math.max(1, Math.round(host.clientHeight || rect.height));
-        renderer.setViewport({ width: scene.width, height: scene.height, pixelRatio: Math.max(1, Math.min(2, host.ownerDocument.defaultView?.devicePixelRatio || 1)) });
+        const maxDpr = scene.width < 760 ? 1.25 : 1.5;
+        renderer.setViewport({ width: scene.width, height: scene.height, pixelRatio: Math.max(1, Math.min(maxDpr, host.ownerDocument.defaultView?.devicePixelRatio || 1)) });
         const frame = frameRef.current;
         if (!frame || frame.count <= 0) return;
         aimCamera(scene, frame.layout);
         layOut(scene, frame);
         renderer.render();
+        clearSnapshotAfterPaint();
       };
       resize();
       const Observer = host.ownerDocument.defaultView?.ResizeObserver;
       if (Observer) { observer = new Observer(resize); observer.observe(host); }
       setRendering("fx");
-      return dispose;
+      return () => dispose(suspendedRef.current);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));
       dispose();
       setRendering("unavailable");
       return undefined;
     }
-  }, [layers, frames]);
+  }, [layers, frames, suspended]);
 
   // The selection is the scroll's target; the frame loop eases the presented scroll onto it.
   useLayoutEffect(() => {
@@ -627,7 +692,13 @@ export function CoverFlowCollectionView<T, TId extends NSEDataViewKey>({
         onClick={handleClick}
         onWheel={handleWheel}
       >
-        <canvas ref={canvasRef} className="nse-collection-cover-flow-canvas" aria-hidden="true" />
+        <canvas
+          ref={canvasRef}
+          className="nse-collection-cover-flow-canvas"
+          style={suspended || snapshotUrl ? { visibility: "hidden" } : undefined}
+          aria-hidden="true"
+        />
+        {snapshotUrl ? <img className="nse-collection-cover-flow-snapshot" src={snapshotUrl} alt="" aria-hidden="true" draggable={false} /> : null}
         {fallback ? <img className="nse-collection-cover-flow-fallback" src={fallback} alt="" draggable={false} /> : null}
         <div className="nse-collection-cover-flow-items">
           {items.map(({ id, item, disabled }) => (

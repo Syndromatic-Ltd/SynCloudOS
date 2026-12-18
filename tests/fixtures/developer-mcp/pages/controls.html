@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>controls</title>
+<style>
+body { margin: 0; font: 14px/20px system-ui, sans-serif; }
+[data-nse-control="window"] { position: relative; width: 320px; height: 200px; margin: 20px; border: 1px solid #999; }
+[data-nse-part="titlebar"] { height: 28px; display: flex; align-items: center; padding: 0 8px; background: #ddd; }
+[data-nse-control="button"] { margin: 12px; padding: 4px 10px; }
+</style></head>
+<body>
+<div data-nse-control="window" aria-label="Fixture window">
+  <div data-nse-part="toolbar-row"><span data-nse-part="title" id="title">Fixture title</span></div>
+  <button data-nse-control="button" data-nse-state="enabled" id="done">Done</button>
+</div>
+</body></html>

@@ -61,9 +61,12 @@
   block-size: 100%;
   max-inline-size: none;
   overflow: hidden;
+  background-color: #050608;
   cursor: grab;
   user-select: none;
-  touch-action: pan-y;
+  /* A swipe that starts on the items browses them; it never scrolls the page under them, however it slants. */
+  touch-action: none;
+  overscroll-behavior: contain;
   isolation: isolate;
 }
 .nse-collection-container:has(>.nse-collection-view[data-nse-style="cover-flow"]),
@@ -82,6 +85,16 @@
   display: block;
   inline-size: 100%;
   block-size: 100%;
+}
+.nse-collection-cover-flow-snapshot,
+:where(:scope):is(.nse-collection-cover-flow-snapshot) {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  pointer-events: none;
 }
 .nse-collection-cover-flow-fallback,
 :where(:scope):is(.nse-collection-cover-flow-fallback) {

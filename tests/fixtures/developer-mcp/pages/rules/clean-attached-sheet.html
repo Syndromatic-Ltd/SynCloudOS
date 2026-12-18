@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body{margin:0;font:14px/20px system-ui,sans-serif}
+header{position:fixed;top:0;left:0;right:0;height:50px;background:rgba(236,236,236,.9);z-index:10}
+header h1{margin:0;font:600 17px/50px system-ui;text-align:center}
+.layer{position:fixed;inset:50px 0 0;z-index:5;overflow:hidden}
+.sheet{margin:0 16px;padding:12px;background:#fff;border:1px solid #999;border-top:0}
+.sliding{position:absolute;top:0;left:200px;width:160px;height:120px;animation:slide 60s linear both}
+@keyframes slide{from{transform:translateY(-20px)}to{transform:none}}
+</style></head><body>
+<header data-nse-control="window" data-nse-part="header"><h1 data-nse-part="title">Notes</h1></header>
+
+<div class="layer">
+  <div data-nse-control="sheet"><div data-nse-part="sheet" class="sheet"><button data-nse-control="button" style="min-height:44px;min-width:44px">Cancel</button></div></div>
+  <div data-nse-control="sheet"><div data-nse-part="sheet" class="sheet sliding" style="margin:0"></div></div>
+</div>
+</body></html>

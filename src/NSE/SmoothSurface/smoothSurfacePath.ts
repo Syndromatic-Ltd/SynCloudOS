@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { continuousCornerCurves, continuousCornerExtent } from "../../FX/AnimationFX/layerCornerGeometry";
 import { nseSmoothSurfaceRadiusTokens } from "./smoothSurfaceTokens";
 import type {
   SmoothSurfaceCorner,
@@ -165,6 +166,18 @@ function cornerSegment(
   const radius = normalized.radius;
   if (radius <= 0) return "";
 
+  if (corner.curve === "continuous") {
+    const place = ([a, b]: readonly [number, number]): readonly [number, number] =>
+      name === "topRight" ? [width - a, b]
+        : name === "bottomRight" ? [width - b, height - a]
+          : name === "bottomLeft" ? [a, height - b]
+            : [b, a];
+    return continuousCornerCurves(radius, normalized.budget).map(([start, c1, c2, end]) => {
+      const [s, p1, p2, p3] = [start, c1, c2, end].map(place) as [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]];
+      return `L ${round(s[0])} ${round(s[1])} C ${round(p1[0])} ${round(p1[1])} ${round(p2[0])} ${round(p2[1])} ${round(p3[0])} ${round(p3[1])}`;
+    }).join(" ");
+  }
+
   if (corner.curve === "arc") {
     const k = radius * ARC_KAPPA;
     if (name === "topRight") return arcCorner(width - radius, 0, width - radius + k, 0, width, radius - k, width, radius);
@@ -201,15 +214,18 @@ export function generateSmoothSurfacePath(
     return `M 0 0 H ${round(width)} V ${round(height)} H 0 Z`;
   }
 
+  const extent = (corner: SmoothSurfaceResolvedCorner, normalizedCorner: NormalizedCorner) =>
+    corner.curve === "continuous" ? continuousCornerExtent(normalizedCorner.radius, normalizedCorner.budget) : normalizedCorner.radius;
+
   return [
-    `M ${round(topLeft.radius)} 0`,
-    `L ${round(width - topRight.radius)} 0`,
+    `M ${round(extent(corners.topLeft, topLeft))} 0`,
+    `L ${round(width - extent(corners.topRight, topRight))} 0`,
     cornerSegment("topRight", width, height, corners.topRight, topRight),
-    `L ${round(width)} ${round(height - bottomRight.radius)}`,
+    `L ${round(width)} ${round(height - extent(corners.bottomRight, bottomRight))}`,
     cornerSegment("bottomRight", width, height, corners.bottomRight, bottomRight),
-    `L ${round(bottomLeft.radius)} ${round(height)}`,
+    `L ${round(extent(corners.bottomLeft, bottomLeft))} ${round(height)}`,
     cornerSegment("bottomLeft", width, height, corners.bottomLeft, bottomLeft),
-    `L 0 ${round(topLeft.radius)}`,
+    `L 0 ${round(extent(corners.topLeft, topLeft))}`,
     cornerSegment("topLeft", width, height, corners.topLeft, topLeft),
     "Z"
   ].filter(Boolean).join(" ");

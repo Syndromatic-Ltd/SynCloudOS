@@ -22,13 +22,23 @@ import { createContext, useContext, useLayoutEffect, useRef, useSyncExternalStor
 import { ControllerLifetime } from "../Controllers/controllerLifetime";
 import type { NSEControllerOwnershipOptions } from "../Controllers/ownership";
 
+import type { NSEBezelStyle, NSEButtonControlSize } from "../Controls/Buttons/NSEButton";
+
+export interface NSEApplicationNavigationChromeBackAction {
+  readonly label: string;
+  readonly onActivate: () => void;
+  /** Show `label` beside the back chevron instead of icon-only (#40). */
+  readonly showLabel?: boolean;
+  /** Control size for the back button; when set, uses bar button sizing instead of the 50px circular back cell. */
+  readonly controlSize?: NSEButtonControlSize;
+  /** Bezel style for the back button; defaults to `"texturedRounded"`. */
+  readonly bezelStyle?: NSEBezelStyle;
+}
+
 export interface NSEApplicationNavigationChromeState {
   readonly ownerId: string;
   readonly title: string;
-  readonly back: null | {
-    readonly label: string;
-    readonly onActivate: () => void;
-  };
+  readonly back: null | NSEApplicationNavigationChromeBackAction;
 }
 
 export interface ApplicationNavigationChromeSnapshot {
@@ -52,7 +62,13 @@ function cloneState(state: NSEApplicationNavigationChromeState): NSEApplicationN
   return Object.freeze({
     ownerId: state.ownerId,
     title: state.title,
-    back: state.back ? Object.freeze({ label: state.back.label, onActivate: state.back.onActivate }) : null,
+    back: state.back ? Object.freeze({
+      label: state.back.label,
+      onActivate: state.back.onActivate,
+      ...(state.back.showLabel !== undefined ? { showLabel: state.back.showLabel } : {}),
+      ...(state.back.controlSize !== undefined ? { controlSize: state.back.controlSize } : {}),
+      ...(state.back.bezelStyle !== undefined ? { bezelStyle: state.back.bezelStyle } : {}),
+    }) : null,
   });
 }
 
@@ -60,7 +76,10 @@ function statesEqual(left: NSEApplicationNavigationChromeState | undefined, righ
   return left?.ownerId === right.ownerId &&
     left.title === right.title &&
     left.back?.label === right.back?.label &&
-    left.back?.onActivate === right.back?.onActivate;
+    left.back?.onActivate === right.back?.onActivate &&
+    left.back?.showLabel === right.back?.showLabel &&
+    left.back?.controlSize === right.back?.controlSize &&
+    left.back?.bezelStyle === right.back?.bezelStyle;
 }
 
 function freezeSnapshot(revision: number, active: NSEApplicationNavigationChromeState | null): ApplicationNavigationChromeSnapshot {
@@ -184,8 +203,9 @@ export function useNSEControllerNavigationChrome(state: NSEApplicationNavigation
   const embedded = useContext(ControllerNavigationChromeBoundaryContext);
   const effectiveState = available && !embedded ? state : null;
   useNavigationChromeClaim(controller, effectiveState);
-  const snapshot = useSyncExternalStore(controller?.subscribe ?? noNavigationChromeSubscription,
-    controller?.getSnapshot ?? noNavigationChromeSnapshot, controller?.getSnapshot ?? noNavigationChromeSnapshot);
+  const subscribe = effectiveState && controller ? controller.subscribe : noNavigationChromeSubscription;
+  const getSnapshot = effectiveState && controller ? controller.getSnapshot : noNavigationChromeSnapshot;
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return effectiveState !== null && snapshot?.active?.ownerId === effectiveState.ownerId;
 }
 
@@ -195,9 +215,24 @@ const noNavigationChromeSnapshot = () => null;
 function useNavigationChromeClaim(controller: ApplicationNavigationChromeController | null, state: NSEApplicationNavigationChromeState | null): void {
   const claim = useRef<ApplicationNavigationChromeClaim | null>(null);
   const ownerId = state?.ownerId ?? null;
+  const onActivateRef = useRef<(() => void) | undefined>(state?.back?.onActivate);
+  onActivateRef.current = state?.back?.onActivate;
+  const stableActivate = useRef<() => void>(() => { onActivateRef.current?.(); });
 
-  const latestState = useRef(state);
-  latestState.current = state;
+  const normalizedState: NSEApplicationNavigationChromeState | null = state ? {
+    ownerId: state.ownerId,
+    title: state.title,
+    back: state.back ? {
+      label: state.back.label,
+      onActivate: stableActivate.current,
+      ...(state.back.showLabel !== undefined ? { showLabel: state.back.showLabel } : {}),
+      ...(state.back.controlSize !== undefined ? { controlSize: state.back.controlSize } : {}),
+      ...(state.back.bezelStyle !== undefined ? { bezelStyle: state.back.bezelStyle } : {}),
+    } : null,
+  } : null;
+
+  const latestState = useRef(normalizedState);
+  latestState.current = normalizedState;
   useLayoutEffect(() => {
     if (!controller || !ownerId) return undefined;
     // A default container can release chrome after its initial compact layout.
@@ -221,7 +256,7 @@ function useNavigationChromeClaim(controller: ApplicationNavigationChromeControl
   }, [controller, ownerId]);
 
   useLayoutEffect(() => {
-    if (!state) return;
-    claim.current?.update({ title: state.title, back: state.back });
-  }, [state]);
+    if (!normalizedState) return;
+    claim.current?.update({ title: normalizedState.title, back: normalizedState.back });
+  }, [normalizedState]);
 }

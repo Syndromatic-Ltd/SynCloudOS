@@ -50,9 +50,15 @@ function moduleDefault(module: unknown): unknown {
   return value;
 }
 
-/** Functions, and the memo and forwardRef wrappers React renders as components. */
+/** Functions, React class components, and memo/forwardRef wrappers React renders as components. */
 function isReactComponent(value: unknown): value is ComponentType {
-  if (typeof value === "function") return true;
+  if (typeof value === "function") {
+    const proto: unknown = value.prototype;
+    if (typeof proto === "object" && proto !== null && "isReactComponent" in proto) return true;
+    // Never treat a non-React ES6 class (e.g. a mismatched NSEApplication subclass) as a function component.
+    if (/^\s*class\b/.test(Function.prototype.toString.call(value))) return false;
+    return true;
+  }
   if (typeof value !== "object" || value === null) return false;
   const reactType = Object.getOwnPropertyDescriptor(value, "$$typeof");
   return Boolean(reactType && "value" in reactType && (

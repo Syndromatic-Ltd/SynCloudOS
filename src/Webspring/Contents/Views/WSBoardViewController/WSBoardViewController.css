@@ -74,6 +74,24 @@
   transform: scale(1.06);
 }
 
+.webspring-board[data-nse-presentation="launching"] .webspring-board-material,
+.webspring-board[data-nse-presentation="returning"] .webspring-board-material {
+  will-change: transform;
+}
+
+.webspring-board[data-nse-presentation="launching"] .webspring-board-icon-artwork,
+.webspring-board[data-nse-presentation="returning"] .webspring-board-icon-artwork {
+  will-change: transform, opacity;
+}
+
+/* While an application covers the Board, hide background Board layers from paint
+   without content-visibility: hidden (which cancels CSS return transitions when
+   an app closes and returns to the Board). */
+:not([data-webspring-capture-rest="true"]) > .webspring-board[data-nse-presentation="covered"] .webspring-board-material,
+:not([data-webspring-capture-rest="true"]) > .webspring-board[data-nse-presentation="covered"] .webspring-board-pages {
+  visibility: hidden;
+}
+
 .webspring-board-brand {
   display: flex;
   align-items: center;

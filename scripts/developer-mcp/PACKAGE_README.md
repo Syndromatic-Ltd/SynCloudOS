@@ -65,6 +65,12 @@ Start from `scaffold`: it generates an `NSEApplication` subclass with an `NSEVie
 
 `validate` reports definite misuse as `idiom.*` errors and heuristics as warnings. Errors make `ok` false; either severity makes `idiomatic` false. Findings name public replacements and exact imports. Reasoned `// syncloudos-allow <rule-id>: <reason>` comments apply to their own or the next line and are all listed in `idiomAudit.optOuts`. Renderer-owned subtrees/calls and ordinary APIs without equivalents are exempt; neighbouring HUD controls in the same file are still checked. Explicit overflow is a warning, so code samples and scroll-view document content do not fail validation. Read the installed `docs/framework/developer-mcp/idiom-rules.md` for the reconciliation and static-analysis limits.
 
+## Seeing it on a phone
+
+`open_device` opens a live session on an emulated phone (Android in Chromium, iPhone in WebKit, with an in-app browser mode) or on one plugged in: an Android phone over USB debugging, or an iPhone through Safari's remote automation from a Mac. `look`, `inspect`, `act`, `check` and `trace` then work on that session, and `run_scenario` replays saved `scenarios/*.scenario.json` on each device. Install Playwright and its browsers (`npx playwright install chromium webkit`) for emulated sessions; the tools never install anything themselves.
+
+Real-phone sessions are built against adb and Safari's WebDriver and tested against stand-ins for both, but are **not yet verified on hardware**. An iPhone needs Remote Automation on (Settings › Apps › Safari › Advanced), `safaridriver --enable` on the Mac, and `exposure: "lan"` so the phone can reach the dev server.
+
 ## Tools and full guide
 
 The tool reference, input schemas and troubleshooting are in the installed SDK's documentation: `node_modules/@syndromatic/syncloudos/docs/framework/developer-mcp.md`.

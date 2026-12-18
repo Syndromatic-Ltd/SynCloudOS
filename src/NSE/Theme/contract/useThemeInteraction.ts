@@ -15,8 +15,8 @@ export function useNSEThemeInteraction<T extends HTMLElement>(enabled = true, na
     return () => { view?.removeEventListener("pointerup", end, true); view?.removeEventListener("pointercancel", end, true); view?.removeEventListener("blur", end); };
   }, [highlighted]);
   const events: DOMAttributes<T> = {
-    onPointerOverCapture(event) { setHovered(true); handlers.onPointerOverCapture?.(event); },
-    onPointerOutCapture(event) { if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setHovered(false); handlers.onPointerOutCapture?.(event); },
+    onPointerOverCapture(event) { if (event.pointerType !== "touch") setHovered(true); handlers.onPointerOverCapture?.(event); },
+    onPointerOutCapture(event) { if (event.pointerType !== "touch" && (!event.relatedTarget || !(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget))) setHovered(false); handlers.onPointerOutCapture?.(event); },
     onFocusCapture(event) { setFocused((event.target as Element).matches(":focus-visible")); handlers.onFocusCapture?.(event); },
     onBlurCapture(event) { setFocused(false); setHighlighted(false); handlers.onBlurCapture?.(event); },
     onPointerDownCapture(event) { if (enabled && nativeHighlight && event.button === 0) { element.current = event.currentTarget; setHighlighted(true); } handlers.onPointerDownCapture?.(event); },

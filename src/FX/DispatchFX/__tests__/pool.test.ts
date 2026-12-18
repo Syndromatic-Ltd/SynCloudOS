@@ -297,6 +297,19 @@ describe("DispatchFX WorkerPool", () => {
     workers[0].emitResult(jobId, [99]);
     expect(onResult).toHaveBeenCalledWith([99], undefined);
   });
+
+  it("moves a job's transfer list to its thread and copies everything else", async () => {
+    const workers: FakeWorker[] = [];
+    const target = dedicatedThread("org.example.heartbeat", "/virtual/heartbeat.js", {
+      createWorker: () => { const worker = new FakeWorker(); workers.push(worker); return worker; },
+    });
+    const { port1, port2 } = new MessageChannel();
+    const copied = new Uint8Array(4);
+    submitDedicatedThreadJob(target, makeJob({ captures: [port2, copied], transfer: [port2] }));
+    await Promise.resolve();
+    expect(workers[0].posted[0].transfer).toEqual([port2]);
+    port1.close(); port2.close();
+  });
 });
 
 describe("DFXQueue worker error parity with main-thread throws", () => {
@@ -1127,5 +1140,47 @@ describe("DispatchFX runtime fault regressions", () => {
     expect(onResult).toHaveBeenCalledExactlyOnceWith([42], undefined);
     expect(onError).not.toHaveBeenCalled();
     pool.terminateAll();
+  });
+});
+
+describe("DFXQueueAttributes.dedicatedThread", () => {
+  afterEach(() => {
+    WorkerPool.shared.terminateAll();
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for("syncloudos.dfx.workerChunks")];
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("runs a queue's worker work on a worker of its own, moves its ports there and ends it with the app", async () => {
+    const workers: FakeWorker[] = [];
+    vi.stubGlobal("Worker", class { constructor() { const fw = new FakeWorker(); workers.push(fw); return fw; } });
+    (globalThis as Record<symbol, unknown>)[Symbol.for("syncloudos.dfx.workerChunks")] = new Map([["com.example.dedicated", "/virtual/dedicated.js"]]);
+    const appLifetime: DispatchLifetime = { appId: "com.example.dedicated", ended: false, jobs: new Set(), resources: new Set() };
+    const AppQueue = classForLifetime(D.DFXQueue, appLifetime);
+    expect(() => new AppQueue("bad", { attributes: [D.DFXQueueAttributes.concurrent, D.DFXQueueAttributes.dedicatedThread] }))
+      .toThrow(/serial/);
+    const thread = new AppQueue("dedicated.probe", { attributes: [D.DFXQueueAttributes.dedicatedThread] });
+    const shared = new AppQueue("shared.probe");
+    const { port1, port2 } = new MessageChannel();
+    const sendable = (id: string, captures: unknown[]) => {
+      const fn = () => {};
+      Object.defineProperty(fn, Symbol.for("syncloudos.dfx.sendable"), { value: { id, getCaptures: () => captures }, configurable: true });
+      return fn;
+    };
+    // A job that never finishes on the dedicated thread leaves the shared pool free.
+    thread.async(sendable("Contents/a.ts#0", [port2, 3]));
+    shared.async(sendable("Contents/a.ts#1", [4]));
+    await new Promise(resolve => setTimeout(resolve, 30));
+    const dedicatedPost = workers.flatMap(w => w.posted.map(p => ({ worker: w, ...p }))).find(p => p.message.jobs[0]?.closureId === "Contents/a.ts#0");
+    const sharedPost = workers.flatMap(w => w.posted.map(p => ({ worker: w, ...p }))).find(p => p.message.jobs[0]?.closureId === "Contents/a.ts#1");
+    expect(dedicatedPost && sharedPost).toBeTruthy();
+    expect(dedicatedPost!.worker).not.toBe(sharedPost!.worker);
+    expect(dedicatedPost!.transfer).toEqual([port2]);
+    expect(sharedPost!.transfer ?? []).toEqual([]);
+    // The app ends: its dedicated thread ends with it.
+    appLifetime.ended = true;
+    for (const callback of [...appLifetime.resources]) (callback as () => void)();
+    expect(dedicatedPost!.worker.terminated).toBe(true);
+    port1.close();
   });
 });

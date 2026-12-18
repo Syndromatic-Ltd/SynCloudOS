@@ -23,6 +23,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrowserRecoveryWatchdog } from "../../src/SynCloudOS/PlatformAdapters/BrowserRecoveryWatchdog";
 import { createTestRuntime, createTestRuntimeEnvironment } from "./helpers";
 
+const { heartbeatStarts } = vi.hoisted(() => ({ heartbeatStarts: vi.fn() }));
+vi.mock("../../src/SynCloudOS/PlatformAdapters/BrowserResponsivenessThread", () => ({ startResponsivenessHeartbeat: heartbeatStarts }));
+
 class WorkerDouble {
   sent: any[] = [];
   listeners = new Map<string, Set<(event: any) => void>>();
@@ -148,5 +151,19 @@ describe("browser recovery watchdog ownership", () => {
     expect(release).toHaveBeenCalledOnce();
     runtime.errors.clear(); report(10000);
     expect(runtime.errors.getHistory()).toEqual([]);
+  });
+  it("uses its DispatchFX heartbeat by default even where long tasks are observable", () => {
+    const { runtime, environment } = fixture();
+    const observe = vi.fn(() => () => {});
+    Object.assign(environment, { observeLongTasks: observe });
+    const heartbeat = new WorkerDouble();
+    heartbeatStarts.mockReturnValueOnce(heartbeat);
+    const watchdog = createBrowserRecoveryWatchdog(runtime, { getSiteName: () => "Example Site" });
+    cleanups.push(() => watchdog.dispose());
+    expect(watchdog.install().responsiveness).toBe("worker");
+    expect(heartbeatStarts).toHaveBeenCalledOnce();
+    expect(observe).not.toHaveBeenCalled();
+    watchdog.dispose();
+    expect(heartbeat.terminated).toBe(true);
   });
 });

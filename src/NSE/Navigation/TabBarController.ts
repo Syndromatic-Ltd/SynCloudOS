@@ -192,6 +192,7 @@ export class TabBarController<TContent = unknown> extends NSEViewController<TabB
   #pending: AbortController | null = null;
   #intentRevision = 0;
   #unsubscribeMore: (() => void) | null = null;
+  #suppressMorePublish = false;
 
   constructor(options: TabBarControllerOptions<TContent>) {
     super(options);
@@ -242,7 +243,7 @@ export class TabBarController<TContent = unknown> extends NSEViewController<TabB
         owner: this,
       });
     this.#unsubscribeMore = this.moreStack?.subscribe(() => {
-      if (!this.isDisposed) this.#publish();
+      if (!this.isDisposed && !this.#suppressMorePublish) this.#publish();
     }) ?? null;
     this.#snapshot = this.#makeSnapshot();
     this.getSnapshot = () => this.#snapshot;
@@ -288,9 +289,21 @@ export class TabBarController<TContent = unknown> extends NSEViewController<TabB
         throw abortError(signal.reason);
       }
       if (pushesFromMore && this.moreStack?.getSnapshot().currentDestinationId === moreDestinationId) {
-        await this.moreStack.push(destinationId, { signal });
-      } else {
-        this.moreStack?.popToRoot();
+        // Hold intermediate moreStack publication so observers see the pushed
+        // path and the new selectedDestinationId in one atomic snapshot.
+        this.#suppressMorePublish = true;
+        try {
+          await this.moreStack.push(destinationId, { signal });
+        } finally {
+          this.#suppressMorePublish = false;
+        }
+      } else if (this.moreStack) {
+        this.#suppressMorePublish = true;
+        try {
+          this.moreStack.popToRoot();
+        } finally {
+          this.#suppressMorePublish = false;
+        }
       }
       if (this.isDisposed || this.#intentRevision !== intentRevision || this.#pending !== operation || signal.aborted) {
         throw abortError(signal.reason);
@@ -311,11 +324,22 @@ export class TabBarController<TContent = unknown> extends NSEViewController<TabB
     const operation = new AbortController();
     this.#pending = operation;
     const signal = options.signal ? AbortSignal.any([operation.signal, options.signal]) : operation.signal;
-    // Reopening More from a pushed overflow destination returns to its list
-    // root before the synthetic More push; duplicate paths are never valid.
+    // Reopening More from a pushed overflow destination pops atomically back to
+    // the More list so the hierarchy never tears down for an intermediate frame.
     try {
-      this.moreStack.popToRoot();
-      await this.moreStack.push(moreDestinationId, { signal });
+      const morePath = this.moreStack.getSnapshot().path;
+      if (morePath.length >= 2 && morePath[morePath.length - 2] === moreDestinationId) {
+        this.moreStack.pop();
+      } else {
+        this.#suppressMorePublish = true;
+        try {
+          this.moreStack.popToRoot();
+          await this.moreStack.push(moreDestinationId, { signal });
+        } finally {
+          this.#suppressMorePublish = false;
+        }
+        this.#publish();
+      }
       if (this.isDisposed || this.#intentRevision !== intentRevision || this.#pending !== operation || signal.aborted) {
         throw abortError(signal.reason);
       }

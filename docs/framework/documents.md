@@ -22,6 +22,41 @@ export default {
 
 The `id` is the `typeId` you pass when you open or create documents. An application can open only the types it declares.
 
+## Provision the document type in an integration
+
+Declaring `documentTypes` in `Info.ts` registers manifest metadata (file extensions, MIME types and ownership), **not** a runtime codec. Before an application can call `openDocument`, `newDocument` or `newProjectionDocument`, register a matching `DocumentType` codec in `src/Integrations/<Name>.integration.ts` using `defineIntegration`:
+
+```ts
+// src/Integrations/Notes.integration.ts
+import { defineIntegration } from "@syndromatic/syncloudos/webspring";
+
+export default defineIntegration({
+  id: "com.example.notes.documents",
+  owners: ["com.example.notes"],
+  applicationDocuments: {
+    initialTypes: [
+      {
+        id: "com.example.notes.note",
+        displayName: "Note",
+        schemaVersion: 1,
+        extensions: ["note"],
+        mimeTypes: ["application/vnd.example.note+json"],
+        creatingApplicationId: "com.example.notes",
+        openingApplicationIds: ["com.example.notes"],
+        capabilities: { versions: true, conflicts: true },
+        autosave: { mode: "debounced", delayMs: 800 },
+        create: (initialModel) => initialModel ?? { title: "Untitled", body: "" },
+        read: (serialized) => serialized,
+        write: (model) => model,
+        validate: (model) => Boolean(model && typeof model === "object"),
+      },
+    ],
+  },
+});
+```
+
+`synCloudOS()` discovers every `src/Integrations/*.integration.ts` file automatically and passes it to `mountSynCloudOS`. Without an integration registering the `DocumentType`, `openDocument` and `newDocument` reject with a `SecurityError` reporting that the document type is not provisioned for the application.
+
 ## Models
 
 A document model is plain JSON: objects, dense arrays, strings, finite numbers, booleans and `null`. Dates, Maps, Sets, Blobs, class instances and cyclic structures are rejected with a typed error before anything is stored. Store dates as ISO strings and binary data as document resources. Snapshots are immutable; to change a model, ask the client to transform it.

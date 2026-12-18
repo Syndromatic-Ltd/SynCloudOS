@@ -106,6 +106,8 @@ export interface RuntimeSnapshot {
   loginServices: SynCloudOSLoginSessionSnapshot;
   lifecycleOperations: RuntimeLifecycleOperationRecord[];
   booted: boolean;
+  /** The address the runtime is booting to, from the start of boot. */
+  bootPathname?: string;
 }
 
 export type RuntimeListener = () => void;

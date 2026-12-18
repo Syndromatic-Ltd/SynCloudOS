@@ -23,6 +23,7 @@
  * chooses how it is drawn: the Vortex, the grid, or a view of its own.
  */
 export { Chronosphere, type ChronosphereCapture, type ChronospherePreparation, type ChronosphereProps } from "./Chronosphere";
+export type { ChronosphereShot } from "./ChronosphereShot";
 export { ChronosphereVortexView } from "./ChronosphereVortexView";
 export { ChronosphereGridView } from "./ChronosphereGridView";
 export {

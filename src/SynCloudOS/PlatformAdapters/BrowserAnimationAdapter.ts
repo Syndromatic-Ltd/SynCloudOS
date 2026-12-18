@@ -968,7 +968,10 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
       transform.projectedFrom = from;
       transform.projectedTo = to;
     }
-    style.transformStyle = "preserve-3d";
+    // Only true AFX layer hierarchies need preserve-3d; flat CSS-layout DOM
+    // elements stamped with preserve-3d trigger broken 3D BSP sorting and GPU
+    // tile corruption on mobile Chromium/Adreno compositors.
+    style.transformStyle = this.#layout === "layer" ? "preserve-3d" : "flat";
     style.visibility = snapshot.style.hidden ? "hidden" : "visible";
     style.backfaceVisibility = snapshot.style.doubleSided
       ? "visible"
@@ -1362,7 +1365,7 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
       ? `<svg aria-hidden="true" focusable="false" viewBox="${bounds.x} ${bounds.y} ${Math.max(1, bounds.width)} ${Math.max(1, bounds.height)}" style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none">${content}</svg>`
       : "";
     const markup =
-      `<div data-afx-projective-layer="" opacity="${snapshot.opacity}" style="position:absolute;left:0;top:0;width:${bounds.width}px;height:${bounds.height}px;box-sizing:border-box;transform-origin:0 0;transform-style:preserve-3d;transform:${transform.toCSS()};opacity:${snapshot.opacity};visibility:${style.hidden ? "hidden" : "visible"};backface-visibility:${style.doubleSided ? "visible" : "hidden"};background:${background};border:${style.borderWidth}px solid ${border};border-radius:${radii};corner-shape:${style.cornerCurve === "continuous" ? "squircle" : "round"};overflow:${snapshot.clipsToBounds ? "hidden" : "visible"};pointer-events:none">` +
+      `<div data-afx-projective-layer="" opacity="${snapshot.opacity}" style="position:absolute;left:0;top:0;width:${bounds.width}px;height:${bounds.height}px;box-sizing:border-box;transform-origin:0 0;transform-style:preserve-3d;transform:${transform.toCSS()};opacity:${snapshot.opacity};visibility:${style.hidden ? "hidden" : "visible"};backface-visibility:${style.doubleSided ? "visible" : "hidden"};-webkit-backface-visibility:${style.doubleSided ? "visible" : "hidden"};background:${background};border:${style.borderWidth}px solid ${border};border-radius:${radii};corner-shape:${style.cornerCurve === "continuous" ? "squircle" : "round"};overflow:${snapshot.clipsToBounds ? "hidden" : "visible"};pointer-events:none">` +
       contentSVG +
       children +
       `</div>`;

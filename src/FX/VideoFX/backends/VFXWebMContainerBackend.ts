@@ -581,6 +581,19 @@ const CAPABILITIES: readonly VFXContainerCapability[] = Object.freeze([
   }),
 ]);
 
+type WebMWorkerDemuxer = (
+  bytes: Uint8Array,
+  limits: VFXContainerReadLimits,
+  signal?: AbortSignal,
+) => Promise<VFXContainerReadResult>;
+
+let webmWorkerDemuxer: WebMWorkerDemuxer | null = null;
+
+/** Internal host adapter hook: routes WebM EBML parsing to the browser decode worker. */
+export function setWebMWorkerDemuxer(demuxer: WebMWorkerDemuxer | null): void {
+  webmWorkerDemuxer = demuxer;
+}
+
 export class VFXWebMContainerBackend implements VFXContainerReadableBackend {
   readonly container = "webm";
   readonly capabilities = CAPABILITIES;
@@ -605,5 +618,14 @@ export class VFXWebMContainerBackend implements VFXContainerReadableBackend {
 
   createReader(limits: VFXContainerReadLimits): VFXContainerBackendReadSession {
     return new WebMReader(limits);
+  }
+
+  async readAsync(bytes: Uint8Array, limits: VFXContainerReadLimits, signal?: AbortSignal): Promise<VFXContainerReadResult> {
+    if (webmWorkerDemuxer && bytes.byteLength >= 4096) {
+      return webmWorkerDemuxer(bytes, limits, signal);
+    }
+    const session = new WebMReader(limits);
+    session.push(bytes);
+    return session.finish();
   }
 }

@@ -80,7 +80,11 @@ export function folderKind(target) {
 /** The repository CLI, the installed developer MCP and the Vite plugin share this derivation. */
 export function createSynWareValidator({ schema, allowedImports, dependencies = {} }) {
   const validateManifest = new Ajv2020({allErrors:true,strict:false}).compile(schema);
-  const permitted = new Set(allowedImports);
+  const permitted = new Set([
+    ...allowedImports,
+    "virtual:syncloudos/themes",
+    "virtual:syncloudos/typography",
+  ]);
   function validateImports(path) {
     const text = readFileSync(path, "utf8");
     const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

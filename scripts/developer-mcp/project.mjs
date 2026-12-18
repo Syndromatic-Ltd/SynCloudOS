@@ -44,8 +44,19 @@ export function projectContext(start = process.cwd()) {
   if (!sdkRoot) throw new Error("Install " + sdkName + " in the consumer project first.");
   const sdk = json(resolve(sdkRoot,"package.json"));
   const ownManifest = json(new URL("../../package.json",import.meta.url));
-  if (sdk.version !== ownManifest.version) throw new Error(`Developer MCP ${ownManifest.version} requires installed SDK ${ownManifest.version}, found ${sdk.version}.`);
+  if (!sameReleaseLine(sdk.version, ownManifest.version)) throw new Error(`Developer MCP ${ownManifest.version} requires installed SDK ${ownManifest.version}, found ${sdk.version}.`);
   return {root,require,sdkRoot,sdk,manifest:json(resolve(root,"package.json"))};
+}
+/** True when this server runs from a framework checkout rather than the published package. */
+export function isFrameworkCheckout() {
+  return existsSync(new URL("../../src/NSE", import.meta.url));
+}
+// A checkout serves sites that vendor an earlier build of the same release, so it matches the line, not the exact version.
+function sameReleaseLine(installed, own) {
+  if (installed === own) return true;
+  if (!isFrameworkCheckout()) return false;
+  const line = version => { const [base, tag = ""] = version.split("-"); return base + "-" + tag.split(".")[0]; };
+  return line(installed) === line(own);
 }
 /** Read configuration hints without executing user configuration or plugins. Computed values need explicit overrides. */
 export function viteHints(root, overrides = {}) {

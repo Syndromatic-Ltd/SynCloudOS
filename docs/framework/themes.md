@@ -4,6 +4,22 @@ A theme supplies the fills, borders, shadows, artwork, colours and typography of
 
 Atmo, the built-in theme, is itself a theme bundle, `Atmo.scostheme`, drawn through the same contract as any theme you write.
 
+## Recolouring Atmo
+
+To tint Atmo with your application's brand colour without writing a full theme, set three tokens on your application's appearance boundary or window root:
+
+```css
+[data-nse-control="window"] {
+  --nse-atmo-accent: #e2232b;
+  --nse-atmo-accent-filter: hue-rotate(148deg) saturate(3.4) brightness(0.86);
+  --nse-atmo-segment-selected-bg: var(--nse-atmo-selection-bg);
+}
+```
+
+- `--nse-atmo-accent` drives every CSS-painted accent surface: list/table/outline selection rows, source-list section headers and divider lines, progress bars and spinners, level indicators, picker lenses, focus rings, collection selection halos, and the specular tint on selected tab bar icons.
+- `--nse-atmo-accent-filter` (default `none`) recolours Atmo's glossy blue SVG bezels — selected navigation tab pills (bezel only, leaving icons and labels untouched), selected textured-rounded segments, active toolbar toggles, and source-list divider arrows.
+- `--nse-atmo-segment-selected-bg` (default `transparent`) paints an accent fill underneath Atmo's translucent inset glass on selected capsule segmented controls.
+
 ## What a theme is
 
 A system theme is a `.scostheme` bundle of static files: an identity, a definition and stylesheets. Nothing in it runs as code. It can:
