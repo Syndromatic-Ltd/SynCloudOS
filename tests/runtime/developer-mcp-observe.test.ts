@@ -75,6 +75,21 @@ describe("look and inspect", () => {
     expect(flatten((await inspectTree(session, {})).nodes).some(node => node.control === "window")).toBe(true);
   }, 60_000);
 
+  it("survives a reload that lands in the middle of a call", async () => {
+    const session = await open("controls.html");
+    await inspectTree(session, {});
+    // The page reloads after the driver's first evaluate of the next call, as a Vite reload can.
+    const real = session.page;
+    let reloaded = false;
+    const page = { ...real, evaluate: async (source: string, arg?: unknown) => {
+      const result = await real.evaluate(source, arg);
+      if (!reloaded) { reloaded = true; await real.reload(); }
+      return result;
+    } };
+    const nodes = flatten((await inspectTree({ ...session, page }, {})).nodes);
+    expect(nodes.some(node => node.control === "window")).toBe(true);
+  }, 60_000);
+
   it("saves a screenshot under the project's ignored runs folder and returns it", async () => {
     const session = await open("controls.html", "android");
     const shot = await look(session, { name: "first", outline: true });

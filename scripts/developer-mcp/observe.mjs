@@ -7,16 +7,9 @@ import { resolve } from "node:path";
 
 const AGENT_SOURCE = readFileSync(new URL("./inpage/agent.js", import.meta.url), "utf8");
 
-/** Makes sure the in-page agent is installed; a navigation or reload drops it, so every call checks. */
-export async function ensureAgent(page) {
-  const present = await page.evaluate("() => Boolean(window.__SCOS_MCP__)").catch(() => false);
-  if (!present) await page.evaluate(`() => {\n${AGENT_SOURCE}\n}`);
-}
-
-/** Calls one agent method with a JSON argument. */
+/** Calls one agent method with a JSON argument, installing the agent in the same script so a reload cannot fall between. */
 export async function callAgent(page, method, arg) {
-  await ensureAgent(page);
-  return page.evaluate(`(arg) => window.__SCOS_MCP__.${method}(arg)`, arg);
+  return page.evaluate(`(arg) => {\nif (!window.__SCOS_MCP__) (() => {\n${AGENT_SOURCE}\n})();\nreturn window.__SCOS_MCP__.${method}(arg);\n}`, arg);
 }
 
 export function describeTarget(target) {
