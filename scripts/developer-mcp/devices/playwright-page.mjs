@@ -110,8 +110,7 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose, ow
     },
     async screenshot({ clip, scale = "css" } = {}) { return page.screenshot({ type: "png", scale, ...(clip ? { clip } : {}) }); },
     async tap(x, y) {
-      if (touch && engine === "chromium") return page.touchscreen.tap(x, y);
-      if (touch) { await pointer("start", x, y); await pointer("end", x, y); return page.mouse.click(x, y); }
+      if (touch) return page.touchscreen.tap(x, y);
       return page.mouse.click(x, y);
     },
     async longPress(x, y, ms = 600) { await pointer("start", x, y); await wait(ms); await pointer("end", x, y); },

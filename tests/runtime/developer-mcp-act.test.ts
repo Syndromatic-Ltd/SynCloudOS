@@ -81,6 +81,13 @@ describe("act", () => {
     expect(unknown.pending).toBeDefined();
   }, 60_000);
 
+  it.each(["android", "iphone"])("sends one touch press and one click for a tap on %s", async profile => {
+    const { sessionId } = await openSession({ projectRoot: project, profile, url: pages.url + "tap-count.html" });
+    const session = getSession(sessionId);
+    await act(session, [{ act: "tap", target: { label: "Count" } }]);
+    expect(await session.page.evaluate("() => window.seen")).toEqual(["pointerdown:touch", "pointerup:touch", "click"]);
+  }, 60_000);
+
   it("taps and types into a field", async () => {
     const session = await open();
     await act(session, [{ act: "tap", target: { label: "Field" } }, { act: "type", text: "hello" }]);
