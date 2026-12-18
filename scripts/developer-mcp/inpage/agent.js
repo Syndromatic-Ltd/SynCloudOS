@@ -461,8 +461,10 @@
       const bar = covering(box.left + box.width / 2, box.top + box.height / 2, element);
       if (bar && stuckUnder(element, bar)) add("content.occluded", "error", element, `${label(element)}${accessibleName(element) ? ` "${accessibleName(element)}"` : ""} sits under ${label(bar)}.`);
     }
+    // A sheet sliding out from under its title bar is there on purpose until the slide ends.
+    const moving = document.getAnimations().filter(animation => animation.playState === "running").map(animation => animation.effect?.target).filter(Boolean);
     for (const sheet of document.querySelectorAll('[data-nse-part="sheet"]')) {
-      if (!displayed(sheet)) continue;
+      if (!displayed(sheet) || moving.some(target => target.contains(sheet))) continue;
       const box = sheet.getBoundingClientRect();
       const bar = covering(box.left + box.width / 2, box.top + 2, sheet);
       if (bar && stuckUnder(sheet, bar)) add("content.occluded", "error", sheet, `The top edge of the sheet is under ${label(bar)}.`);

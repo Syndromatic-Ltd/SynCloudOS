@@ -71,6 +71,11 @@ describe("invariant checks", () => {
     expect(result.findings).toEqual([]);
   }, 60_000);
 
+  it("does not flag a sheet attached under the title bar, at rest or while it slides out", async () => {
+    const session = await open("clean-attached-sheet.html");
+    expect((await check(session, {})).findings).toEqual([]);
+  }, 60_000);
+
   it.each([["android"], ["iphone"]])("does not flag content under a bottom bar that scrolling moves clear, on %s", async profile => {
     const session = await open("clean-bottom-bar.html", profile);
     expect((await check(session, {})).findings).toEqual([]);
