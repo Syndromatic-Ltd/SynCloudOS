@@ -490,8 +490,10 @@
   agent.traceStart = name => {
     if (recordings.has(name)) throw new Error(`A trace named ${name} is already running.`);
     const recording = { startedAt: performance.now(), frames: [], animations: new Map(), longTasks: [], frameTiming: [], marks: [], layoutShift: 0, resources: [], observers: [], running: true };
-    const tick = time => {
+    // The callback's own clock, not rAF's timestamp: that is the frame's scheduled start and hides a blocked thread.
+    const tick = () => {
       if (!recording.running) return;
+      const time = performance.now();
       recording.frames.push(time);
       for (const animation of document.getAnimations?.() ?? []) {
         if (animation.playState !== "running") continue;
