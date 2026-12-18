@@ -280,7 +280,7 @@ describe("Webspring folder split presentation", () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
-  it("glides the folder's apps to their new places when they reorder", () => {
+  it("glides the folder's apps to their new places when they reorder", async () => {
     const moves: { readonly target: Element; readonly definition: AFXAnimationDefinition }[] = [];
     const animator: Animator = {
       ownerAppId: "syncloudos.system",
@@ -308,14 +308,15 @@ describe("Webspring folder split presentation", () => {
       const [beta, gamma] = folder.apps;
       const rendered = render(view([beta!, gamma!], false), { container: layer });
       expect(moves).toHaveLength(0);
-      rendered.rerender(view([gamma!, beta!], false));
+      // Moves start in a microtask once the whole update is measured, still before paint.
+      await act(async () => { rendered.rerender(view([gamma!, beta!], false)); });
       const cellOf = (name: string) => screen.getByRole("button", { name: `Open ${name}` }).closest(".webspring-folder-split-cell");
       expect(moves.find(({ target }) => target === cellOf("Gamma"))?.definition.animations[0]).toMatchObject({ keyPath: "transform", from: "translate(100px, 0px) scale(1)" });
       expect(moves.find(({ target }) => target === cellOf("Beta"))?.definition.animations[0]).toMatchObject({ keyPath: "transform", from: "translate(-100px, 0px) scale(1)" });
 
       // Reduced motion moves them at once.
-      rendered.rerender(view([beta!, gamma!], true));
-      rendered.rerender(view([gamma!, beta!], true));
+      await act(async () => { rendered.rerender(view([beta!, gamma!], true)); });
+      await act(async () => { rendered.rerender(view([gamma!, beta!], true)); });
       expect(moves).toHaveLength(2);
     } finally {
       Object.defineProperty(HTMLElement.prototype, "offsetLeft", offsetLeft);
