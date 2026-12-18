@@ -28,7 +28,7 @@ import type { SynCloudOSRuntime } from "../../src/SynCloudOS/Runtime/runtimeInst
 import { WSApplication, createWebspring } from "../../src/Webspring/WSApplication";
 import { WSBoardViewController } from "../../src/Webspring/Contents/Views/WSBoardViewController/WSBoardViewController";
 import { WSIconView } from "../../src/Webspring/WSIconView";
-import { WSLauncherViewController } from "../../src/Webspring/WSLauncherViewController";
+import { WSLauncherPlumbingContext, WSLauncherViewController, type WSLauncherPlumbing } from "../../src/Webspring/WSLauncherViewController";
 import { WebspringHost } from "../../src/Webspring/WebspringHost";
 import { WEBSPRING_DRAG_MERGE_REST_MS, WEBSPRING_DRAG_REORDER_REST_MS } from "../../src/Webspring/webspringDragArbiter";
 import type { WSInfo } from "../../src/Webspring/WSInfo";
@@ -76,6 +76,30 @@ class MinimalGridLauncher extends WSLauncherViewController {
 }
 
 describe("WSLauncherViewController and WSIconView", () => {
+  it("keeps its icons' actions the same object while a launch changes the launcher", async () => {
+    const runtime = await createBootedRuntime(["com.example.one", "com.example.two"]);
+    const seen: WSLauncherPlumbing[] = [];
+    function Witness() {
+      const plumbing = React.useContext(WSLauncherPlumbingContext)!;
+      React.useLayoutEffect(() => { seen.push(plumbing); });
+      return null;
+    }
+    class WitnessedLauncher extends MinimalGridLauncher {
+      override renderView() { return <>{super.renderView()}<Witness /></>; }
+    }
+    class WitnessedApp extends WSApplication {
+      static override mainViewController = WitnessedLauncher;
+    }
+    const shell = createWebspring({ info: baseInfo, application: WitnessedApp });
+    render(<SynCloudOSProvider runtime={runtime}><WebspringHost shell={shell} startupPhase="complete" /></SynCloudOSProvider>);
+    const before = seen.length;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open One" })); await new Promise(done => setTimeout(done, 50)); });
+    expect(seen.length).toBeGreaterThan(before);
+    // A new actions object re-renders every icon, which happens on every launcher change during a launch.
+    expect(new Set(seen).size).toBe(1);
+  });
+
+
   it("gives a minimal subclass items, live announcements and drag proxy plumbing", async () => {
     vi.useFakeTimers();
     const runtime = await createBootedRuntime(["com.example.one", "com.example.two"]);

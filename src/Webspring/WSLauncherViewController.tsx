@@ -605,10 +605,15 @@ export function WSLauncherRootView({ controller }: {
     feedback?.trigger("selection", { intensity: .5 });
   }, [feedback, model.folders.editable, model.items, openFolder, showProxy]);
 
+  // Icons only call these from events, so one object reads the latest render's values:
+  // a new object would re-render every icon on every launcher change.
+  const latest = useRef({ actions, announceMove, beginPointerDrag, controller, feedback, model });
+  latest.current = { actions, announceMove, beginPointerDrag, controller, feedback, model };
   const plumbing = useMemo((): WSLauncherPlumbing => ({
-    beginPointerDrag,
-    announceMove,
+    beginPointerDrag: (...args) => latest.current.beginPointerDrag(...args),
+    announceMove: (...args) => latest.current.announceMove(...args),
     openApp(app) {
+      const { actions, controller, feedback, model } = latest.current;
       if (suppressNextClick.current) {
         suppressNextClick.current = false;
         return;
@@ -623,6 +628,7 @@ export function WSLauncherRootView({ controller }: {
       });
     },
     openFolder(folder, cell) {
+      const { actions, controller, feedback, model } = latest.current;
       if (suppressNextClick.current) {
         suppressNextClick.current = false;
         return;
@@ -631,9 +637,9 @@ export function WSLauncherRootView({ controller }: {
       setFolderAnchor(controller.folderAnchor(folder, cell));
       if (actions.openFolder(folder.id)) feedback?.trigger("light", { intensity: .4 });
     },
-    scheduleLongPress: actions.scheduleLongPress,
-    beginDrag: actions.beginDrag,
-  }), [actions, announceMove, beginPointerDrag, controller, feedback, model.folders.openFolderId, model.launchingAppId]);
+    scheduleLongPress: (...args) => latest.current.actions.scheduleLongPress(...args),
+    beginDrag: (...args) => latest.current.actions.beginDrag(...args),
+  }), []);
 
   const { as: Root = "div", ...rootProps } = controller.launcherRootProps();
   const renderFolderApp = (app: WSApp, index: number) => controller.renderFolderItem(app, index);
