@@ -28,7 +28,19 @@ body { margin: 0; font: 14px/20px system-ui, sans-serif; }
     window.__SYNCLOUDOS_PROBE__ = {
       version: 1,
       apps: () => apps,
-      launch: async id => { window.launched.push("route:" + id); present(id); return { ok: true }; },
+      launch: async id => {
+        window.launched.push("route:" + id);
+        // Vault is refused like an app missing a capability: the runtime shows a system alert instead.
+        if (id === "com.example.vault") {
+          const alert = document.createElement("div");
+          alert.className = "syncloudos-system-alert";
+          alert.textContent = "Vault could not launch. This action requires additional capabilities: vault.open.";
+          document.body.append(alert);
+          return { ok: false, reason: id + " did not open." };
+        }
+        present(id);
+        return { ok: true };
+      },
       launchState: () => ({ phase: "idle", active: null }),
       settled: () => {
         const running = document.getAnimations().filter(animation => animation.playState === "running").map(animation => animation.animationName);

@@ -61,6 +61,19 @@ describe("act", () => {
     expect(result.results[0]).toMatchObject({ ok: true });
   }, 60_000);
 
+  it("reports the system alert a refused route launch leaves behind", async () => {
+    const session = await open();
+    const result = await act(session, [{ act: "launch", app: "Vault", via: "route" }]);
+    expect(result.results[0]).toMatchObject({ ok: false, detail: expect.stringMatching(/Vault stopped on a system alert: "Vault could not launch\. This action requires additional capabilities: vault\.open\."/u) });
+  }, 60_000);
+
+  it("does not blame a launch for an alert that was already showing", async () => {
+    const session = await open();
+    await act(session, [{ act: "launch", app: "Vault", via: "route" }]);
+    const result = await act(session, [{ act: "launch", app: "Notes", via: "route" }]);
+    expect(result.results[0]).toMatchObject({ ok: true, detail: "Notes opened by route" });
+  }, 60_000);
+
   it("rejects an unknown or ambiguous app name with the candidates", async () => {
     const session = await open();
     const unknown = await act(session, [{ act: "launch", app: "Jour" }]);

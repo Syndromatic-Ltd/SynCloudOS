@@ -54,14 +54,14 @@ const LAUNCH_OUTCOME = `([appId, since]) => {
 }`;
 
 /** A launch counts once LaunchServices marks the app presented; a sign-in gate or system alert ends it early. */
-async function confirmLaunch(page, app, since, how) {
+async function confirmLaunch(page, app, since, how, staleAlert) {
   const deadline = Date.now() + 10_000;
   let outcome;
   while (Date.now() < deadline) {
     outcome = await page.evaluate(LAUNCH_OUTCOME, [app.bundleIdentifier, since]);
     if (outcome.state === "presented") return `${app.displayName} opened ${how}`;
     if (outcome.state === "sign-in") throw new Error(`${app.displayName} asks for sign-in. Open the session with signIn: "local", or a mode or env that turns sign-in off.`);
-    if (outcome.state === "alert") throw new Error(`${app.displayName} stopped on a system alert: "${outcome.text}"`);
+    if (outcome.state === "alert" && outcome.text !== staleAlert) throw new Error(`${app.displayName} stopped on a system alert: "${outcome.text}"`);
     await wait(100);
   }
   throw new Error(`${app.displayName} did not finish opening within 10 s (launch phase ${outcome?.phase ?? "unknown"}).`);
@@ -74,10 +74,19 @@ const STEPS = {
     const apps = await page.evaluate("() => window.__SYNCLOUDOS_PROBE__.apps()");
     const app = matchApp(apps, step.app);
     const since = await page.evaluate("() => performance.now()");
+    // An alert already up belongs to whatever ran before, not to this launch.
+    const before = await page.evaluate(LAUNCH_OUTCOME, [app.bundleIdentifier, since]).catch(() => null);
+    const staleAlert = before?.state === "alert" ? before.text : null;
     if ((step.via ?? "icon") === "route") {
       const result = await page.evaluate(`() => window.__SYNCLOUDOS_PROBE__.launch(${JSON.stringify(app.bundleIdentifier)})`);
-      if (!result.ok) throw new Error(result.reason ?? `${app.displayName} did not open.`);
-      return confirmLaunch(page, app, since, "by route");
+      // A refused launch usually leaves a system alert saying why, which beats the bare refusal.
+      if (!result.ok) {
+        await wait(300);
+        const outcome = await page.evaluate(LAUNCH_OUTCOME, [app.bundleIdentifier, since]).catch(() => null);
+        if (outcome?.state === "alert" && outcome.text !== staleAlert) throw new Error(`${app.displayName} stopped on a system alert: "${outcome.text}"`);
+        throw new Error(result.reason ?? `${app.displayName} did not open.`);
+      }
+      return confirmLaunch(page, app, since, "by route", staleAlert);
     }
     // The board ignores taps while it animates in, so wait for it the way a person would.
     await waitSettled(page, 10_000).catch(() => {});
@@ -85,7 +94,7 @@ const STEPS = {
     try { icon = await locate(page, { control: "app-icon", label: app.displayName }); }
     catch { throw new Error(`No Webspring icon for ${app.displayName} is visible; use via: "route" or open its folder first.`); }
     await page.tap(icon.point.x, icon.point.y);
-    return confirmLaunch(page, app, since, "from its icon");
+    return confirmLaunch(page, app, since, "from its icon", staleAlert);
   },
   async navigate(session, step) {
     await session.page.goto(new URL(step.path, session.url).href);
