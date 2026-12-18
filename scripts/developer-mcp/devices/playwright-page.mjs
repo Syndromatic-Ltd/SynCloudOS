@@ -7,7 +7,7 @@
  * A DevicePage over a Playwright page. Every driver offers the same methods, so actions,
  * rules and traces never ask which engine or device they run on.
  */
-export function createPlaywrightPage({ page, context, engine, touch, onClose }) {
+export function createPlaywrightPage({ page, context, engine, touch, onClose, ownsContext = true }) {
   const driverErrors = [];
   const inflight = new Map();
   let cdp = null;
@@ -101,7 +101,8 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose }) 
     },
     async close() {
       held = null;
-      await context.close().catch(() => {});
+      // A phone's Chrome keeps its own context: close only the tab this session opened.
+      await (ownsContext ? context.close() : page.close()).catch(() => {});
       await onClose?.();
     },
   };

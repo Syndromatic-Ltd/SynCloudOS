@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { describeProfiles, resolveProfile } from "./devices/profiles.mjs";
 import { createPlaywrightPage } from "./devices/playwright-page.mjs";
 import { resolveFromProjectOrTool } from "./resolve-tool.mjs";
+import { androidConnector } from "./devices/android.mjs";
 
 const sessions = new Map();
 const servers = new Map();
@@ -30,6 +31,8 @@ async function loadPlaywright(projectRoot) {
   // Playwright is CommonJS: plain Node puts its exports under default, a bundler may not.
   return loaded.devices && loaded.chromium ? loaded : loaded.default;
 }
+
+registerDeviceConnector("android", androidConnector);
 
 export async function listDevices({ projectRoot = process.cwd() } = {}) {
   let profiles = [];
@@ -168,7 +171,7 @@ export async function openSession(options = {}) {
     if (kind) {
       const connector = connectors.get(kind);
       if (!connector) throw new Error(`No ${kind} device support is available.`);
-      opened = await connector.open({ id, devServerPort: server?.port ?? null, url: options.url ?? server.url });
+      opened = await connector.open({ id, url: options.url ?? server.url, options: { ...options, probeRequest: PROBE_REQUEST }, loadPlaywright: () => loadPlaywright(projectRoot) });
     } else {
       const name = profile.endsWith(":inApp") ? profile.slice(0, -":inApp".length) : profile;
       opened = await openEmulated({ ...options, profile: name, inApp: options.inApp || profile.endsWith(":inApp") }, await loadPlaywright(projectRoot));
