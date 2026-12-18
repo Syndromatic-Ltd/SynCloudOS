@@ -11,6 +11,7 @@ import { describeProfiles, resolveProfile } from "./devices/profiles.mjs";
 import { createPlaywrightPage } from "./devices/playwright-page.mjs";
 import { resolveFromProjectOrTool } from "./resolve-tool.mjs";
 import { androidConnector } from "./devices/android.mjs";
+import { iphoneConnector } from "./devices/ios.mjs";
 
 const sessions = new Map();
 const servers = new Map();
@@ -33,6 +34,7 @@ async function loadPlaywright(projectRoot) {
 }
 
 registerDeviceConnector("android", androidConnector);
+registerDeviceConnector("iphone", iphoneConnector);
 
 export async function listDevices({ projectRoot = process.cwd() } = {}) {
   let profiles = [];
@@ -61,8 +63,8 @@ async function browserFor(playwright, engine) {
   return browsers.get(engine);
 }
 
-async function devServerFor(projectRoot, mode = "development", env = {}) {
-  const key = JSON.stringify([resolve(projectRoot), mode, env]);
+async function devServerFor(projectRoot, mode = "development", env = {}, exposure = "local") {
+  const key = JSON.stringify([resolve(projectRoot), mode, env, exposure]);
   if (!servers.has(key)) {
     const starting = (async () => {
       const vitePath = resolveFromProjectOrTool(projectRoot, "vite");
@@ -72,10 +74,10 @@ async function devServerFor(projectRoot, mode = "development", env = {}) {
       Object.assign(process.env, env);
       try {
         // A free port of our own, so an agent never shares HMR state with the developer's own dev server.
-        const server = await createServer({ root: projectRoot, mode, logLevel: "silent", clearScreen: false, server: { host: "127.0.0.1", port: 0, strictPort: false } });
+        const server = await createServer({ root: projectRoot, mode, logLevel: "silent", clearScreen: false, server: { host: exposure === "lan" ? "0.0.0.0" : "127.0.0.1", port: 0, strictPort: false } });
         await server.listen();
         const address = server.httpServer?.address();
-        const url = server.resolvedUrls?.local?.[0] ?? `http://127.0.0.1:${address.port}/`;
+        const url = `http://127.0.0.1:${address.port}/`;
         return { server, url, port: Number(new URL(url).port), users: 0 };
       } finally {
         for (const [name, value] of Object.entries(previous)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
@@ -164,7 +166,8 @@ export async function openSession(options = {}) {
   const { projectRoot = process.cwd(), profile = "android" } = options;
   if (sessions.size >= settings.maxSessions) throw new Error(`Close a session first: ${settings.maxSessions} are open.`);
   if (options.url !== undefined && !/^https?:\/\//iu.test(options.url)) throw new Error("url must be an http or https address.");
-  const server = options.url ? null : await devServerFor(projectRoot, options.mode, options.env);
+  if (options.exposure === "lan" && !/^iphone:/u.test(profile)) throw new Error('exposure: "lan" is only for a real iPhone, which cannot reach this computer\'s 127.0.0.1.');
+  const server = options.url ? null : await devServerFor(projectRoot, options.mode, options.env, options.exposure);
   let opened;
   try {
     const [kind, id] = profile.includes(":") && !profile.endsWith(":inApp") ? profile.split(/:(.*)/su) : [null, null];

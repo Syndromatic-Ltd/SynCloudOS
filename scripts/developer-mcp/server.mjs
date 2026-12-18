@@ -62,6 +62,7 @@ if (args.length && (args.length!==2 || args[0]!=="--project")) {
     colourScheme:z.enum(["light","dark"]).optional(),reducedMotion:z.boolean().optional(),
     mode:z.string().optional().describe("Vite mode for the dev server, such as pages."),env:z.record(z.string(),z.string()).optional().describe("Environment variables for the dev server, such as VITE_ flags."),
     url:z.string().optional().describe("Open this http(s) address instead of starting a dev server."),
+    exposure:z.enum(["local","lan"]).optional().describe("lan serves the dev server on this computer's local network address, which a real iPhone needs; only for iphone:<udid>."),
     signIn:z.enum(["local"]).optional().describe("Use the project's local sign-in (\"Sign in locally as …\") if it appears."),
     cpuThrottle:z.number().min(1).max(20).optional().describe("Chromium only: slow the CPU to approximate a phone. Labelled approximate.")},openSession,false,true);
   register("close_device","Close a device session; its dev server stops when no session uses it.",{...common,...session},input=>closeSession(input.sessionId),false);
