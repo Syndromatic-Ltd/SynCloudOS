@@ -11,6 +11,7 @@ import { z } from "zod";
 import { inspectProject, lookupSdk, validateProject, scaffold, explainError, scaffoldTheme, validateTheme } from "./tools.mjs";
 import { closeAllSessions, closeSession, getSession, listDevices, openSession } from "./sessions.mjs";
 import { inspectTree, look } from "./observe.mjs";
+import { act, STEP_KINDS } from "./act.mjs";
 const manifest=JSON.parse(readFileSync(new URL("../../package.json",import.meta.url),"utf8"));
 const args=process.argv.slice(2);
 if (args.length && (args.length!==2 || args[0]!=="--project")) {
@@ -62,6 +63,9 @@ if (args.length && (args.length!==2 || args[0]!=="--project")) {
     input=>look(getSession(input.sessionId),input),true);
   register("inspect","The NSE control and part tree of the screen or a subtree: role, accessible name, states, rectangle, visibility, and for text its font, size, line height and each line's baseline.",{...common,...session,target:target.optional(),depth:z.number().int().min(1).max(20).optional()},
     input=>inspectTree(getSession(input.sessionId),input),true);
+  const step=z.object({act:z.enum(STEP_KINDS)}).passthrough().describe("One step: {act, ...fields}.");
+  register("act","Do what a user does, in order: launch {app, via: icon|route}, navigate {path}, tap/longPress {target}, type {text, target?}, key {name}, scroll {target, by:{x,y}}, overscroll {target, edge: top|bottom, distance, hold}, swipe {target?, direction, distance}, drag {from, to: target|{dx,dy}}, wait {for: settled|time|<target>, ms, timeoutMs}, setColourScheme {scheme}, rotate {orientation}, release. Apps are named by display name or bundle identifier. A held pull lasts until the next step, so look can capture it. Stops at the first failure and reports what the page was still doing.",
+    {...common,...session,steps:z.array(step).min(1).max(50)},input=>act(getSession(input.sessionId),input.steps),false);
   const shutdown=()=>closeAllSessions().catch(()=>{});
   process.stdin.on("end",shutdown);
   process.on("SIGINT",()=>{shutdown().finally(()=>process.exit(130));});

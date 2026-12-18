@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>launcher</title>
+<style>
+body { margin: 0; font: 14px/20px system-ui, sans-serif; }
+#scroller { position: absolute; top: 100px; left: 0; right: 0; height: 300px; overflow: auto; overscroll-behavior: none; }
+#content { height: 900px; background: linear-gradient(#eee, #ccc); }
+.spinner.on { animation: spin 60s linear; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style></head>
+<body>
+<button data-nse-control="app-icon" aria-label="Notes" id="notes-icon" style="position:absolute;left:10px;top:10px;width:60px;height:60px">N</button>
+<button id="spin" style="position:absolute;left:90px;top:10px">Spin</button>
+<input id="field" aria-label="Field" style="position:absolute;left:160px;top:10px;width:100px">
+<div class="spinner" id="spinner" style="position:absolute;left:280px;top:10px;width:20px;height:20px;background:#09f"></div>
+<div id="scroller" data-nse-control="scroll-view"><div id="content">Scrolling content</div></div>
+<script>
+  window.launched = [];
+  if (window.__SYNCLOUDOS_PROBE__?.requested === 1) {
+    const apps = [
+      { bundleIdentifier: "com.example.journal", displayName: "Journal", route: "/journal" },
+      { bundleIdentifier: "com.example.journal-publisher", displayName: "Journal Publisher", route: "/publisher" },
+      { bundleIdentifier: "com.example.notes", displayName: "Notes", route: "/notes" },
+    ];
+    window.__SYNCLOUDOS_PROBE__ = {
+      version: 1,
+      apps: () => apps,
+      launch: async id => { window.launched.push("route:" + id); return { ok: true }; },
+      launchState: () => ({ phase: "idle", active: null }),
+      settled: () => ({ settled: true, pending: { animations: [], fonts: "loaded", launches: 0 } }),
+    };
+  }
+  document.getElementById("notes-icon").addEventListener("click", () => window.launched.push("icon:com.example.notes"));
+  document.getElementById("spin").addEventListener("click", () => document.getElementById("spinner").classList.add("on"));
+  // A small rubber band like NSE's: at the top edge a touch pull moves the content down by half the drag.
+  const scroller = document.getElementById("scroller"), content = document.getElementById("content");
+  let startY = null;
+  scroller.addEventListener("touchstart", event => { startY = scroller.scrollTop === 0 ? event.touches[0].clientY : null; }, { passive: true });
+  scroller.addEventListener("touchmove", event => {
+    if (startY === null) return;
+    const pull = Math.max(0, event.touches[0].clientY - startY) / 2;
+    content.style.transform = `translateY(${pull}px)`;
+    window.lastPull = pull;
+  }, { passive: true });
+  scroller.addEventListener("touchend", () => { content.style.transform = ""; startY = null; });
+</script>
+</body></html>

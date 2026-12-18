@@ -479,7 +479,7 @@ describe("developer MCP tools", () => {
     try {
       await client.connect(transport);
       const listed = await client.listTools();
-      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(["close_device", "explain_error", "inspect", "inspect_project", "list_devices", "look", "lookup_sdk", "open_device", "scaffold", "scaffold_theme", "validate", "validate_theme"]);
+      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(["act", "close_device", "explain_error", "inspect", "inspect_project", "list_devices", "look", "lookup_sdk", "open_device", "scaffold", "scaffold_theme", "validate", "validate_theme"]);
       expect(listed.tools.find(tool=>tool.name==="scaffold")?.inputSchema.required).toEqual(["name"]);
       expect(listed.tools.find(tool=>tool.name==="scaffold")?.inputSchema.properties?.applicationMenuToolbar).toMatchObject({ type: "boolean" });
       const invalidLimit = await client.callTool({ name: "lookup_sdk", arguments: { limit: 101 } });

@@ -91,7 +91,8 @@ async function devServerFor(projectRoot, mode = "development", env = {}) {
   } };
 }
 
-const PROBE_REQUEST = "() => { if (!window.__SYNCLOUDOS_PROBE__) window.__SYNCLOUDOS_PROBE__ = { requested: 1 }; }";
+// Runs before any page script, so the framework sees the request when it mounts.
+const PROBE_REQUEST = "if (!window.__SYNCLOUDOS_PROBE__) window.__SYNCLOUDOS_PROBE__ = { requested: 1 };";
 
 async function openEmulated(options, playwright) {
   const profile = resolveProfile(options.profile, { inApp: options.inApp, devices: playwright.devices });

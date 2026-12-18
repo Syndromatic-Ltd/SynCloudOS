@@ -161,6 +161,14 @@
     if (!found.length) return null;
     return { count: found.length, rect: rectOf(found[0]), visible: isVisible(found[0]), element: describe(found[0]) };
   };
+  const scrolls = element => /(auto|scroll)/u.test(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight;
+  agent.scrollToEdge = ({ target, edge }) => {
+    let element = findAll(target)[0];
+    while (element && element !== document.body && !scrolls(element)) element = element.parentElement;
+    const scroller = element && element !== document.body ? element : document.scrollingElement;
+    scroller.scrollTop = edge === "bottom" ? scroller.scrollHeight : 0;
+    return scroller.scrollTop;
+  };
   agent.inspect = ({ target, depth = 6 } = {}) => {
     const root = target ? findAll(target)[0] : document.body;
     if (!root) return { nodes: [], missing: true };
