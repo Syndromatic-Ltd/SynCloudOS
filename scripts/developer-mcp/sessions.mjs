@@ -26,7 +26,9 @@ export function registerDeviceConnector(kind, connector) { connectors.set(kind, 
 async function loadPlaywright(projectRoot) {
   const path = resolveFromProjectOrTool(projectRoot, "playwright");
   if (!path) throw new Error("Install playwright in the project (and its browsers with `npx playwright install chromium webkit`) to open device sessions.");
-  return import(pathToFileURL(path).href);
+  const loaded = await import(pathToFileURL(path).href);
+  // Playwright is CommonJS: plain Node puts its exports under default, a bundler may not.
+  return loaded.devices && loaded.chromium ? loaded : loaded.default;
 }
 
 export async function listDevices({ projectRoot = process.cwd() } = {}) {

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -16,6 +16,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { writeDeveloperMcpPackage, writeDeveloperSdkData } from "../../scripts/developer-mcp/build-package.mjs";
 import { discoverSynWareProject } from "../../scripts/synware/vite-plugin.mjs";
+import { servePages } from "../fixtures/developer-mcp/serve-pages.mjs";
 
 const repository = resolve(import.meta.dirname, "../..");
 const sdkVersion: string = JSON.parse(readFileSync(resolve(repository, "package.json"), "utf8")).version;
@@ -478,7 +479,7 @@ describe("developer MCP tools", () => {
     try {
       await client.connect(transport);
       const listed = await client.listTools();
-      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(["explain_error", "inspect_project", "lookup_sdk", "scaffold", "scaffold_theme", "validate", "validate_theme"]);
+      expect(listed.tools.map(tool=>tool.name).sort()).toEqual(["close_device", "explain_error", "inspect", "inspect_project", "list_devices", "look", "lookup_sdk", "open_device", "scaffold", "scaffold_theme", "validate", "validate_theme"]);
       expect(listed.tools.find(tool=>tool.name==="scaffold")?.inputSchema.required).toEqual(["name"]);
       expect(listed.tools.find(tool=>tool.name==="scaffold")?.inputSchema.properties?.applicationMenuToolbar).toMatchObject({ type: "boolean" });
       const invalidLimit = await client.callTool({ name: "lookup_sdk", arguments: { limit: 101 } });
@@ -494,6 +495,30 @@ describe("developer MCP tools", () => {
       expect(response.structuredContent).toMatchObject({sdk:{version:sdkVersion}});
     } finally {await client.close();}
   });
+  it("opens a device, returns what it sees as an image, and closes it over stdio", async () => {
+    const pages = await servePages();
+    const client = new Client({name:"unit-test",version:"1.0.0"});
+    const transport = new StdioClientTransport({command:process.execPath,args:[resolve(repository,"scripts/developer-mcp/server.mjs"),"--project",project],stderr:"pipe"});
+    try {
+      await client.connect(transport);
+      const devices = await client.callTool({ name: "list_devices", arguments: {} });
+      expect((devices.structuredContent as any).profiles.map((profile: any) => profile.name)).toContain("iphone");
+      const opened = await client.callTool({ name: "open_device", arguments: { profile: "android", url: pages.url + "controls.html" } });
+      expect(opened.isError).not.toBe(true);
+      const { sessionId, environment } = opened.structuredContent as any;
+      expect(environment).toMatchObject({ kind: "emulated", engine: "chromium" });
+      const seen = await client.callTool({ name: "look", arguments: { sessionId, outline: true } });
+      const content = seen.content as any[];
+      expect(content[0]).toMatchObject({ type: "image", mimeType: "image/png" });
+      expect(content[0].data.length).toBeGreaterThan(1000);
+      expect(JSON.stringify(seen.structuredContent)).not.toContain(content[0].data.slice(0, 40));
+      const tree = await client.callTool({ name: "inspect", arguments: { sessionId, target: { control: "window" } } });
+      expect((tree.structuredContent as any).nodes[0]).toMatchObject({ control: "window" });
+      expect((await client.callTool({ name: "close_device", arguments: { sessionId } })).structuredContent).toEqual({ closed: true });
+      const after = await client.callTool({ name: "look", arguments: { sessionId } });
+      expect(after.isError).toBe(true);
+    } finally { await client.close(); await pages.close(); }
+  }, 90_000);
   it("assembles a lockstep companion and generates offline SDK data from framework sources", async () => {
     const sdk = resolve(project,"node_modules/@syndromatic/syncloudos");
     await writeDeveloperSdkData({repositoryRoot:repository,directory:sdk,commit:"fixture",source:{sha256:"fixture-source"}});
@@ -502,7 +527,9 @@ describe("developer MCP tools", () => {
     expect(readFileSync(resolve(sdk,"docs/framework/developer-mcp.md"),"utf8")).toContain("mcp_servers.syncloudos");
     const companion = resolve(project,"companion");
     const manifest = writeDeveloperMcpPackage({repositoryRoot:repository,directory:companion,sdkVersion});
-    expect(manifest.peerDependencies).toEqual({"@syndromatic/syncloudos":sdkVersion});
+    expect(manifest.peerDependencies).toEqual({"@syndromatic/syncloudos":sdkVersion,playwright:expect.any(String)});
+    expect(manifest.peerDependenciesMeta).toEqual({playwright:{optional:true}});
+    for (const shipped of ["scripts/developer-mcp/inpage/agent.js","scripts/developer-mcp/devices/profiles.mjs","scripts/developer-mcp/sessions.mjs"]) expect(existsSync(resolve(companion,shipped))).toBe(true);
     expect(manifest.bin).toEqual({"syncloudos-mcp":"scripts/developer-mcp/server.mjs"});
     expect(manifest.dependencies["@modelcontextprotocol/sdk"]).toBeTruthy();
     expect(readFileSync(resolve(companion,"scripts/synware/validation-core.mjs"),"utf8")).toContain("createSynWareValidator");
