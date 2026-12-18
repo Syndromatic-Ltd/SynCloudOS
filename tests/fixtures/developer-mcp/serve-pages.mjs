@@ -12,6 +12,8 @@ const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": 
 export async function servePages(directory = resolve(import.meta.dirname, "pages")) {
   const server = createServer(async (request, response) => {
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    // A request that never answers, like a long poll or a stuck dev-server module.
+    if (path === "/hang") return;
     try {
       const body = await readFile(resolve(directory, "." + path));
       response.writeHead(200, { "content-type": types[extname(path)] ?? "application/octet-stream" });

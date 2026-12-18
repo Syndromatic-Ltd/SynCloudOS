@@ -74,7 +74,9 @@ async function devServerFor(projectRoot, mode = "development", env = {}, exposur
       Object.assign(process.env, env);
       try {
         // A free port of our own, so an agent never shares HMR state with the developer's own dev server.
-        const server = await createServer({ root: projectRoot, mode, logLevel: "silent", clearScreen: false, server: { host: exposure === "lan" ? "0.0.0.0" : "127.0.0.1", port: 0, strictPort: false } });
+        const server = await createServer({ root: projectRoot, mode, logLevel: "silent", clearScreen: false, server: { host: exposure === "lan" ? "0.0.0.0" : "127.0.0.1", port: 0, strictPort: false,
+          // Screenshots land in .syncloudos; a plugin that watches the project root would otherwise reload on each one.
+          watch: { ignored: ["**/.syncloudos/**"] } } });
         await server.listen();
         const address = server.httpServer?.address();
         const url = `http://127.0.0.1:${address.port}/`;

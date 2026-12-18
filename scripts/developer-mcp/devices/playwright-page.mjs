@@ -12,13 +12,25 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose, ow
   const inflight = new Map();
   let cdp = null;
   let held = null;
-  page.on("pageerror", error => driverErrors.push(`pageerror: ${error.message}`));
+  // Loads abandoned for a navigation (Vite's stale-module reload) report like this; they are dropped when a navigation follows.
+  const ABANDONED = /due to access control checks|Importing a module script failed|Failed to fetch dynamically imported module|Outdated Optimize Dep|net::ERR_ABORTED/iu;
+  const record = text => driverErrors.push({ text, at: Date.now() });
+  page.on("pageerror", error => record(`pageerror: ${error.message}`));
   page.on("console", message => {
     if (message.type() !== "error") return;
     const text = message.text();
-    if (!/favicon\.ico/iu.test(text)) driverErrors.push(`console.error: ${text}`);
+    if (!/favicon\.ico/iu.test(text)) record(`console.error: ${text}`);
   });
-  page.on("request", request => inflight.set(request, request.url()));
+  let navigations = 0;
+  page.on("request", request => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      navigations += 1;
+      inflight.clear();
+      const recent = Date.now() - 3_000;
+      for (let index = driverErrors.length - 1; index >= 0; index--) if (driverErrors[index].at >= recent && ABANDONED.test(driverErrors[index].text)) driverErrors.splice(index, 1);
+    }
+    inflight.set(request, { url: request.url(), started: Date.now() });
+  });
   page.on("requestfinished", request => inflight.delete(request));
   page.on("requestfailed", request => inflight.delete(request));
   const session = async () => {
@@ -62,13 +74,40 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose, ow
     await syntheticTouch({ start: "touchstart", move: "touchmove", end: "touchend" }[phase], x, y);
   }
   const wait = ms => new Promise(done => setTimeout(done, ms));
+  const NAVIGATED = /Execution context was destroyed|interrupted by another navigation|net::ERR_ABORTED|frame was detached|navigat/iu;
+  // A page may navigate itself while loading (a restored route, Vite reloading after re-optimising), so wait for it to stop.
+  async function quietNavigation() {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const seen = navigations;
+      await wait(200);
+      await page.waitForLoadState("domcontentloaded", { timeout: Math.max(1, deadline - Date.now()) }).catch(() => {});
+      if (navigations === seen) return;
+    }
+  }
   return {
     engine,
     touch,
-    async goto(url) { await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); },
-    async reload() { await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 }); },
+    async goto(url) {
+      try { await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); }
+      catch (error) { if (!NAVIGATED.test(error.message)) throw error; }
+      await quietNavigation();
+    },
+    async reload() {
+      try { await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 }); }
+      catch (error) { if (!NAVIGATED.test(error.message)) throw error; }
+      await quietNavigation();
+    },
     // Sources are evaluated through the driver protocol, so a page's script policy never blocks them.
-    evaluate(fnSource, arg) { return page.evaluate(`(${fnSource})(${arg === undefined ? "" : JSON.stringify(arg)})`); },
+    async evaluate(fnSource, arg) {
+      const source = `(${fnSource})(${arg === undefined ? "" : JSON.stringify(arg)})`;
+      try { return await page.evaluate(source); }
+      catch (error) {
+        if (!NAVIGATED.test(error.message)) throw error;
+        await quietNavigation();
+        return page.evaluate(source);
+      }
+    },
     async screenshot({ clip, scale = "css" } = {}) { return page.screenshot({ type: "png", scale, ...(clip ? { clip } : {}) }); },
     async tap(x, y) {
       if (touch && engine === "chromium") return page.touchscreen.tap(x, y);
@@ -99,9 +138,10 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose, ow
     async emulateMedia(options) { await page.emulateMedia(options); },
     async setViewport(size) { await page.setViewportSize(size); },
     async viewport() { return page.evaluate("({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })"); },
-    driverErrors: () => [...driverErrors],
+    driverErrors: () => driverErrors.map(entry => entry.text),
     clearDriverErrors() { driverErrors.length = 0; },
-    inflight: () => [...inflight.values()],
+    // A request open for five seconds is a long poll or a stuck module, not work the page is waiting on.
+    inflight: () => [...inflight.values()].filter(entry => Date.now() - entry.started < 5_000).map(entry => entry.url),
     async cpuThrottle(rate) {
       const cdpSession = await session();
       if (!cdpSession) throw new Error(`CPU throttling is not available on ${engine}.`);

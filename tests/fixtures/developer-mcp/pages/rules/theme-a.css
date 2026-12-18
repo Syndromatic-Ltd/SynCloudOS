@@ -15,4 +15,9 @@ button { display: block; margin: 8px 12px; min-height: 24px; min-width: 24px; fo
 .level [data-nse-part="fill"] { position: absolute; left: 0; top: 0; bottom: 0; width: 60%; background: #39f; }
 .ruled { width: 240px; margin: 13px 10px; font: 17px/28px Georgia, serif; }
 .sheet { margin: 12px; padding: 8px; border: 1px solid #999; }
+.shelf { position: relative; height: 160px; margin: 8px 12px; }
+.widget { height: 40px; }
+.tight { margin: 0; font: 700 22px/0.9 Georgia, serif; }
+.colophon { position: absolute; left: 0; bottom: 0; margin: 0; font-size: 11px; }
+.article { width: 230px; margin: 8px 12px; white-space: pre-wrap; font: 15px/21px Georgia, serif; }
 .tail { height: 400px; }

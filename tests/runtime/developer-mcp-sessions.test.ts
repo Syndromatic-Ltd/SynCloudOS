@@ -3,7 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { look } from "../../scripts/developer-mcp/observe.mjs";
 import { deriveNSEThemeContract } from "../../scripts/synware/build-theme-contract.mjs";
 import { closeAllSessions, closeSession, configureSessions, getSession, listDevices, openSession } from "../../scripts/developer-mcp/sessions.mjs";
 import { servePages } from "../fixtures/developer-mcp/serve-pages.mjs";
@@ -80,5 +83,27 @@ describe("device sessions", () => {
     await open("desktop");
     await open("desktop");
     await expect(open("desktop")).rejects.toThrow("Close a session first: 2 are open.");
+  }, 60_000);
+
+  it("keeps its own screenshots out of the dev server's watch, so a look never reloads the page", async () => {
+    const project = mkdtempSync(resolve(tmpdir(), "syncloudos-watch-"));
+    try {
+      mkdirSync(resolve(project, "node_modules"));
+      symlinkSync(resolve(repository, "node_modules/vite"), resolve(project, "node_modules/vite"), "junction");
+      writeFileSync(resolve(project, "package.json"), JSON.stringify({ name: "watch", type: "module" }));
+      writeFileSync(resolve(project, "index.html"), "<!doctype html><html><body><p>Watched</p></body></html>");
+      // Like the SynCloudOS plugin, which watches the whole project root and reloads when a file is added.
+      writeFileSync(resolve(project, "vite.config.mjs"), 'export default { plugins: [{ name: "reload-on-add", configureServer(server) { server.watcher.add(server.config.root); server.watcher.on("add", () => server.ws.send({ type: "full-reload" })); } }] };');
+      const { sessionId } = await openSession({ projectRoot: project, profile: "desktop" });
+      const session = getSession(sessionId);
+      const origin = () => session.page.evaluate("() => performance.timeOrigin");
+      const before = await origin();
+      await look(session, { name: "first" });
+      await new Promise(done => setTimeout(done, 1500));
+      expect(await origin()).toBe(before);
+    } finally {
+      await closeAllSessions();
+      rmSync(project, { recursive: true, force: true });
+    }
   }, 60_000);
 });

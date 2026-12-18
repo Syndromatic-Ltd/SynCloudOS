@@ -41,6 +41,26 @@ describe("act", () => {
     expect(result.results[0]).toMatchObject({ ok: false, detail: expect.stringMatching(/Vault asks for sign-in/u) });
   }, 60_000);
 
+  it.each(["android", "iphone"])("follows a page that navigates itself while loading, and survives it reloading mid-step on %s", async profile => {
+    const { sessionId } = await openSession({ projectRoot: project, profile, url: pages.url + "redirects-itself.html" });
+    const session = getSession(sessionId);
+    expect(await session.page.evaluate("() => location.search")).toBe("?again");
+    await session.page.goto(pages.url + "reloads-once.html");
+    expect(await session.page.evaluate("() => new Promise(done => setTimeout(() => done(sessionStorage.getItem('reloaded')), 500))")).toBe("1");
+    // Loads the browser abandoned for the reload are not errors in the page.
+    expect(session.page.driverErrors()).toEqual([]);
+    // The same failure with no navigation after it is kept.
+    await session.page.evaluate("() => { Promise.reject(new TypeError('Importing a module script failed.')); }");
+    await new Promise(done => setTimeout(done, 300));
+    expect(session.page.driverErrors()).toEqual([expect.stringContaining("Importing a module script failed.")]);
+  }, 60_000);
+
+  it("does not let a request that never answers keep the page from settling", async () => {
+    const { sessionId } = await openSession({ projectRoot: project, profile: "android", url: pages.url + "reloads-once.html" });
+    const result = await act(getSession(sessionId), [{ act: "wait", for: "settled", timeoutMs: 12_000 }]);
+    expect(result.results[0]).toMatchObject({ ok: true });
+  }, 60_000);
+
   it("rejects an unknown or ambiguous app name with the candidates", async () => {
     const session = await open();
     const unknown = await act(session, [{ act: "launch", app: "Jour" }]);

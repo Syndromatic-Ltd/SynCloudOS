@@ -266,12 +266,23 @@
     const lines = [];
     const range = document.createRange();
     for (const node of ownText(element)) {
-      range.selectNodeContents(node);
       const ink = canvas.measureText(node.data.trim());
-      for (const box of range.getClientRects()) {
-        if (box.width <= 0) continue;
-        const baseline = box.top + ascent;
-        lines.push({ left: box.left, right: box.right, top: baseline - ink.actualBoundingBoxAscent, bottom: baseline + ink.actualBoundingBoxDescent });
+      // Lines span their words only: a space kept at a wrap point hangs past the edge by design.
+      const byLine = new Map();
+      for (const word of node.data.matchAll(/\S+/gu)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        for (const box of range.getClientRects()) {
+          if (box.width <= 0) continue;
+          const key = Math.round(box.top);
+          const line = byLine.get(key);
+          if (line) { line.left = Math.min(line.left, box.left); line.right = Math.max(line.right, box.right); }
+          else byLine.set(key, { left: box.left, right: box.right, top: box.top });
+        }
+      }
+      for (const line of byLine.values()) {
+        const baseline = line.top + ascent;
+        lines.push({ left: line.left, right: line.right, top: baseline - ink.actualBoundingBoxAscent, bottom: baseline + ink.actualBoundingBoxDescent });
       }
     }
     return lines;
@@ -302,6 +313,17 @@
       let owner = hooked(element);
       while (owner && getComputedStyle(owner).display === "inline") owner = hostOf(owner);
       if (!owner) continue;
+      // Text taken out of flow below the owner is laid out against its containing block, so measure it there.
+      for (let node = element; node && node !== owner; node = node.parentElement) {
+        const position = getComputedStyle(node).position;
+        if (position === "fixed") { owner = null; break; }
+        if (position !== "absolute") continue;
+        let block = node.parentElement;
+        while (block && block !== document.body && getComputedStyle(block).position === "static") block = block.parentElement;
+        owner = block && block !== document.body ? (hooked(block) ?? block) : null;
+        break;
+      }
+      if (!owner) continue;
       // A clip anywhere up to the outer of the owner and its control cuts this text.
       const control = element.closest("[data-nse-control]") ?? owner;
       const limit = owner.contains(control) ? owner : control;
@@ -318,7 +340,9 @@
         if (clipper === "scroll") continue;
         const box = clipper ? innerBox(clipper) : innerBox(owner);
         const amount = overrun(lines, box, axis);
-        if (amount <= 1) continue;
+        // Glyphs may overhang a tight line box; visible text overflows only once a quarter of the font is out.
+        const tolerance = !clipper && axis === "y" ? Math.max(1, parseFloat(style.fontSize) * 0.25) : 1;
+        if (amount <= tolerance) continue;
         if (clipper && axis === "x" && (getComputedStyle(clipper).textOverflow === "ellipsis" || style.textOverflow === "ellipsis")) continue;
         const inBar = barOf(element);
         const rule = inBar ? "text.oversized" : clipper ? "text.clipped" : "text.overflow";

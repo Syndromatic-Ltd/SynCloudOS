@@ -476,6 +476,25 @@ describe("RouteManager and LaunchServices route/launch contracts", () => {
     );
   });
 
+  it("marks an app presented when it is switched to without a Webspring cover", async () => {
+    vi.useFakeTimers();
+    // Fake timers swap in their own performance object, so watch the one the runtime calls.
+    const mark = vi.spyOn(globalThis.performance, "mark");
+    const { AppRegistry, LoginServices, RouteManager, Statechart } = createRuntimeHarness(createTestRuntime());
+    AppRegistry.registerMany([
+      createTestBundle({ bundleIdentifier: "com.example.journal", route: "/journal" }),
+      createTestBundle({ bundleIdentifier: "com.example.studio", route: "/studio" })
+    ]);
+    unlockRuntime(LoginServices);
+    Statechart.gotoState("active.webspring", { source: "test" });
+    RouteManager.openRoute("/journal");
+    await flushLaunchTimers();
+    RouteManager.openRoute("/studio");
+    await flushMultiSwitchLaunch();
+    const presented = mark.mock.calls.filter(([name]) => name === "syncloudos:launch:presented").map(([, options]) => (options as PerformanceMarkOptions).detail?.appId);
+    expect(presented).toContain("com.example.studio");
+  });
+
   it("records route-aware MultiSwitch transitions without returning through Webspring", async () => {
     vi.useFakeTimers();
     const { AppRegistry, LaunchServices, LoginServices, RouteManager, RuntimeController, Statechart, WindowManager } = createRuntimeHarness(createTestRuntime());

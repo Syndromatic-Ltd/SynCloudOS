@@ -15,4 +15,9 @@ button { display: block; margin: 14px 20px; padding: 10px 22px; border-radius: 2
 .level [data-nse-part="fill"] { position: absolute; left: 0; top: 0; bottom: 0; width: 35%; background: #e40; border-radius: 10px; }
 .ruled { width: 300px; margin: 20px; font: 18px/32px "Courier New", monospace; }
 .sheet { margin: 20px; padding: 20px; border-radius: 28px; background: #f4f4f4; }
+.shelf { position: relative; height: 220px; margin: 14px 20px; border-radius: 20px; background: #eee; }
+.widget { height: 60px; padding: 0 12px; }
+.tight { margin: 0; font: 800 30px/0.85 system-ui, sans-serif; }
+.colophon { position: absolute; left: 12px; bottom: 10px; margin: 0; font-size: 13px; }
+.article { width: 280px; margin: 14px 20px; white-space: pre-wrap; font: 19px/28px "Courier New", monospace; }
 .tail { height: 600px; }

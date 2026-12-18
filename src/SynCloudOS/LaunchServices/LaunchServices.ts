@@ -1009,6 +1009,9 @@ async function runLaunch(request: SynCloudOSLaunchRequestDetails) {
       EventBus.publish("multiswitch.settling", { switchId: multiSwitchId, toAppId: request.appId }, app.packageName);
     }
     request.options.statechart?.onActive?.(request);
+    // A Webspring cover marks presented when its animation ends; a switch or a launch without one is presented now.
+    const launchPhase = RuntimeStore.getSnapshot().webspring.launchPhase;
+    if (launchPhase !== "staging" && launchPhase !== "launching") markLaunch("presented", { appId: request.appId, launchTransitionId: request.requestId, completionSource: multiSwitch ? "switch" : "window" });
     EventBus.publish(
       "app.launch.complete",
       {

@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>reloads once</title></head>
+<body><p>Reloads itself once, shortly after loading.</p>
+<script>
+  // What Vite's reload after re-optimising looks like: stale modules fail to load, then the page reloads.
+  if (!sessionStorage.getItem("reloaded")) setTimeout(() => {
+    console.error("Failed to load resource: /node_modules/.vite/deps/chunk.js?v=old due to access control checks.");
+    Promise.reject(new TypeError("Importing a module script failed."));
+    setTimeout(() => { sessionStorage.setItem("reloaded", "1"); location.reload(); }, 50);
+  }, 200);
+  fetch("/hang").catch(() => {});
+  // A module import still loading when the page reloads, as when Vite reloads mid-load; its rejection goes unhandled.
+  if (!sessionStorage.getItem("reloaded")) import("/hang?module");
+</script>
+</body></html>
