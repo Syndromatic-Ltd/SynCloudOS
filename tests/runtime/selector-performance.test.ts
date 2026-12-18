@@ -125,6 +125,35 @@ describe("selector performance rewriting", () => {
     }
   });
 
+  it("unwraps a whole selector written as one :is(), so its subject can be filed", () => {
+    // Nesting and @scope lowering write `:is(A > B)`, which Chrome tests against every element.
+    for (const [original, expected] of [
+      [":is(:scope .a > .b)", [":scope .a>.b"]],
+      ['.p :is(.t > [data-layer="top"]:is(:lang(ar), :lang(he)))', null],
+      ['.p:is(.t > [data-layer="top"]:is(:lang(ar), :lang(he)))', null],
+      [':is(.t > [data-layer="top"]:is(:lang(ar), :lang(he)))', ['.t>[data-layer="top"]:is(:lang(ar),:lang(he))']],
+    ] as const) {
+      const out = selectors(optimiseSelectors(`${original} { color: red }`));
+      if (expected) expect(out, original).toEqual(expected);
+      for (const selector of out) expect(weight(selector), original).toBe(weight(original));
+    }
+  });
+
+  it("splits a whole-selector :is() list into branches padded to its weight", () => {
+    const original = ":is(.p .q, .r > .s.t)";
+    const out = selectors(optimiseSelectors(`${original} { color: red }`));
+    expect(out).toHaveLength(2);
+    expect(out[1]).toBe(".r>.s.t");
+    for (const selector of out) expect(weight(selector)).toBe(weight(original));
+    // A branch that cannot be padded to exactly the list's weight leaves the list whole.
+    expect(selectors(optimiseSelectors(":is(.p .q, #r > .s) { color: red }"))).toHaveLength(1);
+  });
+
+  it("keeps a whole-selector :where() weightless while filing its subject", () => {
+    const original = ":where(.p > .q .r)";
+    expect(selectors(optimiseSelectors(`${original} { color: red }`))).toEqual([":where(.p)>:where(.q) :where(.r)"]);
+  });
+
   it("leaves almost no contract hook in the Atmo bundle as an attribute selector", () => {
     let before = 0, after = 0;
     for (const { file, source, output, error } of rewriteAtmo()) {

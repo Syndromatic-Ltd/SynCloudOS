@@ -152,6 +152,24 @@ function rewriteSelector(text) {
   const target = specificity(selector);
   let list = compounds(selector);
 
+  // 0. A whole selector written as one :is()/:where(), as nesting and @scope lowering write it,
+  //    says the same as its arguments: `:is(A > B)` is `A > B`, and `:where(A > B)` is
+  //    `:where(A) > :where(B)`. Only the whole selector: `.p :is(.t > X)` may find .p at .t itself.
+  if (list.length === 1 && list[0].parts.length === 1 && isPseudo(list[0].parts[0], "is", "where")) {
+    const wrapper = list[0].parts[0];
+    const args = argumentList(wrapper);
+    const weightless = isPseudo(wrapper, "where");
+    // A single compound in :where() is already filed under its class.
+    const filed = weightless && args?.length === 1 && compounds(args[0]).length === 1;
+    if (args?.length && !filed) {
+      const branches = args.map(arg => weightless
+        ? join(compounds(arg).map(entry => ({ ...entry, parts: [parseSelector(`:where(${entry.parts.map(generate).join("")})`).children.first] })))
+        : generate(arg));
+      const padded = padBranches(branches, target);
+      if (padded) return padded.flatMap(rewriteSelector);
+    }
+  }
+
   // 1. Root twins: `:scope:is(X) …` / `:where(:scope):is(X) …` become `X:scope …`.
   const first = list[0];
   if (first.parts.length === 2 && isScopeMarker(first.parts[0]) && isPseudo(first.parts[1], "is")) {
