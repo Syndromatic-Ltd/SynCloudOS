@@ -280,7 +280,7 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   const jiggles = Boolean(jiggle) && editing && !reducedMotion;
 
   // A slot springs to wherever an update lays it out; the dragged icon follows the pointer's proxy, so its slot moves at once.
-  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion} layoutKey={coveredLayoutKey(launcherVisible)}><button
+  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion} layoutKey={coveredLayoutKey(launcherVisible, launcher.launchPhase)}><button
     type="button"
     {...drawing.events} {...nseControlHooks({ control: "app-icon", enabled: !disabled, highlighted: drawing.highlighted, hovered: drawing.hovered, focused: drawing.focused, selected: editing && dragging, variants: { type: "application" } })} data-nse-part="content"
     className={className ?? "webspring-board-icon"} style={jiggles ? { ...style, ...jiggleStyle(index) } : style} data-nse-style={editing ? "editing" : undefined} data-nse-state={dragging ? "dragging" : undefined}
@@ -317,11 +317,11 @@ function AppIcon({ launcher, plumbing, app, index, columns = 4, radialExit, layo
   </button></LayoutView>;
 }
 
-/** An app covering the board hides every slot, as SpringBoard stops laying out
- * icons under a full-screen app: a constant key stops each slot measuring
- * itself, which forced a page layout on every board update behind the app. */
-function coveredLayoutKey(launcherVisible: boolean): string | undefined {
-  return launcherVisible ? undefined : "covered";
+/** An app zooming in or covering the board stops its slots laying out, as SpringBoard
+ * does under a full-screen app: a constant key stops each slot measuring itself,
+ * which forced a page restyle on every board update behind the app. */
+function coveredLayoutKey(launcherVisible: boolean, launchPhase: WSLauncherViewController["launchPhase"]): string | undefined {
+  return launcherVisible && launchPhase !== "launching" ? undefined : "covered";
 }
 
 function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit, layoutTransition, showLabel = true, className, style, onHoverStart, onHoverEnd, iconEffect, jiggle, choreography = true, folderSpinner }: IconProps & { readonly folder: WSFolderItem }) {
@@ -339,7 +339,7 @@ function FolderIcon({ launcher, plumbing, folder, index, columns = 4, radialExit
   const launchingIds = [launcher.openingAppId, launcher.launchingAppId].filter(Boolean).map(normalizeBundleIdentifier);
   const loading = Boolean(folderSpinner) && folder.apps.some((app) => launchingIds.includes(normalizeBundleIdentifier(app.bundleIdentifier)));
 
-  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion} layoutKey={coveredLayoutKey(launcherVisible)}><button
+  return <LayoutView className="webspring-board-slot" layoutTransition={dragging ? null : reorderMotion} layoutKey={coveredLayoutKey(launcherVisible, launcher.launchPhase)}><button
     type="button"
     {...drawing.events} {...nseControlHooks({ control: "app-icon", highlighted: drawing.highlighted, hovered: drawing.hovered, focused: drawing.focused, selected: open || dragging, variants: { type: "folder" } })} data-nse-part="content"
     className={`${className ?? "webspring-board-icon"} is-folder`} style={jiggles ? { ...style, ...jiggleStyle(index) } : style} data-nse-style={editing ? "editing" : undefined} data-nse-state={dragging ? "dragging" : undefined}
