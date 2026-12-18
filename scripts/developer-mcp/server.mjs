@@ -12,6 +12,7 @@ import { inspectProject, lookupSdk, validateProject, scaffold, explainError, sca
 import { closeAllSessions, closeSession, getSession, listDevices, openSession } from "./sessions.mjs";
 import { inspectTree, look } from "./observe.mjs";
 import { act, STEP_KINDS } from "./act.mjs";
+import { check, RULES } from "./rules.mjs";
 const manifest=JSON.parse(readFileSync(new URL("../../package.json",import.meta.url),"utf8"));
 const args=process.argv.slice(2);
 if (args.length && (args.length!==2 || args[0]!=="--project")) {
@@ -66,6 +67,8 @@ if (args.length && (args.length!==2 || args[0]!=="--project")) {
   const step=z.object({act:z.enum(STEP_KINDS)}).passthrough().describe("One step: {act, ...fields}.");
   register("act","Do what a user does, in order: launch {app, via: icon|route}, navigate {path}, tap/longPress {target}, type {text, target?}, key {name}, scroll {target, by:{x,y}}, overscroll {target, edge: top|bottom, distance, hold}, swipe {target?, direction, distance}, drag {from, to: target|{dx,dy}}, wait {for: settled|time|<target>, ms, timeoutMs}, setColourScheme {scheme}, rotate {orientation}, release. Apps are named by display name or bundle identifier. A held pull lasts until the next step, so look can capture it. Stops at the first failure and reports what the page was still doing.",
     {...common,...session,steps:z.array(step).min(1).max(50)},input=>act(getSession(input.sessionId),input.steps),false);
+  register("check","Run theme-neutral breakage rules on the session's current screen. They compare geometry with geometry in the page, never with a look, so any theme passes when nothing is broken: text.overflow, text.clipped, text.oversized (text too big for its bar), text.min-font (under 8px, which in-app browsers enlarge), layer.misaligned (a bar's blur, shadow or backdrop layer shifted off it), part.escapes-owner (a fill or knob past its track), control.collapsed (and touch targets under the contract minimum), content.occluded (under a fixed bar while at rest), grid.baseline (lines off a ruling; params {selector, pitch, origin|originProperty, tolerance}), page.errors. An element may opt out with data-syncloudos-allow=\"rule: reason\"; those come back under allowed.",
+    {...common,...session,rules:z.array(z.enum(RULES)).optional(),params:z.record(z.string(),z.record(z.string(),z.unknown())).optional()},input=>check(getSession(input.sessionId),input),true);
   const shutdown=()=>closeAllSessions().catch(()=>{});
   process.stdin.on("end",shutdown);
   process.on("SIGINT",()=>{shutdown().finally(()=>process.exit(130));});

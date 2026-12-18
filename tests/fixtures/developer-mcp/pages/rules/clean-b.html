@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="theme-b.css"></head>
+<body>
+<div class="bar" data-nse-control="toolbar"><div data-nse-part="backdrop"></div><div data-nse-part="shadow"></div><span data-nse-part="title">Clean window</span></div>
+<div id="scroller" data-nse-control="scroll-view">
+  <div class="spacer"></div>
+  <button data-nse-control="button" class="hidden-by-scroll">Scrolled under the bar</button>
+  <div data-nse-control="segmented-control" class="segmented"><span data-nse-part="segment">Day</span><span data-nse-part="segment">Week</span></div>
+  <div class="ellipsis" data-nse-control="text-field"><span data-nse-part="content">A long truncated value that ends with an ellipsis on purpose</span></div>
+  <div data-nse-control="level-indicator" data-nse-part="track" class="level"><span data-nse-part="fill"></span></div>
+  <button data-nse-control="button">Done</button>
+  <div id="ruled" data-nse-part="content" class="ruled">Lines of text that wrap across several rows so each row has its own baseline on the ruling.</div>
+  <div data-nse-control="sheet"><div data-nse-part="sheet" class="sheet"><button data-nse-control="button">Cancel</button></div></div>
+  <div class="tail"></div>
+</div>
+<script>document.getElementById("scroller").scrollTop = 60;</script>
+</body></html>

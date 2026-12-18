@@ -239,6 +239,251 @@
     return found;
   };
   agent.clearErrors = () => { collected.length = 0; };
+  // ---- Invariant rules. They compare geometry with geometry in this page, never with a look.
+  const hooked = element => element.closest("[data-nse-control],[data-nse-part]");
+  const hostOf = element => element.parentElement?.closest("[data-nse-control],[data-nse-part]") ?? null;
+  const BAR_SELECTOR = '[data-nse-control="toolbar"],[data-nse-control="menu-bar"],[data-nse-part="toolbar-row"],[data-nse-part="floating-titlebar"],[data-nse-part="titlebar-accessories"],[data-nse-control="tab-view"] > [data-nse-part="header"],[role="navigation"],[role="banner"]';
+  const barOf = element => element.closest(BAR_SELECTOR);
+  function where(element) {
+    const owner = hooked(element) ?? element;
+    const control = owner.closest("[data-nse-control]");
+    return { control: control?.getAttribute("data-nse-control") ?? undefined, part: owner.getAttribute("data-nse-part") ?? undefined, name: accessibleName(owner) ?? undefined, tag: element.tagName.toLowerCase() };
+  }
+  const label = element => { const w = where(element); return [w.control, w.part].filter(Boolean).join(".") || w.tag; };
+  function displayed(element) {
+    for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === "none" || style.visibility === "hidden" || node.hidden || node.getAttribute("aria-hidden") === "true") return false;
+    }
+    return true;
+  }
+  function inkLines(element) {
+    const style = getComputedStyle(element);
+    canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const { ascent } = fontMetrics(style);
+    const lines = [];
+    const range = document.createRange();
+    for (const node of ownText(element)) {
+      range.selectNodeContents(node);
+      const ink = canvas.measureText(node.data.trim());
+      for (const box of range.getClientRects()) {
+        if (box.width <= 0) continue;
+        const baseline = box.top + ascent;
+        lines.push({ left: box.left, right: box.right, top: baseline - ink.actualBoundingBoxAscent, bottom: baseline + ink.actualBoundingBoxDescent });
+      }
+    }
+    return lines;
+  }
+  const clips = (style, axis) => { const value = axis === "x" ? style.overflowX : style.overflowY; return value === "hidden" || value === "clip"; };
+  const scrollsAxis = (style, axis) => { const value = axis === "x" ? style.overflowX : style.overflowY; return value === "auto" || value === "scroll"; };
+  function innerBox(element) {
+    const box = element.getBoundingClientRect(), style = getComputedStyle(element);
+    return { left: box.left + parseFloat(style.borderLeftWidth), right: box.right - parseFloat(style.borderRightWidth), top: box.top + parseFloat(style.borderTopWidth), bottom: box.bottom - parseFloat(style.borderBottomWidth) };
+  }
+  function overrun(lines, box, axis) {
+    let worst = 0;
+    for (const line of lines) {
+      worst = axis === "x" ? Math.max(worst, box.left - line.left, line.right - box.right) : Math.max(worst, box.top - line.top, line.bottom - box.bottom);
+    }
+    return worst;
+  }
+  const textElements = () => [...document.querySelectorAll("body *")].filter(element => ownText(element).length && displayed(element) && element.getBoundingClientRect().width > 2);
+
+  function textRules(add, rules) {
+    for (const element of textElements()) {
+      if (element.closest("[data-scos-mcp-overlay]")) continue;
+      const style = getComputedStyle(element);
+      if (rules.has("text.min-font") && parseFloat(style.fontSize) < 8 && element.getBoundingClientRect().height > 2)
+        add("text.min-font", "warning", element, `Text "${textInfo(element).content}" is ${parseFloat(style.fontSize)}px; in-app browsers raise anything under 8px, which reflows it.`);
+      if (!rules.has("text.overflow") && !rules.has("text.clipped") && !rules.has("text.oversized")) continue;
+      // The box text must fit is its nearest hooked block; an inline part only wraps its own text.
+      let owner = hooked(element);
+      while (owner && getComputedStyle(owner).display === "inline") owner = hostOf(owner);
+      if (!owner) continue;
+      // A clip anywhere up to the outer of the owner and its control cuts this text.
+      const control = element.closest("[data-nse-control]") ?? owner;
+      const limit = owner.contains(control) ? owner : control;
+      const lines = inkLines(element);
+      if (!lines.length) continue;
+      for (const axis of ["x", "y"]) {
+        let clipper = null;
+        for (let node = element; node; node = node.parentElement) {
+          const nodeStyle = getComputedStyle(node);
+          if (scrollsAxis(nodeStyle, axis)) { clipper = "scroll"; break; }
+          if (clips(nodeStyle, axis)) { clipper = node; break; }
+          if (node === limit) break;
+        }
+        if (clipper === "scroll") continue;
+        const box = clipper ? innerBox(clipper) : innerBox(owner);
+        const amount = overrun(lines, box, axis);
+        if (amount <= 1) continue;
+        if (clipper && axis === "x" && (getComputedStyle(clipper).textOverflow === "ellipsis" || style.textOverflow === "ellipsis")) continue;
+        const inBar = barOf(element);
+        const rule = inBar ? "text.oversized" : clipper ? "text.clipped" : "text.overflow";
+        const what = `"${textInfo(element).content}"`;
+        const message = rule === "text.oversized"
+          ? `${what} is ${Math.round(amount * 10) / 10}px too ${axis === "x" ? "wide" : "tall"} for its bar (${label(inBar)}).`
+          : rule === "text.clipped"
+            ? `${what} is cut off by ${Math.round(amount * 10) / 10}px ${axis === "x" ? "horizontally" : "vertically"} inside ${label(clipper)}.`
+            : `${what} runs ${Math.round(amount * 10) / 10}px outside ${label(owner)} ${axis === "x" ? "horizontally" : "vertically"}.`;
+        if (rules.has(rule)) add(rule, "error", element, message);
+        break;
+      }
+    }
+  }
+
+  function layerRule(add, geometry) {
+    const layers = new Set(geometry.layers ?? []);
+    for (const element of document.querySelectorAll("[data-nse-part]")) {
+      const part = element.getAttribute("data-nse-part");
+      if (!layers.has(part) || !displayed(element)) continue;
+      const style = getComputedStyle(element);
+      if (style.position !== "absolute" && style.position !== "fixed") continue;
+      const host = hostOf(element);
+      if (!host) continue;
+      const l = element.getBoundingClientRect(), h = host.getBoundingClientRect();
+      if (l.width < h.width / 2 || l.height < h.height / 2) continue;
+      const shifts = [
+        ["x", l.left - h.left, l.right - h.right, h.width, ["left", "right"]],
+        ["y", l.top - h.top, l.bottom - h.bottom, h.height, ["up", "down"]],
+      ];
+      for (const [, start, end, size, words] of shifts) {
+        if (Math.sign(start) !== Math.sign(end) || Math.sign(start) === 0) continue;
+        const shift = Math.min(Math.abs(start), Math.abs(end));
+        const threshold = part === "shadow" ? Math.max(4, size * 0.1) : 2;
+        if (shift >= threshold) add("layer.misaligned", "error", element, `The ${part} layer is shifted ${Math.round(shift * 10) / 10}px ${start < 0 ? words[0] : words[1]} from its ${label(host)}.`);
+      }
+    }
+  }
+
+  function containedRule(add, geometry) {
+    for (const relation of geometry.contained ?? []) {
+      for (const element of document.querySelectorAll(`[data-nse-part="${relation.part}"]`)) {
+        if (!displayed(element)) continue;
+        const control = element.closest("[data-nse-control]");
+        if (!control) continue;
+        const owner = control.getAttribute("data-nse-part") === relation.within ? control : control.querySelector(`[data-nse-part="${relation.within}"]`);
+        if (!owner || owner === element) continue;
+        const p = element.getBoundingClientRect(), o = owner.getBoundingClientRect();
+        if (p.width === 0 && p.height === 0) continue;
+        const horizontal = o.width >= o.height;
+        const [start, end, oStart, oEnd] = horizontal ? [p.left, p.right, o.left, o.right] : [p.top, p.bottom, o.top, o.bottom];
+        const out = relation.centre ? Math.max(oStart - (start + end) / 2, (start + end) / 2 - oEnd) : Math.max(oStart - start, end - oEnd);
+        if (out > 1) add("part.escapes-owner", "error", element, `The ${relation.part} of ${label(control)} reaches ${Math.round(out * 10) / 10}px past its ${relation.within}.`);
+      }
+    }
+  }
+
+  const COLLAPSIBLE = new Set(["button", "segmented-control", "slider", "switch", "stepper", "pop-up-button", "text-field", "search-field", "secure-text-field", "level-indicator", "progress-indicator", "combo-box", "date-picker", "colour-well", "token-field"]);
+  const INTERACTIVE = 'button, [role="button"], a[href], input:not([type="hidden"]), select, textarea, [role="tab"], [role="switch"], [role="slider"], [role="checkbox"], [role="radio"], [role="menuitem"]';
+  function collapsedRule(add, touch, minimum) {
+    for (const element of document.querySelectorAll("[data-nse-control]")) {
+      if (!COLLAPSIBLE.has(element.getAttribute("data-nse-control")) || !displayed(element)) continue;
+      if (getComputedStyle(element).display === "contents") continue;
+      const box = element.getBoundingClientRect();
+      if ((box.width <= 0 || box.height <= 0) && (element.children.length || (element.textContent ?? "").trim()))
+        add("control.collapsed", "error", element, `${label(element)} has collapsed to ${Math.round(box.width)}×${Math.round(box.height)}.`);
+    }
+    if (!touch) return;
+    for (const element of document.querySelectorAll(INTERACTIVE)) {
+      if (!displayed(element) || element.disabled) continue;
+      const box = element.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0) continue;
+      if (box.width < minimum || box.height < minimum)
+        add("control.collapsed", "warning", element, `The touch target ${label(element)}${accessibleName(element) ? ` "${accessibleName(element)}"` : ""} is ${Math.round(box.width)}×${Math.round(box.height)}, under ${minimum}×${minimum}.`);
+    }
+  }
+
+  function atRest(element) {
+    if (scrollX || scrollY) return false;
+    for (let node = element.parentElement; node; node = node.parentElement) if (node.scrollTop || node.scrollLeft) return false;
+    return true;
+  }
+  function occludedRule(add) {
+    const bars = [...document.querySelectorAll(BAR_SELECTOR)].filter(bar => {
+      if (!displayed(bar)) return false;
+      for (let node = bar; node; node = node.parentElement) { const position = getComputedStyle(node).position; if (position === "fixed" || position === "sticky") return true; }
+      return false;
+    });
+    if (!bars.length) return;
+    const covering = (x, y, element) => {
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || element.contains(hit) || hit.contains(element)) return null;
+      return bars.find(bar => bar.contains(hit) && !bar.contains(element)) ?? null;
+    };
+    for (const element of document.querySelectorAll(INTERACTIVE)) {
+      if (!displayed(element) || barOf(element) || !atRest(element)) continue;
+      const box = element.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0 || box.bottom < 0 || box.top > innerHeight) continue;
+      const bar = covering(box.left + box.width / 2, box.top + box.height / 2, element);
+      if (bar) add("content.occluded", "error", element, `${label(element)}${accessibleName(element) ? ` "${accessibleName(element)}"` : ""} sits under ${label(bar)}.`);
+    }
+    for (const sheet of document.querySelectorAll('[data-nse-part="sheet"]')) {
+      if (!displayed(sheet) || !atRest(sheet)) continue;
+      const box = sheet.getBoundingClientRect();
+      const bar = covering(box.left + box.width / 2, box.top + 2, sheet);
+      if (bar) add("content.occluded", "error", sheet, `The top edge of the sheet is under ${label(bar)}.`);
+    }
+  }
+
+  function baselineRule(add, params) {
+    if (!params?.selector || !params.pitch) return;
+    const tolerance = params.tolerance ?? 1;
+    for (const element of document.querySelectorAll(params.selector)) {
+      const style = getComputedStyle(element);
+      const top = element.getBoundingClientRect().top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+      const origin = params.origin ?? (params.originProperty ? parseFloat(style.getPropertyValue(params.originProperty)) : NaN);
+      const texts = [element, ...element.querySelectorAll("*")].filter(node => ownText(node).length && displayed(node));
+      const baselines = texts.flatMap(lineBaselines).sort((a, b) => a - b);
+      if (!baselines.length) continue;
+      const pitch = params.pitch;
+      const offsets = baselines.map(baseline => {
+        const phase = (((baseline - top - (Number.isFinite(origin) ? origin : 0)) % pitch) + pitch) % pitch;
+        return phase > pitch / 2 ? phase - pitch : phase;
+      });
+      if (!Number.isFinite(origin)) {
+        const spread = Math.max(...offsets) - Math.min(...offsets);
+        if (spread > tolerance * 2) add("grid.baseline", "error", element, `Lines drift ${Math.round(spread * 10) / 10}px against a ${pitch}px ruling.`);
+        continue;
+      }
+      const off = offsets.filter(offset => Math.abs(offset) > tolerance);
+      if (!off.length) continue;
+      const worst = off.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a);
+      add("grid.baseline", "error", element, `${off.length} of ${offsets.length} lines sit off the ruling, up to ${Math.round(Math.abs(worst) * 10) / 10}px ${worst > 0 ? "below" : "above"} it.`);
+    }
+  }
+
+  // data-syncloudos-allow="rule: reason; rule: reason" on the element or an ancestor exempts it, with the reason kept.
+  function allowanceFor(element, rule) {
+    for (let holder = element.closest("[data-syncloudos-allow]"); holder; holder = holder.parentElement?.closest("[data-syncloudos-allow]") ?? null) {
+      for (const entry of holder.getAttribute("data-syncloudos-allow").split(";")) {
+        const [name, ...reason] = entry.split(":");
+        if (name.trim() === rule) return reason.join(":").trim();
+      }
+    }
+    return null;
+  }
+
+  agent.check = ({ rules: wanted, params = {}, geometry = {}, minimumHitTarget = 24, touch = false } = {}) => {
+    const all = ["text.overflow", "text.clipped", "text.oversized", "text.min-font", "layer.misaligned", "part.escapes-owner", "control.collapsed", "content.occluded", "grid.baseline", "page.errors"];
+    const rules = new Set(wanted?.length ? wanted : all);
+    const findings = [], allowed = [];
+    const add = (rule, severity, element, message) => {
+      const reason = allowanceFor(element, rule);
+      const entry = { rule, severity, message, element: where(element), rect: rectOf(element) };
+      if (reason !== null) allowed.push({ ...entry, reason });
+      else findings.push(entry);
+    };
+    textRules(add, rules);
+    if (rules.has("layer.misaligned")) layerRule(add, geometry);
+    if (rules.has("part.escapes-owner")) containedRule(add, geometry);
+    if (rules.has("control.collapsed")) collapsedRule(add, touch, minimumHitTarget);
+    if (rules.has("content.occluded")) occludedRule(add);
+    if (rules.has("grid.baseline")) baselineRule(add, params["grid.baseline"]);
+    if (rules.has("page.errors")) for (const error of agent.errors()) findings.push({ rule: "page.errors", severity: "error", message: error });
+    return { findings, allowed };
+  };
+
   agent.internal = { isVisible, accessibleName, rectOf, findAll, describe, textInfo, fontMetrics, lineBaselines, ownText, longTasks };
 
   window.__SCOS_MCP__ = agent;
