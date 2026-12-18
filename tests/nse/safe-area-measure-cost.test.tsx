@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import React, { act, useRef, useState } from "react";
+import React, { act, useLayoutEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useNSEViewSafeArea } from "../../src/NSE/Layout/useNSESafeArea";
+import { SafeAreaMeasurementProvider, useNSEViewSafeArea } from "../../src/NSE/Layout/useNSESafeArea";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,5 +59,28 @@ describe("safe-area measurement", () => {
     expect(reads).toContain(ancestor);
     expect(reads).not.toContain(document.getElementById("a"));
     expect(reads.length).toBe(new Set(reads).size);
+  });
+
+  it("measures once for a chain of commits in one task, not once per commit", async () => {
+    let chain: () => void = () => {};
+    function Chained() {
+      const [step, setStep] = useState(0);
+      chain = () => setStep(1);
+      // Each step's layout effect starts the next commit synchronously, as launch state does.
+      useLayoutEffect(() => { if (step > 0 && step < 4) setStep(step + 1); }, [step]);
+      return <div id="a"><div id="b"><div id="c" data-step={step}>
+        {["one", "two", "three"].map(name => <View key={name} name={name} />)}
+      </div></div></div>;
+    }
+    host = document.body.appendChild(document.createElement("div"));
+    const reads: Element[] = [];
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => { reads.push(element); return real(element, pseudo); });
+    await act(async () => { root = createRoot(host!); root.render(<SafeAreaMeasurementProvider><Chained /></SafeAreaMeasurementProvider>); });
+    reads.length = 0;
+    await act(async () => { chain(); });
+    expect(document.getElementById("c")!.dataset.step).toBe("4");
+    // Reading styles after a commit restyles the page, so four commits measured apart restyle four times.
+    expect(reads.filter(element => element.id === "c")).toHaveLength(1);
   });
 });

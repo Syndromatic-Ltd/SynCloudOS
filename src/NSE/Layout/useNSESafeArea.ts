@@ -1,5 +1,5 @@
 /* SynCloudOS — Copyright © 2026 Syndromatic Ltd. AGPL-3.0-or-later. */
-import { createContext, createElement, Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PropsWithChildren, type RefObject } from "react";
+import { createContext, createElement, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PropsWithChildren, type RefObject } from "react";
 import { NSEEdgeInsetsMake, NSEEdgeInsetsZero, type NSEEdgeInsets } from "./NSEEdgeInsets";
 import { nseEmptyLayoutRect, nseEqualRects } from "./NSELayoutGuide";
 import { WindowLayoutContext, useNSEWindowLayoutSnapshot } from "./windowObstructions";
@@ -32,41 +32,41 @@ interface SafeAreaMeasurementQueue {
 }
 const SafeAreaMeasurements = createContext<SafeAreaMeasurementQueue | null>(null);
 
-/** @internal A layout update schedules the reader even when only a descendant commits. */
+/**
+ * @internal Views queue their measurement as they commit, and one microtask
+ * measures them all before paint. Synchronous chains of commits (layout effects
+ * that set state) then share one read, and so one restyle, instead of one each.
+ */
 export function SafeAreaMeasurementProvider({ children }: PropsWithChildren) {
   const batch = useMemo(() => {
     const pending = new Map<RefObject<HTMLElement | null>, MeasureView>();
-    let schedule: (() => void) | undefined;
+    let scheduled = false;
+    let connected = true;
+    const flush = () => {
+      scheduled = false;
+      if (!connected || !pending.size) return;
+      const measurements = [...pending.values()];
+      pending.clear();
+      const answers: TransformAnswers = new Map();
+      const apply = measurements.map(measure => measure(answers));
+      for (const update of apply) update?.();
+    };
     return {
       enqueue(ref: RefObject<HTMLElement | null>, measure: MeasureView) {
-        const first = pending.size === 0;
         pending.set(ref, measure);
-        if (first) schedule?.();
+        if (scheduled) return;
+        scheduled = true;
+        queueMicrotask(flush);
       },
       remove(ref: RefObject<HTMLElement | null>) { pending.delete(ref); },
-      connect(request: () => void) {
-        schedule = request;
-        return () => { schedule = undefined; pending.clear(); };
-      },
-      flush() {
-        if (!pending.size) return;
-        const measurements = [...pending.values()];
-        pending.clear();
-        const answers: TransformAnswers = new Map();
-        const apply = measurements.map(measure => measure(answers));
-        for (const update of apply) update?.();
+      connect() {
+        connected = true;
+        return () => { connected = false; pending.clear(); };
       },
     };
   }, []);
-  return createElement(SafeAreaMeasurements.Provider, { value: batch },
-    createElement(Fragment, null, children, createElement(SafeAreaReader, { batch })));
-}
-
-function SafeAreaReader({ batch }: { batch: { connect(request: () => void): () => void; flush(): void } }) {
-  const [, schedule] = useState(0);
-  useLayoutEffect(() => batch.connect(() => schedule(pass => pass + 1)), [batch]);
-  useLayoutEffect(() => batch.flush());
-  return null;
+  useLayoutEffect(() => batch.connect(), [batch]);
+  return createElement(SafeAreaMeasurements.Provider, { value: batch }, children);
 }
 
 export function useNSESafeArea(): NSESafeArea {

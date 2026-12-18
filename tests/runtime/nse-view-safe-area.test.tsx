@@ -23,7 +23,8 @@ function fixture() {
   return model;
 }
 describe("view safe areas", () => {
-  it("measures sibling views together after layout writes and publishes before a child-only commit returns", () => {
+  // Measurement runs in a microtask after the commit: still before paint, and shared by a chain of commits.
+  it("measures sibling views together after layout writes and publishes before paint", async () => {
     const model = fixture();
     const events: string[] = [];
     let move: (value: boolean) => void = () => {};
@@ -49,8 +50,9 @@ describe("view safe areas", () => {
       </>;
     }
     render(<React.StrictMode><WindowLayoutContext.Provider value={model}><SafeAreaMeasurementProvider><Views /></SafeAreaMeasurementProvider></WindowLayoutContext.Provider></React.StrictMode>);
+    await act(async () => {});
     events.length = 0;
-    act(() => move(true));
+    await act(async () => { move(true); });
     expect(events[0]).toBe("write");
     for (const id of ["first-insets", "second-insets"]) {
       expect(JSON.parse(screen.getByTestId(id).textContent!).safeAreaInsets.top).toBe(82);
@@ -114,7 +116,7 @@ describe("view safe areas", () => {
     stop(); root.remove(); model.dispose();
   });
 
-  it("reads a changed ancestor transform on the next synchronous measurement pass", () => {
+  it("reads a changed ancestor transform on the next measurement pass", async () => {
     const model = fixture();
     const root = document.createElement("div");
     document.body.append(root);
@@ -133,8 +135,9 @@ describe("view safe areas", () => {
       return <NSEView data-testid="transform-probe"><Read /></NSEView>;
     }
     render(<WindowLayoutContext.Provider value={model}><SafeAreaMeasurementProvider><Zoom /></SafeAreaMeasurementProvider></WindowLayoutContext.Provider>, { container: root.appendChild(document.createElement("div")) });
+    await act(async () => {});
     expect(JSON.parse(screen.getByTestId("read").textContent!).safeAreaInsets.top).toBe(82);
-    act(() => zoom());
+    await act(async () => { zoom(); });
     expect(JSON.parse(screen.getByTestId("read").textContent!).safeAreaInsets.top).toBe(82);
     stop(); root.remove(); model.dispose();
   });
