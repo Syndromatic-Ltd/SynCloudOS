@@ -288,7 +288,7 @@ The rules compare geometry with geometry in the page, never with a stored screen
 | `control.collapsed` | error, warning | A control with content squashed to zero size; on touch devices, a target under the contract's 24×24 minimum (warning). |
 | `content.occluded` | error | A button or a sheet's top edge under a fixed or sticky bar, checked only while nothing is scrolled. |
 | `grid.baseline` | error | With params only: lines off a ruling of `pitch`, from `origin` (or the length in `originProperty`), or drifting against it when neither is given. |
-| `page.errors` | error | Errors thrown or logged in the page, and system alerts. |
+| `page.errors` | error | Errors thrown or logged in the page since the previous check, and any system alert showing now. |
 
 An element opts out with `data-syncloudos-allow="text.overflow: a marquee title that scrolls on purpose"` on itself or an ancestor. Separate several with `;`. The finding moves to `allowed`, with its reason, so it stays visible.
 

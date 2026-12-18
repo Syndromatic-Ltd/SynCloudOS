@@ -45,6 +45,7 @@ export async function check(session, { rules, params, target } = {}) {
       seen.add(error);
       result.findings.push({ rule: "page.errors", severity: "error", message: error });
     }
+    session.page.clearDriverErrors();
   }
   const counts = new Map();
   const findings = [];

@@ -71,6 +71,12 @@ describe("invariant checks", () => {
     expect(result.findings).toEqual([]);
   }, 60_000);
 
+  it("reports a page error once, not again on every later check", async () => {
+    const session = await open("page-errors.html");
+    expect(rulesOf(await check(session, {}))).toEqual(["page.errors"]);
+    expect((await check(session, {})).findings).toEqual([]);
+  }, 60_000);
+
   it("does not flag a sheet attached under the title bar, at rest or while it slides out", async () => {
     const session = await open("clean-attached-sheet.html");
     expect((await check(session, {})).findings).toEqual([]);

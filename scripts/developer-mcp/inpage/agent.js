@@ -525,7 +525,8 @@
     if (rules.has("control.collapsed")) collapsedRule(add, touch, minimumHitTarget);
     if (rules.has("content.occluded")) occludedRule(add);
     if (rules.has("grid.baseline")) baselineRule(add, params["grid.baseline"]);
-    if (rules.has("page.errors")) for (const error of agent.errors()) findings.push({ rule: "page.errors", severity: "error", message: error });
+    // Each check reports the errors raised since the last one, so a fixed error stops being reported.
+    if (rules.has("page.errors")) { for (const error of agent.errors()) findings.push({ rule: "page.errors", severity: "error", message: error }); agent.clearErrors(); }
     return { findings, allowed };
   };
 

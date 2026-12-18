@@ -530,7 +530,8 @@ describe("developer MCP tools", () => {
     expect(readFileSync(resolve(sdk,"docs/framework/developer-mcp.md"),"utf8")).toContain("mcp_servers.syncloudos");
     const companion = resolve(project,"companion");
     const manifest = writeDeveloperMcpPackage({repositoryRoot:repository,directory:companion,sdkVersion});
-    expect(manifest.peerDependencies).toEqual({"@syndromatic/syncloudos":sdkVersion,playwright:expect.any(String)});
+    // An optional peer still has to match when installed, so Playwright is a range, not the version we build with.
+    expect(manifest.peerDependencies).toEqual({"@syndromatic/syncloudos":sdkVersion,playwright:"^1.49.0"});
     expect(manifest.peerDependenciesMeta).toEqual({playwright:{optional:true}});
     for (const shipped of ["scripts/developer-mcp/inpage/agent.js","scripts/developer-mcp/devices/profiles.mjs","scripts/developer-mcp/sessions.mjs"]) expect(existsSync(resolve(companion,shipped))).toBe(true);
     expect(manifest.bin).toEqual({"syncloudos-mcp":"scripts/developer-mcp/server.mjs"});
