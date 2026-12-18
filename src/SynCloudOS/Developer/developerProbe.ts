@@ -54,7 +54,7 @@ export function installDeveloperProbe(runtime: SynCloudOSRuntime): { dispose(): 
   const window = runtime.environment.browser.getWindow() as ProbeWindow | null;
   if (!window || !requested(window, runtime.environment.browser.getLocation().search)) return null;
   const previous = window.__SYNCLOUDOS_PROBE__;
-  const launchPhase = (): string => runtime.store.getSnapshot().webspring.launchPhase;
+  const readLaunchPhase = (): string => runtime.store.getSnapshot().webspring.launchPhase;
   const probe: SynCloudOSDeveloperProbe = {
     version: 1,
     apps: () => runtime.apps.getAllApps().map(app => ({ bundleIdentifier: app.bundleIdentifier, displayName: app.displayName, route: app.route ?? null })),
@@ -63,7 +63,7 @@ export function installDeveloperProbe(runtime: SynCloudOSRuntime): { dispose(): 
       return runtime.launchServices.openApp(appId) ? { ok: true } : { ok: false, reason: `${appId} did not open.` };
     },
     launchState() {
-      const phase = launchPhase();
+      const phase = readLaunchPhase();
       const webspring = runtime.store.getSnapshot().webspring;
       return { phase, active: phase === "idle" ? null : webspring.launchingAppId ?? webspring.returningAppId ?? null };
     },
@@ -74,7 +74,7 @@ export function installDeveloperProbe(runtime: SynCloudOSRuntime): { dispose(): 
         .map(describeTarget);
       const fonts = document?.fonts?.status ?? "loaded";
       // Webspring keeps isAnimating set while an app covers the board, so a covered app counts as at rest.
-      const phase = launchPhase();
+      const phase = readLaunchPhase();
       const launches = BUSY_PHASES.has(phase) || (phase !== "covered" && runtime.store.getSnapshot().webspring.isAnimating) ? 1 : 0;
       return { settled: animations.length === 0 && fonts === "loaded" && launches === 0, pending: { animations, fonts, launches } };
     },

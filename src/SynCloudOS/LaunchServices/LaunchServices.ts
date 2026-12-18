@@ -1010,8 +1010,8 @@ async function runLaunch(request: SynCloudOSLaunchRequestDetails) {
     }
     request.options.statechart?.onActive?.(request);
     // A Webspring cover marks presented when its animation ends; a switch or a launch without one is presented now.
-    const launchPhase = RuntimeStore.getSnapshot().webspring.launchPhase;
-    if (launchPhase !== "staging" && launchPhase !== "launching") markLaunch("presented", { appId: request.appId, launchTransitionId: request.requestId, completionSource: multiSwitch ? "switch" : "window" });
+    const coverPhase = RuntimeStore.getSnapshot().webspring.launchPhase;
+    if (coverPhase !== "staging" && coverPhase !== "launching") markLaunch("presented", { appId: request.appId, launchTransitionId: request.requestId, completionSource: multiSwitch ? "switch" : "window" });
     EventBus.publish(
       "app.launch.complete",
       {
