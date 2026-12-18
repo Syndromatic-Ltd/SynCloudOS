@@ -26,7 +26,7 @@ Contract version 1: 73 controls, 48 colours.
 ### `board`
 
 - Parts: `accessory`, `background`, `button`, `content`, `group`, `header`
-- States: `selected`, `state=ready`
+- States: `selected`, `state=ready`, `state=waiting`
 - Variants:
   - `data-nse-presentation`: `idle`
   - `data-nse-role`: `launcher`, `page-controls`
@@ -754,6 +754,15 @@ Non-paintable layout wrappers, spacers and hidden inputs excluded from theme pai
 - `reducedMotion`: true
 - `semanticProperties`: `display`, `visibility`, `content`
 - `forbiddenProperties`: `animation`
+
+## Geometry
+
+Structural relations every theme keeps. The Developer MCP's check tool reports a rendered page that breaks them.
+
+- `fill` stays inside `track` along the track.
+- `segment` stays inside `track` along the track.
+- `knob` stays inside `track` (its centre) along the track.
+- Layer parts line up with their host: `backdrop`, `background`, `effects`, `shadow`, `surface`.
 
 ## Renamed identities
 

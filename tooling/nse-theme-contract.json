@@ -2452,6 +2452,30 @@
     "toolbar.space",
     "window.window-fitting-content"
   ],
+  "geometry": {
+    "contained": [
+      {
+        "part": "fill",
+        "within": "track"
+      },
+      {
+        "part": "segment",
+        "within": "track"
+      },
+      {
+        "part": "knob",
+        "within": "track",
+        "centre": true
+      }
+    ],
+    "layers": [
+      "backdrop",
+      "background",
+      "effects",
+      "shadow",
+      "surface"
+    ]
+  },
   "motion": {
     "roles": [
       "standard",
