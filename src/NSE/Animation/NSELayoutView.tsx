@@ -53,6 +53,14 @@ function drawnTranslation(element: HTMLElement): Offset {
 }
 
 type Lease = ReturnType<Animator["animations"]["acquireOwner"]>;
+
+// Moves wait until every view in the update is measured, since starting one
+// dirties style and the next view's read would restyle the page again.
+const pendingMoves: Array<() => void> = [];
+function startAfterMeasuring(move: () => void) {
+  if (pendingMoves.push(move) > 1) return;
+  queueMicrotask(() => { for (const start of pendingMoves.splice(0)) start(); });
+}
 type MeasuredLayoutViewProps = LayoutViewProps & { readonly animator: Animator | null; readonly viewId: string };
 
 // A class, because only getSnapshotBeforeUpdate reads the DOM before an
@@ -64,6 +72,8 @@ class MeasuredLayoutView extends Component<MeasuredLayoutViewProps> {
   /** The offset the running move started from. */
   private moving: Offset | null = null;
   private generation = 0;
+  /** A measured move waiting for the rest of its update to be measured. */
+  private pending: Offset | null = null;
   /** A move interrupted by a disconnect (such as StrictMode replaying a moved
    * view's effects), restarted when the view reconnects. */
   private interrupted: Offset | null = null;
@@ -78,6 +88,8 @@ class MeasuredLayoutView extends Component<MeasuredLayoutViewProps> {
 
   override componentWillUnmount() {
     if (this.inFlight()) this.interrupted = this.moving;
+    else if (this.pending) this.interrupted = this.pending;
+    this.pending = null;
     this.stop("layout view disconnected");
     this.release();
   }
@@ -86,7 +98,7 @@ class MeasuredLayoutView extends Component<MeasuredLayoutViewProps> {
     const element = this.element;
     if (!element || (this.props.layoutKey !== undefined && previous.layoutKey === this.props.layoutKey)) return null;
     // Where the view is drawn now, before this update lays it out again.
-    const drawn = this.inFlight() ? drawnTranslation(element) : { x: 0, y: 0 };
+    const drawn = this.pending ?? (this.inFlight() ? drawnTranslation(element) : { x: 0, y: 0 });
     return { left: element.offsetLeft + drawn.x, top: element.offsetTop + drawn.y };
   }
 
@@ -99,9 +111,16 @@ class MeasuredLayoutView extends Component<MeasuredLayoutViewProps> {
     const element = this.element;
     if (!drawn || !element) return;
     const x = drawn.left - element.offsetLeft, y = drawn.top - element.offsetTop;
-    if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) return;
-    this.stop("superseded by the next layout");
-    this.play({ x, y });
+    if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) { this.pending = null; return; }
+    const move = { x, y };
+    this.pending = move;
+    startAfterMeasuring(() => {
+      // A later update or an unmount since this one owns the view now.
+      if (this.pending !== move || this.element !== element) return;
+      this.pending = null;
+      this.stop("superseded by the next layout");
+      this.play(move);
+    });
   }
 
   private inFlight() {
