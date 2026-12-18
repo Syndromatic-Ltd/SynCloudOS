@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import * as cssTree from "css-tree";
-import { optimiseSelectors, specificity } from "../../scripts/synware/selector-performance.mjs";
+import { optimiseBundleStylesheets, optimiseSelectors, specificity } from "../../scripts/synware/selector-performance.mjs";
+import { transform } from "lightningcss";
 import { scopeThemeCSS } from "../../scripts/synware/theme-loading.mjs";
 
 const selectors = (css: string) => {
@@ -152,6 +153,23 @@ describe("selector performance rewriting", () => {
   it("keeps a whole-selector :where() weightless while filing its subject", () => {
     const original = ":where(.p > .q .r)";
     expect(selectors(optimiseSelectors(`${original} { color: red }`))).toEqual([":where(.p)>:where(.q) :where(.r)"]);
+  });
+
+  it("files the selectors a minifier writes when it lowers nesting and :dir() for older browsers", () => {
+    // Vite minifies after PostCSS, so the shapes Lightning CSS writes reach the browser unless rewritten again.
+    const source = ".t > .layer:dir(rtl) { color: red } .bar, .rail { &:has(> .slot) { color: blue } }";
+    const lowered = transform({ filename: "a.css", code: Buffer.from(source), minify: true, targets: { chrome: 100 << 16, safari: 15 << 16 } }).code.toString();
+    expect(lowered).toMatch(/(^|[},]):is\(/u);
+    const bundle: Record<string, { type: string; fileName: string; source: string | Uint8Array }> = {
+      "a.css": { type: "asset", fileName: "a.css", source: lowered },
+      "a.js": { type: "chunk", fileName: "a.js", source: ":is(.x) {}" },
+    };
+    optimiseBundleStylesheets(bundle);
+    const out = String(bundle["a.css"].source);
+    for (const selector of selectors(out)) expect(selector, out).not.toMatch(/^:is\(/u);
+    const weights = (css: string) => selectors(css).map(weight).sort();
+    expect(new Set(weights(out))).toEqual(new Set(weights(lowered)));
+    expect(bundle["a.js"].source).toBe(":is(.x) {}");
   });
 
   it("leaves almost no contract hook in the Atmo bundle as an attribute selector", () => {

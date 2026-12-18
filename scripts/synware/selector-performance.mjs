@@ -247,6 +247,19 @@ export function optimiseSelectors(source) {
   return out;
 }
 
+/**
+ * Rewrites every emitted stylesheet in a Rollup bundle. The minifier runs after PostCSS and lowers
+ * nesting and :dir() into whole-selector :is() lists, which the browser tests against every element.
+ */
+export function optimiseBundleStylesheets(bundle) {
+  for (const output of Object.values(bundle)) {
+    if (output.type !== "asset" || !output.fileName.endsWith(".css")) continue;
+    const source = typeof output.source === "string" ? output.source : new TextDecoder().decode(output.source);
+    const optimised = optimiseSelectors(source);
+    if (optimised !== source) output.source = optimised;
+  }
+}
+
 /** PostCSS plugin: the same rewrite for stylesheets compiled by Vite (framework, Atmo and app CSS). */
 export function selectorPerformance() {
   return {

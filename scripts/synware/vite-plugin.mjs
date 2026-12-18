@@ -20,7 +20,7 @@
 
 import { discoverThemeBundles } from "./theme-bundles.mjs";
 import { builtInThemeCSS } from "./built-in-theme-css.mjs";
-import { selectorPerformance } from "./selector-performance.mjs";
+import { optimiseBundleStylesheets, selectorPerformance } from "./selector-performance.mjs";
 import { resolveHookMirrorJSX } from "./hook-mirror-jsx.mjs";
 import { referencedThemeIdentifiers, themeModuleSource, themeStylesheet } from "./theme-loading.mjs";
 import {
@@ -1373,6 +1373,7 @@ export function synCloudOS(options) {
     generateBundle: {
       order: "post",
       handler(_options, bundle) {
+        optimiseBundleStylesheets(bundle);
         installedBuild().emit(this, bundle);
         // Output names belong to this output's emitter, not buildStart's emitter.
         // Resolve them before Vite applies its post HTML transforms.
