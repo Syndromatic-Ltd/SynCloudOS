@@ -69,7 +69,7 @@ export async function runLaunchCheck(root) {
   return { ran: true, entry, limits: LIMITS, ...(report.diagnostics ? { diagnostics: report.diagnostics } : {}), findings };
 }
 
-function resolveFromProjectOrTool(root, specifier) {
+export function resolveFromProjectOrTool(root, specifier) {
   for (const base of [resolve(root, "package.json"), fileURLToPath(import.meta.url)]) {
     try { return createRequire(base).resolve(specifier); } catch {}
   }

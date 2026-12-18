@@ -1,0 +1,108 @@
+/* SynCloudOS — Copyright © 2026 Syndromatic Ltd. All rights reserved.
+ * Designed by Kavish Krishnakumar in Manchester.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/**
+ * A DevicePage over a Playwright page. Every driver offers the same methods, so actions,
+ * rules and traces never ask which engine or device they run on.
+ */
+export function createPlaywrightPage({ page, context, engine, touch, onClose }) {
+  const driverErrors = [];
+  const inflight = new Map();
+  let cdp = null;
+  let held = null;
+  page.on("pageerror", error => driverErrors.push(`pageerror: ${error.message}`));
+  page.on("console", message => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (!/favicon\.ico/iu.test(text)) driverErrors.push(`console.error: ${text}`);
+  });
+  page.on("request", request => inflight.set(request, request.url()));
+  page.on("requestfinished", request => inflight.delete(request));
+  page.on("requestfailed", request => inflight.delete(request));
+  const session = async () => {
+    if (engine !== "chromium") return null;
+    cdp ??= await context.newCDPSession(page);
+    return cdp;
+  };
+  const touchPoint = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  // WebKit has no protocol touch input, so touch drags there are dispatched as DOM touch and pointer events.
+  const syntheticTouch = (type, x, y) => page.evaluate(([type, x, y]) => {
+    const target = document.elementFromPoint(x, y) ?? document.body;
+    const pointerType = { touchstart: "pointerdown", touchmove: "pointermove", touchend: "pointerup" }[type];
+    target.dispatchEvent(new PointerEvent(pointerType, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: "touch", isPrimary: true }));
+    if (typeof Touch === "function") {
+      const touch = new Touch({ identifier: 1, target, clientX: x, clientY: y });
+      const list = type === "touchend" ? [] : [touch];
+      target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches: list, targetTouches: list, changedTouches: [touch] }));
+    }
+  }, [type, x, y]);
+  async function pointer(phase, x, y) {
+    if (!touch) {
+      if (phase === "start") { await page.mouse.move(x, y); await page.mouse.down(); }
+      else if (phase === "move") await page.mouse.move(x, y);
+      else { await page.mouse.move(x, y); await page.mouse.up(); }
+      return;
+    }
+    const cdpSession = await session();
+    if (cdpSession) {
+      const type = { start: "touchStart", move: "touchMove", end: "touchEnd" }[phase];
+      await cdpSession.send("Input.dispatchTouchEvent", { type, touchPoints: phase === "end" ? [] : touchPoint(x, y) });
+      return;
+    }
+    await syntheticTouch({ start: "touchstart", move: "touchmove", end: "touchend" }[phase], x, y);
+  }
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  return {
+    engine,
+    touch,
+    async goto(url) { await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }); },
+    async reload() { await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 }); },
+    // Sources are evaluated through the driver protocol, so a page's script policy never blocks them.
+    evaluate(fnSource, arg) { return page.evaluate(`(${fnSource})(${arg === undefined ? "" : JSON.stringify(arg)})`); },
+    async screenshot({ clip, scale = "css" } = {}) { return page.screenshot({ type: "png", scale, ...(clip ? { clip } : {}) }); },
+    async tap(x, y) {
+      if (touch && engine === "chromium") return page.touchscreen.tap(x, y);
+      if (touch) { await pointer("start", x, y); await pointer("end", x, y); return page.mouse.click(x, y); }
+      return page.mouse.click(x, y);
+    },
+    async longPress(x, y, ms = 600) { await pointer("start", x, y); await wait(ms); await pointer("end", x, y); },
+    async drag(from, to, { steps = 12, durationMs = 300, hold = false } = {}) {
+      await this.release();
+      await pointer("start", from.x, from.y);
+      for (let step = 1; step <= steps; step++) {
+        const t = step / steps;
+        await pointer("move", from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        await wait(durationMs / steps);
+      }
+      if (hold) held = to;
+      else await pointer("end", to.x, to.y);
+    },
+    async release() {
+      if (!held) return;
+      const point = held;
+      held = null;
+      await pointer("end", point.x, point.y);
+    },
+    async type(text) { await page.keyboard.type(text); },
+    async key(name) { await page.keyboard.press(name); },
+    async wheel(x, y, dx, dy) { await page.mouse.move(x, y); await page.mouse.wheel(dx, dy); },
+    async emulateMedia(options) { await page.emulateMedia(options); },
+    async setViewport(size) { await page.setViewportSize(size); },
+    async viewport() { return page.evaluate("({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio })"); },
+    driverErrors: () => [...driverErrors],
+    clearDriverErrors() { driverErrors.length = 0; },
+    inflight: () => [...inflight.values()],
+    async cpuThrottle(rate) {
+      const cdpSession = await session();
+      if (!cdpSession) throw new Error(`CPU throttling is not available on ${engine}.`);
+      await cdpSession.send("Emulation.setCPUThrottlingRate", { rate });
+    },
+    async close() {
+      held = null;
+      await context.close().catch(() => {});
+      await onClose?.();
+    },
+  };
+}
