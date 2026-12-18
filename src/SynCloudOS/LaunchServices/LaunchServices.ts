@@ -118,6 +118,11 @@ export interface LaunchServicesDependencies {
   readonly configurationProfiles: LaunchConfigurationProfiles;
 }
 
+// Named launch phases let a trace say which stage a long task landed in.
+function markLaunch(phase: "requested" | "staged" | "presented", detail: Record<string, unknown>) {
+  if (typeof performance !== "undefined" && typeof performance.mark === "function") performance.mark(`syncloudos:launch:${phase}`, { detail });
+}
+
 export function createLaunchServices(runtime: SynCloudOSRuntime, dependencies: LaunchServicesDependencies) {
 const AppRegistry = dependencies.appRegistry;
 const AppManagerController = dependencies.appManagerController;
@@ -1280,6 +1285,7 @@ const launchServices = {
   runtimeId: runtime.runtimeId,
   openApp(appId: string, options: SynCloudOSOpenAppOptions = {}) {
     appId = AppRegistry.getApp(appId)?.bundleIdentifier ?? appId;
+    markLaunch("requested", { appId });
     const applicationMutation = WindowManager.captureApplicationMutation(appId);
     EventBus.publish("app.launch.requested", { appId, options }, appId);
     const app = AppRegistry.getApp(appId);
@@ -1684,6 +1690,7 @@ const launchServices = {
     appId?: string | null,
     completionSource: "frame" | "fallback" = "frame"
   ) {
+    markLaunch("staged", { appId: appId ?? null, launchTransitionId, completionSource });
     return completeLaunchStageTransition(launchTransitionId, appId, completionSource);
   },
 
@@ -1692,6 +1699,7 @@ const launchServices = {
     appId?: string | null,
     completionSource: "animation" | "fallback" = "animation"
   ) {
+    markLaunch("presented", { appId: appId ?? null, launchTransitionId, completionSource });
     return completeLaunchCoverTransition(launchTransitionId, appId, completionSource);
   }
 };

@@ -223,7 +223,19 @@ async function settled(container: HTMLElement): Promise<void> {
  * drawn from the revealed layer and from the front face comes out alike and
  * one can stand in for the other. Otherwise the container is drawn whole.
  */
-async function drawPage(
+// Marks let a trace show page drawing and fallbacks against the frames they cost.
+function markCurl(phase: "draw-start" | "draw-end" | "fallback", detail: Record<string, unknown>) {
+  if (typeof performance !== "undefined" && typeof performance.mark === "function") performance.mark(`syncloudos:page-curl:${phase}`, { detail });
+}
+
+async function drawPage(...args: Parameters<typeof drawPageNow>): ReturnType<typeof drawPageNow> {
+  const scale = args[2]?.scale ?? null;
+  markCurl("draw-start", { scale });
+  try { return await drawPageNow(...args); }
+  finally { markCurl("draw-end", { scale }); }
+}
+
+async function drawPageNow(
   container: HTMLElement,
   paper: string,
   { exclude, signal, idle = false, scale = fullScale() }: { exclude?: readonly string[]; signal?: AbortSignal; idle?: boolean; scale?: number } = {}
@@ -384,6 +396,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
 
   const giveUp = useCallback(() => {
     unavailableRef.current = true;
+    markCurl("fallback", { reason: "unavailable" });
     setUnavailable(true);
     waitRef.current?.resolve();
     waitRef.current = null;
@@ -727,6 +740,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
         if (waitRef.current !== wait) return;
         // Not drawn in time: this curl goes ahead in 2D.
         waitRef.current = null;
+        markCurl("fallback", { reason: "timeout", waitedMs: SURFACE_WAIT_MS });
         timedOutRef.current = true;
         resolve();
       }, SURFACE_WAIT_MS);

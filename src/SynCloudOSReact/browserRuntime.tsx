@@ -44,6 +44,7 @@ import { runtimeFontCatalogue, type SynWareFontCatalogue } from "../SynCloudOS/A
 import { useActiveLocale, useResolvedMode } from "./serviceHooks";
 import { resolveSiteBranding, type ResolvedSiteBranding } from "../SynCloudOS/Branding/siteBranding";
 import { exposeSynCloudOS } from "../SynCloudOS/Developer/exposeSynCloudOS";
+import { installDeveloperProbe } from "../SynCloudOS/Developer/developerProbe";
 import { createSynWareBundle } from "../SynCloudOS/AppSDK/createSynWare";
 import { normalizeBundleIdentifier } from "../SynCloudOS/Identity/bundleIdentifier.mjs";
 import { captureSynWareManifest, projectRuntimeManifest, type SynWareManifestV1 } from "../SynCloudOS/AppSDK";
@@ -842,6 +843,13 @@ async function mountInternal(options: ResolvedMountOptions, projectBundles: bool
       prepare: () => ({ status: "ready", commit: () => recoveryWatchdog.dispose() }),
     });
     recoveryWatchdog.install();
+    const probe = installDeveloperProbe(runtime);
+    if (probe) {
+      runtime.registerDisposalParticipant({
+        id: "developer-probe",
+        prepare: () => ({ status: "ready", commit: () => probe.dispose() }),
+      });
+    }
     const exposure = exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime));
     if (exposure) {
       runtime.registerDisposalParticipant({
