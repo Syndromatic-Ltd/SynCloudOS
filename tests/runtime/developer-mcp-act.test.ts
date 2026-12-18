@@ -25,14 +25,20 @@ describe("act", () => {
   };
   const launched = (session: any) => session.page.evaluate("() => window.launched");
 
-  it("launches an app by display name or bundle identifier, by route or by its icon", async () => {
-    const session = await open();
+  it.each(["android", "iphone"])("launches an app by display name or bundle identifier, by route or by its icon on %s", async profile => {
+    const session = await open(profile);
     const result = await act(session, [
       { act: "launch", app: "journal", via: "route" },
       { act: "launch", app: "com.example.notes", via: "icon" },
     ]);
     expect(result.results.every((entry: any) => entry.ok)).toBe(true);
     expect(await launched(session)).toEqual(["route:com.example.journal", "icon:com.example.notes"]);
+  }, 60_000);
+
+  it("fails a launch that stops at a sign-in gate, saying so", async () => {
+    const session = await open();
+    const result = await act(session, [{ act: "launch", app: "Vault" }]);
+    expect(result.results[0]).toMatchObject({ ok: false, detail: expect.stringMatching(/Vault asks for sign-in/u) });
   }, 60_000);
 
   it("rejects an unknown or ambiguous app name with the candidates", async () => {
@@ -48,14 +54,14 @@ describe("act", () => {
     expect(await session.page.evaluate("() => document.getElementById('field').value")).toBe("hello");
   }, 60_000);
 
-  it("holds an over-scroll at the top edge until the next step", async () => {
-    const session = await open();
+  it.each([["android", 412], ["iphone", 393]])("holds an over-scroll at the top edge until the next step on %s", async (profile, width) => {
+    const session = await open(profile);
     const result = await act(session, [{ act: "overscroll", target: { control: "scroll-view" }, edge: "top", distance: 120, hold: true }]);
     expect(result.results[0].ok).toBe(true);
     expect(await session.page.evaluate("() => window.lastPull")).toBeGreaterThan(40);
     expect(await session.page.evaluate("() => document.getElementById('content').style.transform")).toMatch(/translateY\(\d/u);
     const shot = await look(session, { name: "held" });
-    expect(shot.width).toBe(412);
+    expect(shot.width).toBe(width);
     await act(session, [{ act: "wait", for: "time", ms: 10 }]);
     expect(await session.page.evaluate("() => document.getElementById('content').style.transform")).toBe("");
   }, 60_000);

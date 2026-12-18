@@ -148,7 +148,9 @@
     const label = target.label ?? target.text;
     if (label !== undefined) {
       const wanted = String(label).trim().toLowerCase();
-      const matches = element => (accessibleName(element) ?? "").toLowerCase() === wanted;
+      // A control also answers to its visible title, as a Webspring icon named "Open Journal" shows "Journal".
+      const titleOf = element => element.hasAttribute("data-nse-control") ? element.querySelector(':scope [data-nse-part="title"]')?.textContent : null;
+      const matches = element => [accessibleName(element), titleOf(element)].some(name => (name ?? "").trim().toLowerCase() === wanted);
       candidates = candidates.filter(matches);
       // For a bare text target, keep the innermost element carrying that text.
       if (!target.control && !target.part && !target.selector) candidates = candidates.filter(element => ![...element.children].some(matches));

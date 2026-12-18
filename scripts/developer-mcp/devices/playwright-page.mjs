@@ -32,11 +32,19 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose, ow
     const target = document.elementFromPoint(x, y) ?? document.body;
     const pointerType = { touchstart: "pointerdown", touchmove: "pointermove", touchend: "pointerup" }[type];
     target.dispatchEvent(new PointerEvent(pointerType, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: "touch", isPrimary: true }));
-    if (typeof Touch === "function") {
+    let event;
+    try {
       const touch = new Touch({ identifier: 1, target, clientX: x, clientY: y });
       const list = type === "touchend" ? [] : [touch];
-      target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches: list, targetTouches: list, changedTouches: [touch] }));
+      event = new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, touches: list, targetTouches: list, changedTouches: [touch] });
+    } catch {
+      // Desktop WebKit will not construct a Touch, so the event carries plain touch records instead.
+      const touch = { identifier: 1, target, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY, screenX: x, screenY: y };
+      const list = type === "touchend" ? [] : [touch];
+      event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+      for (const [name, value] of Object.entries({ touches: list, targetTouches: list, changedTouches: [touch] })) Object.defineProperty(event, name, { value });
     }
+    target.dispatchEvent(event);
   }, [type, x, y]);
   async function pointer(phase, x, y) {
     if (!touch) {

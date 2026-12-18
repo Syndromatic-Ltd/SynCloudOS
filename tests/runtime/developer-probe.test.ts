@@ -35,4 +35,18 @@ describe("developer probe", () => {
     installed!.dispose();
     expect(probeWindow.__SYNCLOUDOS_PROBE__).toBe(request);
   });
+
+  it("counts an app resting over the board as settled, and a launch in motion as not", () => {
+    probeWindow.__SYNCLOUDOS_PROBE__ = { requested: 1 };
+    const runtime = createTestRuntime();
+    const installed = installDeveloperProbe(runtime);
+    const probe = probeWindow.__SYNCLOUDOS_PROBE__;
+    const appId = "com.example.notes";
+    runtime.webspring.setLaunching(appId);
+    expect(probe.settled().pending.launches).toBe(1);
+    runtime.webspring.coverForApp(appId);
+    expect(runtime.store.getSnapshot().webspring.launchPhase).toBe("covered");
+    expect(probe.settled().pending.launches).toBe(0);
+    installed!.dispose();
+  });
 });

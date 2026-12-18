@@ -43,22 +43,49 @@ async function scrollToEdge(page, target, edge) {
   await callAgent(page, "scrollToEdge", { target, edge });
 }
 
+const LAUNCH_OUTCOME = `([appId, since]) => {
+  const presented = performance.getEntriesByName("syncloudos:launch:presented").some(mark => mark.startTime >= since && mark.detail?.appId === appId);
+  if (presented) return { state: "presented" };
+  const visible = element => element && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden";
+  if (visible(document.querySelector(".syncloudos-login-gate"))) return { state: "sign-in" };
+  const alert = document.querySelector(".syncloudos-system-alert");
+  if (visible(alert)) return { state: "alert", text: alert.textContent.replace(/\\s+/gu, " ").trim().slice(0, 300) };
+  return { state: "pending", phase: window.__SYNCLOUDOS_PROBE__?.launchState?.().phase };
+}`;
+
+/** A launch counts once LaunchServices marks the app presented; a sign-in gate or system alert ends it early. */
+async function confirmLaunch(page, app, since, how) {
+  const deadline = Date.now() + 10_000;
+  let outcome;
+  while (Date.now() < deadline) {
+    outcome = await page.evaluate(LAUNCH_OUTCOME, [app.bundleIdentifier, since]);
+    if (outcome.state === "presented") return `${app.displayName} opened ${how}`;
+    if (outcome.state === "sign-in") throw new Error(`${app.displayName} asks for sign-in. Open the session with signIn: "local", or a mode or env that turns sign-in off.`);
+    if (outcome.state === "alert") throw new Error(`${app.displayName} stopped on a system alert: "${outcome.text}"`);
+    await wait(100);
+  }
+  throw new Error(`${app.displayName} did not finish opening within 10 s (launch phase ${outcome?.phase ?? "unknown"}).`);
+}
+
 const STEPS = {
   async launch(session, step) {
     const { page } = session;
     await probe(page);
     const apps = await page.evaluate("() => window.__SYNCLOUDOS_PROBE__.apps()");
     const app = matchApp(apps, step.app);
+    const since = await page.evaluate("() => performance.now()");
     if ((step.via ?? "icon") === "route") {
       const result = await page.evaluate(`() => window.__SYNCLOUDOS_PROBE__.launch(${JSON.stringify(app.bundleIdentifier)})`);
       if (!result.ok) throw new Error(result.reason ?? `${app.displayName} did not open.`);
-      return `${app.displayName} opened by route`;
+      return confirmLaunch(page, app, since, "by route");
     }
+    // The board ignores taps while it animates in, so wait for it the way a person would.
+    await waitSettled(page, 10_000).catch(() => {});
     let icon;
     try { icon = await locate(page, { control: "app-icon", label: app.displayName }); }
     catch { throw new Error(`No Webspring icon for ${app.displayName} is visible; use via: "route" or open its folder first.`); }
     await page.tap(icon.point.x, icon.point.y);
-    return `${app.displayName} opened from its icon`;
+    return confirmLaunch(page, app, since, "from its icon");
   },
   async navigate(session, step) {
     await session.page.goto(new URL(step.path, session.url).href);

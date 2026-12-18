@@ -73,7 +73,9 @@ export function installDeveloperProbe(runtime: SynCloudOSRuntime): { dispose(): 
         .filter(animation => animation.playState === "running" && Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)))
         .map(describeTarget);
       const fonts = document?.fonts?.status ?? "loaded";
-      const launches = BUSY_PHASES.has(launchPhase()) || runtime.store.getSnapshot().webspring.isAnimating ? 1 : 0;
+      // Webspring keeps isAnimating set while an app covers the board, so a covered app counts as at rest.
+      const phase = launchPhase();
+      const launches = BUSY_PHASES.has(phase) || (phase !== "covered" && runtime.store.getSnapshot().webspring.isAnimating) ? 1 : 0;
       return { settled: animations.length === 0 && fonts === "loaded" && launches === 0, pending: { animations, fonts, launches } };
     },
   };
