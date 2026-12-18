@@ -37,6 +37,16 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(project, { recursive: true, force: true }));
 describe("developer MCP tools", () => {
+  it("accepts an installed SDK on the same release line when run from a framework checkout", async () => {
+    const sdkManifest = resolve(project, "node_modules/@syndromatic/syncloudos/package.json");
+    const manifest = JSON.parse(readFileSync(sdkManifest, "utf8"));
+    const [base, tag] = sdkVersion.split("-");
+    const tagName = (tag ?? "beta.1").split(".")[0];
+    writeFileSync(sdkManifest, JSON.stringify({ ...manifest, version: `${base}-${tagName}.0` }));
+    await expect(inspectProject({ projectRoot: project })).resolves.toMatchObject({ projectRoot: project });
+    writeFileSync(sdkManifest, JSON.stringify({ ...manifest, version: "0.0.1" }));
+    await expect(inspectProject({ projectRoot: project })).rejects.toThrow(/requires installed SDK/u);
+  });
   it("finds project roots, installed receipts and static Vite options", async () => {
     mkdirSync(resolve(project, "nested"));
     const result = await inspectProject({ projectRoot: resolve(project, "nested") });
