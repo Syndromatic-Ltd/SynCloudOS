@@ -100,7 +100,8 @@ function next(upTo?: Entry | ReadonlySet<Entry>): Entry | undefined {
         break;
       }
   const ready: Entry[] = [];
-  const dependencies = new Map<Entry, Set<Entry>>();
+  const trackDeps = limits !== undefined;
+  const dependencies = trackDeps ? new Map<Entry, Set<Entry>>() : undefined;
   const leaves = new Map<DFXQueue, Entry>();
   const serials = new Map<DFXQueue, Entry>();
   const earlierChains = new Map<DFXQueue, Set<Entry>>();
@@ -108,40 +109,62 @@ function next(upTo?: Entry | ReadonlySet<Entry>): Entry | undefined {
   // One pass identifies the eligible head of each QoS lane. Do not rescan
   // every preceding item for every candidate. A suspended child has not
   // reached its target and cannot hold up independent work on that target.
-  for (const entry of pending) {
-    const blockers = new Set<Entry>();
-    dependencies.set(entry, blockers);
+  for (let idx = 0; idx < pending.length; idx++) {
+    const entry = pending[idx]!;
+    const blockers = trackDeps ? new Set<Entry>() : undefined;
+    let blocked = false;
+    if (dependencies && blockers) dependencies.set(entry, blockers);
     const leafHead = leaves.get(entry.job.queue);
-    if (leafHead) blockers.add(leafHead);
-    else leaves.set(entry.job.queue, entry);
-    if (
-      !entry.job.cleanup &&
-      entry.chain.some(queue => {
-        const state = objectState(queue);
-        return !state.active || state.suspensionCount > 0;
-      })
-    ) {
+    if (leafHead) {
+      blocked = true;
+      blockers?.add(leafHead);
+    } else {
+      leaves.set(entry.job.queue, entry);
+    }
+    let suspended = false;
+    if (!entry.job.cleanup) {
+      for (let c = 0; c < entry.chain.length; c++) {
+        const state = objectState(entry.chain[c]!);
+        if (!state.active || state.suspensionCount > 0) {
+          suspended = true;
+          break;
+        }
+      }
+    }
+    if (suspended) {
       if (entry === lastLimit) break;
       continue;
     }
-    const serialChain = entry.chain.filter(queue => {
+    for (let c = 0; c < entry.chain.length; c++) {
+      const queue = entry.chain[c]!;
       const state = objectState(queue);
-      return !state.global && !state.concurrent;
-    });
-    for (const queue of serialChain) {
-      const earlier = serials.get(queue);
-      if (earlier) blockers.add(earlier);
-    }
-    for (const queue of entry.chain) {
+      if (!state.global && !state.concurrent) {
+        const earlier = serials.get(queue);
+        if (earlier) {
+          blocked = true;
+          blockers?.add(earlier);
+        }
+      }
       const barrier = barriers.get(queue);
-      if (barrier) blockers.add(barrier);
+      if (barrier) {
+        blocked = true;
+        blockers?.add(barrier);
+      }
     }
-    if (entry.job.barrier) for (const earlier of earlierChains.get(entry.job.queue) ?? []) blockers.add(earlier);
+    if (entry.job.barrier) {
+      const earlierSet = earlierChains.get(entry.job.queue);
+      if (earlierSet && earlierSet.size > 0) {
+        blocked = true;
+        if (blockers) for (const earlier of earlierSet) blockers.add(earlier);
+      }
+    }
     // Only a leaf head can reach and reserve its target chain. Its pending
     // barrier still gates later descendants of that barrier's own queue.
     if (!leafHead) {
-      for (const queue of serialChain) if (!serials.has(queue)) serials.set(queue, entry);
-      for (const queue of entry.chain) {
+      for (let c = 0; c < entry.chain.length; c++) {
+        const queue = entry.chain[c]!;
+        const state = objectState(queue);
+        if (!state.global && !state.concurrent && !serials.has(queue)) serials.set(queue, entry);
         let earlier = earlierChains.get(queue);
         if (!earlier) {
           earlier = new Set();
@@ -151,11 +174,19 @@ function next(upTo?: Entry | ReadonlySet<Entry>): Entry | undefined {
       }
     }
     if (entry.job.barrier && !barriers.has(entry.job.queue)) barriers.set(entry.job.queue, entry);
-    const held =
-      isExecuting(entry.job.queue) ||
-      entry.chain.some(queue => isExecuting(queue, true) || objectState(queue).workerInFlight) ||
-      (entry.job.barrier && (isExecuting(entry.job.queue) || objectState(entry.job.queue).workerActiveInFlight));
-    if (blockers.size === 0 && !held) ready.push(entry);
+    if (!blocked) {
+      let held = isExecuting(entry.job.queue) || (entry.job.barrier && objectState(entry.job.queue).workerActiveInFlight);
+      if (!held) {
+        for (let c = 0; c < entry.chain.length; c++) {
+          const queue = entry.chain[c]!;
+          if (isExecuting(queue, true) || objectState(queue).workerInFlight) {
+            held = true;
+            break;
+          }
+        }
+      }
+      if (!held) ready.push(entry);
+    }
     if (entry === lastLimit) break;
   }
   let required: Set<Entry> | undefined;
@@ -163,7 +194,7 @@ function next(upTo?: Entry | ReadonlySet<Entry>): Entry | undefined {
     required = new Set(limits);
     const visit = [...limits];
     for (let entry = visit.pop(); entry; entry = visit.pop())
-      for (const predecessor of dependencies.get(entry) ?? []) {
+      for (const predecessor of dependencies?.get(entry) ?? []) {
         if (!required.has(predecessor)) {
           required.add(predecessor);
           visit.push(predecessor);

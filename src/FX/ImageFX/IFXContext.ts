@@ -89,14 +89,59 @@ function resolvedBudgets(maximumSamples: number, value: IFXContextBudgets): IFXR
 function outputTransform(workingColourSpace: GFXColourSpace, colourSpace: GFXColourSpace): GFXColourTransform {
     return namedColourTransform(workingColourSpace, colourSpace, "clip", "clip");
 }
+// 16384-entry linear -> sRGB byte LUT (step 1/16383 = 0.000061 -> exact 8-bit sRGB rounding above 0.0031308).
+const LINEAR_TO_SRGB_LUT_SIZE = 16383;
+const LINEAR_TO_SRGB_LUT = Uint8Array.from({ length: LINEAR_TO_SRGB_LUT_SIZE + 1 }, (_, i) => {
+    const v = i / LINEAR_TO_SRGB_LUT_SIZE;
+    const s = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    return Math.round(Math.max(0, Math.min(1, s)) * 255);
+});
+function linearToSrgbByte(v: number): number {
+    if (v <= 0) return 0;
+    if (v >= 1) return 255;
+    if (v <= 0.0031308) return Math.round(v * 12.92 * 255);
+    return LINEAR_TO_SRGB_LUT[(v * LINEAR_TO_SRGB_LUT_SIZE + 0.5) | 0]!;
+}
+function yieldSlice(): Promise<void> {
+    return new Promise<void>(resolve => {
+        if (typeof MessageChannel !== "undefined") {
+            const ch = new MessageChannel();
+            ch.port1.onmessage = () => resolve();
+            ch.port2.postMessage(undefined);
+        } else {
+            setTimeout(resolve, 0);
+        }
+    });
+}
 function renderPixel(
     bytes: Uint8Array,
     index: number,
     value: Readonly<{ r: number; g: number; b: number; a: number }>,
     transform: GFXColourTransform,
     alpha: "straight" | "opaque" | "premultiplied",
+    fastLinearToSrgb: boolean,
 ): void {
     const a = value.a;
+    if (fastLinearToSrgb) {
+        if (a === 0) {
+            bytes[index] = 0; bytes[index + 1] = 0; bytes[index + 2] = 0;
+            bytes[index + 3] = alpha === "opaque" ? 255 : 0;
+            return;
+        }
+        const invA = 1 / a;
+        if (alpha === "premultiplied") {
+            bytes[index] = Math.round(linearToSrgbByte(value.r * invA) * a);
+            bytes[index + 1] = Math.round(linearToSrgbByte(value.g * invA) * a);
+            bytes[index + 2] = Math.round(linearToSrgbByte(value.b * invA) * a);
+            bytes[index + 3] = Math.round(a * 255);
+        } else {
+            bytes[index] = linearToSrgbByte(value.r * invA);
+            bytes[index + 1] = linearToSrgbByte(value.g * invA);
+            bytes[index + 2] = linearToSrgbByte(value.b * invA);
+            bytes[index + 3] = alpha === "opaque" ? 255 : Math.round(a * 255);
+        }
+        return;
+    }
     const c = transform.apply({ r: a ? value.r / a : 0, g: a ? value.g / a : 0, b: a ? value.b / a : 0, a });
     const factor = alpha === "premultiplied" ? a : 1;
     bytes[index] = Math.round(c.r * factor * 255);
@@ -170,14 +215,24 @@ export class IFXContext {
                 check();
                 const bytes = new Uint8Array(outputBytes);
                 const transform = outputTransform(this.workingColourSpace, destination.colourSpace);
-                for (let y = 0; y < bounds.height; y++) {
+                const fastLinearToSrgb = this.workingColourSpace === "linear-srgb" && destination.colourSpace === "srgb";
+                const bw = bounds.width, bh = bounds.height, bx0 = bounds.x + 0.5, by0 = bounds.y + 0.5;
+                let lastYield = Date.now();
+                for (let y = 0; y < bh; y++) {
                     check();
-                    for (let x = 0; x < bounds.width; x++) {
-                        const value = sampler.sample({ x: bounds.x + x + 0.5, y: bounds.y + y + 0.5 }, mode);
-                        renderPixel(bytes, (y * bounds.width + x) * 4, value, transform, destination.alpha);
+                    const sy = by0 + y;
+                    const rowBase = y * bw * 4;
+                    for (let x = 0; x < bw; x++) {
+                        const value = sampler.sampleTrusted(bx0 + x, sy, mode);
+                        renderPixel(bytes, rowBase + x * 4, value, transform, destination.alpha, fastLinearToSrgb);
                     }
-                    if (y % 16 === 15)
+                    if (y === 15) {
                         await new Promise<void>(resolve => setTimeout(resolve, 0));
+                        lastYield = Date.now();
+                    } else if ((y & 15) === 15 && Date.now() - lastYield >= 8) {
+                        await yieldSlice();
+                        lastYield = Date.now();
+                    }
                 }
                 check();
                 const output = new GFXImage({ width: bounds.width, height: bounds.height, alpha: destination.alpha, colourSpace: destination.colourSpace, data: bytes });
@@ -264,14 +319,24 @@ export class IFXContext {
                 }
                 const bytes = new Uint8Array(tile.outputBytes);
                 peakOutput = Math.max(peakOutput, tile.outputBytes);
-                for (let y = 0; y < tile.rect.height; y++) {
+                const fastLinearToSrgb = this.workingColourSpace === "linear-srgb" && destination.colourSpace === "srgb";
+                const tw = tile.rect.width, th = tile.rect.height, tx0 = tile.rect.x + 0.5, ty0 = tile.rect.y + 0.5;
+                let lastYield = Date.now();
+                for (let y = 0; y < th; y++) {
                     check();
-                    for (let x = 0; x < tile.rect.width; x++) {
-                        const value = sampler.sample({ x: tile.rect.x + x + 0.5, y: tile.rect.y + y + 0.5 }, mode);
-                        renderPixel(bytes, (y * tile.rect.width + x) * 4, value, transform, destination.alpha);
+                    const sy = ty0 + y;
+                    const rowBase = y * tw * 4;
+                    for (let x = 0; x < tw; x++) {
+                        const value = sampler.sampleTrusted(tx0 + x, sy, mode);
+                        renderPixel(bytes, rowBase + x * 4, value, transform, destination.alpha, fastLinearToSrgb);
                     }
-                    if (y % 16 === 15)
+                    if (y === 15) {
                         await new Promise<void>(resolve => setTimeout(resolve, 0));
+                        lastYield = Date.now();
+                    } else if ((y & 15) === 15 && Date.now() - lastYield >= 8) {
+                        await yieldSlice();
+                        lastYield = Date.now();
+                    }
                 }
                 check();
                 const output = new GFXImage({ width: tile.rect.width, height: tile.rect.height, alpha: destination.alpha, colourSpace: destination.colourSpace, data: bytes });

@@ -42,10 +42,9 @@ export interface VFXWebCodecsTiming {
 
 const encodedBytes = new WeakMap<VFXEncodedChunk, Uint8Array<ArrayBuffer>>();
 
-function validateInit(init: VFXEncodedChunkInit): void {
+function validateInitMetadata(init: Omit<VFXEncodedChunkInit, "data">): void {
   if (!init || typeof init !== "object") throw new TypeError("Encoded video chunk initialization is required.");
   if (init.type !== "key" && init.type !== "delta") throw new TypeError("Encoded video chunk type must be key or delta.");
-  NSEData.from(init.data);
   if (!(init.timing instanceof MEFXSampleTimingInfo)) throw new TypeError("Encoded video chunk timing must be MEFXSampleTimingInfo.");
   if (init.discardPaddingNanoseconds !== undefined && (!Number.isSafeInteger(init.discardPaddingNanoseconds) || init.discardPaddingNanoseconds < 0 || init.discardPaddingNanoseconds > 1_000_000_000))
     throw new RangeError("Encoded chunk discard padding must be a nonnegative nanosecond duration within one second.");
@@ -65,8 +64,8 @@ function initializeChunk(chunk: VFXEncodedChunk, init: VFXEncodedChunkInit, data
  * never mutate it again. The public constructor/copyData still isolate callers.
  * Deliberately absent from the public SDK barrel. */
 export function ownedVFXEncodedChunk(init: Omit<VFXEncodedChunkInit, "data"> & { readonly data: Uint8Array }): VFXEncodedChunk {
-  validateInit(init);
-  if (!(init.data.buffer instanceof ArrayBuffer))
+  validateInitMetadata(init);
+  if (!(init.data instanceof Uint8Array) || !(init.data.buffer instanceof ArrayBuffer))
     throw new TypeError('Owned encoded data requires a non-shared ArrayBuffer.');
   return initializeChunk(Object.create(VFXEncodedChunk.prototype) as VFXEncodedChunk,
     init, init.data as Uint8Array<ArrayBuffer>);
@@ -95,8 +94,8 @@ export class VFXEncodedChunk {
   declare readonly discardPaddingNanoseconds: number;
 
   constructor(init: VFXEncodedChunkInit) {
-    validateInit(init);
-    initializeChunk(this, init, new Uint8Array(NSEData.from(init.data).bytes));
+    validateInitMetadata(init);
+    initializeChunk(this, init, NSEData.from(init.data).bytes as Uint8Array<ArrayBuffer>);
   }
 
   get byteLength(): number { return encodedBytes.get(this)?.byteLength ?? 0; }

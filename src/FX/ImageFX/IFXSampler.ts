@@ -61,26 +61,69 @@ function workingExtended(c: GFXRGBAComponents, from: GFXColourSpace, to: GFXColo
 function sampledByteSpace(space: GFXColourSpace): GFXColourSpace {
     return space === "linear-srgb" || space === "display-p3" ? space : "srgb";
 }
+// Precomputed sRGB byte [0..255] -> linear-sRGB [0..1] LUT (exact IEC 61966-2-1).
+const SRGB_BYTE_TO_LINEAR = Float64Array.from({ length: 256 }, (_, i) => {
+    const v = i / 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+});
+const BYTE_TO_UNIT = Float64Array.from({ length: 256 }, (_, i) => i / 255);
+
 /** `workingColour(componentColour(pixels.pixel(x, y), space), working)` without
  * allocating a pixel record or colour objects per sample; same arithmetic. */
 function workingByte(pixels: GFXImage, bytes: Uint8Array, px: number, py: number, working: GFXColourSpace): IFXPremultipliedSample {
+    const offset = py * pixels.bytesPerRow + px * pixels.bytesPerPixel;
     const from = sampledByteSpace(pixels.colourSpace);
-    const straight = bytePixelComponents(bytes, py * pixels.bytesPerRow + px * pixels.bytesPerPixel, pixels.pixelFormat, pixels.alpha);
+    if (pixels.pixelFormat === "rgba8" && (pixels.alpha === "straight" || pixels.alpha === "opaque")) {
+        const a = pixels.alpha === "opaque" ? 1 : BYTE_TO_UNIT[bytes[offset + 3]!]!;
+        if (a === 0) return transparent;
+        if (from === "srgb" && working === "linear-srgb") {
+            return {
+                r: SRGB_BYTE_TO_LINEAR[bytes[offset]!]! * a,
+                g: SRGB_BYTE_TO_LINEAR[bytes[offset + 1]!]! * a,
+                b: SRGB_BYTE_TO_LINEAR[bytes[offset + 2]!]! * a,
+                a,
+            };
+        }
+        if (from === working) {
+            return {
+                r: BYTE_TO_UNIT[bytes[offset]!]! * a,
+                g: BYTE_TO_UNIT[bytes[offset + 1]!]! * a,
+                b: BYTE_TO_UNIT[bytes[offset + 2]!]! * a,
+                a,
+            };
+        }
+    }
+    const straight = bytePixelComponents(bytes, offset, pixels.pixelFormat, pixels.alpha);
     const c = from === working ? straight : convertColourComponents(straight, from, working);
     return { r: c.r * c.a, g: c.g * c.a, b: c.b * c.a, a: c.a };
 }
+
+type MemoKey = number | string;
+function memoKeyFor(x: number, y: number, mode: GFXInterpolation, selected: GFXRect | undefined): MemoKey {
+    if (selected === undefined) {
+        const x2 = x * 2;
+        const y2 = y * 2;
+        if ((x2 | 0) === x2 && (y2 | 0) === y2 && x2 >= -1048576 && x2 < 1048576 && y2 >= -1048576 && y2 < 1048576) {
+            return ((x2 + 1048576) * 2097152 + (y2 + 1048576)) * 2 + (mode === "linear" ? 1 : 0);
+        }
+        return `${x},${y},${mode}`;
+    }
+    return `${x},${y},${mode},${selected.x},${selected.y},${selected.width},${selected.height}`;
+}
+
 /** One render-local memo: identity, coordinate and interpolation are the cache key. */
 export class IFXSampler {
-    readonly #memo = new Map<IFXImage, Map<string, IFXPremultipliedSample>>();
+    readonly #memo = new Map<IFXImage, Map<MemoKey, IFXPremultipliedSample>>();
     /** Working-space value of each constant node, resolved once per render. */
     readonly #constants = new Map<IFXImage, IFXPremultipliedSample>();
     #states = new WeakMap<ImageProcessor, Map<object, unknown>>();
+    readonly #accessPool = new WeakMap<OperationNode, ProcessingAccess[]>();
     #evaluations = 0;
     #cacheHits = 0;
     #requests = 0;
     #cacheEntries = 0;
     #cacheEvictions = 0;
-    readonly #memoOrder: Array<Readonly<{ memo: Map<string, IFXPremultipliedSample>; key: string }>> = [];
+    readonly #memoOrder: Array<Readonly<{ memo: Map<MemoKey, IFXPremultipliedSample>; key: MemoKey }>> = [];
     #memoHead = 0;
     get evaluations() {
         return this.#evaluations;
@@ -106,7 +149,12 @@ export class IFXSampler {
     sample(position: GFXPoint, interpolation: GFXInterpolation = "linear"): IFXPremultipliedSample {
         if (interpolation !== "linear" && interpolation !== "nearest")
             throw new TypeError("Unknown interpolation.");
-        return Object.freeze({ ...this.#sample(this.image, normalisePoint(position), interpolation, 0) });
+        const p = normalisePoint(position);
+        return Object.freeze({ ...this.#sampleXY(this.image, p.x, p.y, interpolation, 0) });
+    }
+    /** @internal Fast render-loop sampling for trusted finite coordinates (no freeze/normalise overhead). */
+    sampleTrusted(x: number, y: number, interpolation: GFXInterpolation): IFXPremultipliedSample {
+        return this.#sampleXY(this.image, x, y, interpolation, 0);
     }
     #statesFor(processor: ImageProcessor): Map<object, unknown> {
         let states = this.#states.get(processor);
@@ -119,6 +167,55 @@ export class IFXSampler {
     #access(node: OperationNode, mode: GFXInterpolation, depth: number): ProcessingAccess;
     #access(node: OperationNode, mode: GFXInterpolation, depth: number, checkpoint: () => Promise<void>): ProcessingPreparationAccess;
     #access(node: OperationNode, mode: GFXInterpolation, depth: number, checkpoint?: () => Promise<void>): ProcessingAccess | ProcessingPreparationAccess {
+        if (!checkpoint) {
+            let pool = this.#accessPool.get(node);
+            if (!pool) {
+                pool = [];
+                this.#accessPool.set(node, pool);
+            }
+            const slot = (depth << 1) | (mode === "linear" ? 1 : 0);
+            let cached = pool[slot];
+            if (!cached) {
+                const inputs = node.inputs;
+                const proc = node.processor;
+                cached = {
+                    sample: (index, position, interpolation = mode) => {
+                        if (!Number.isSafeInteger(index) || !inputs[index])
+                            throw new RangeError("Processor input is outside its declared inputs.");
+                        const px = position.x, py = position.y;
+                        if (typeof px !== "number" || typeof py !== "number" || !Number.isFinite(px) || !Number.isFinite(py)) {
+                            const np = normalisePoint(position);
+                            return this.#sampleXY(inputs[index]!, np.x, np.y, interpolation, depth + 1);
+                        }
+                        return this.#sampleXY(inputs[index]!, px, py, interpolation, depth + 1);
+                    },
+                    sampleWithin: (index, position, bounds, interpolation = mode) => {
+                        if (!Number.isSafeInteger(index) || !inputs[index])
+                            throw new RangeError("Processor input is outside its declared inputs.");
+                        const source = inputs[index]!;
+                        const px = position.x, py = position.y;
+                        if (typeof px !== "number" || typeof py !== "number" || !Number.isFinite(px) || !Number.isFinite(py)) {
+                            const np = normalisePoint(position);
+                            return this.#sampleXY(source, np.x, np.y, interpolation, depth + 1, { image: source, rect: bounds });
+                        }
+                        return this.#sampleXY(source, px, py, interpolation, depth + 1, { image: source, rect: bounds });
+                    },
+                    getState: <T>(token: object): T | undefined => {
+                        if (!token || (typeof token !== "object" && typeof token !== "function"))
+                            throw new TypeError("Processor state token must be an object.");
+                        return this.#statesFor(proc).get(token) as T | undefined;
+                    },
+                    setState: <T>(token: object, value: T): T => {
+                        if (!token || (typeof token !== "object" && typeof token !== "function"))
+                            throw new TypeError("Processor state token must be an object.");
+                        this.#statesFor(proc).set(token, value);
+                        return value;
+                    },
+                };
+                pool[slot] = cached;
+            }
+            return cached;
+        }
         const states = this.#statesFor(node.processor), input = (index: number): IFXImage => {
             if (!Number.isSafeInteger(index) || !node.inputs[index])
                 throw new RangeError("Processor input is outside its declared inputs.");
@@ -128,10 +225,14 @@ export class IFXSampler {
                 throw new TypeError("Processor state token must be an object.");
             return states;
         }, access: ProcessingAccess = {
-            sample: (index, position, interpolation = mode) => this.#sample(input(index), normalisePoint(position), interpolation, depth + 1),
+            sample: (index, position, interpolation = mode) => {
+                const p = normalisePoint(position);
+                return this.#sampleXY(input(index), p.x, p.y, interpolation, depth + 1);
+            },
             sampleWithin: (index, position, bounds, interpolation = mode) => {
                 const source = input(index);
-                return this.#sample(source, normalisePoint(position), interpolation, depth + 1, { image: source, rect: bounds });
+                const p = normalisePoint(position);
+                return this.#sampleXY(source, p.x, p.y, interpolation, depth + 1, { image: source, rect: bounds });
             },
             getState: <T>(token: object): T | undefined => state(token).get(token) as T | undefined,
             setState: <T>(token: object, value: T): T => {
@@ -139,7 +240,7 @@ export class IFXSampler {
                 return value;
             },
         };
-        return checkpoint ? Object.freeze({ ...access, checkpoint }) : access;
+        return Object.freeze({ ...access, checkpoint });
     }
     #preparationNodes(bounds?: GFXRect): readonly PreparationNode[] {
         const requested = bounds === undefined
@@ -245,7 +346,7 @@ export class IFXSampler {
             check();
         }
     }
-    #memoize(memo: Map<string, IFXPremultipliedSample>, key: string, value: IFXPremultipliedSample): IFXPremultipliedSample {
+    #memoize(memo: Map<MemoKey, IFXPremultipliedSample>, key: MemoKey, value: IFXPremultipliedSample): IFXPremultipliedSample {
         if (this.maximumMemoEntries === 0)
             return value;
         if (memo.has(key))
@@ -263,12 +364,12 @@ export class IFXSampler {
         }
         if (this.#cacheEntries < this.maximumMemoEntries) {
             memo.set(key, value);
-            this.#memoOrder.push(Object.freeze({ memo, key }));
+            this.#memoOrder.push({ memo, key });
             this.#cacheEntries += 1;
         }
         return value;
     }
-    #sample(image: IFXImage, p: GFXPoint, mode: GFXInterpolation, depth: number, bounds?: SampleBounds): IFXPremultipliedSample {
+    #sampleXY(image: IFXImage, px0: number, py0: number, mode: GFXInterpolation, depth: number, bounds?: SampleBounds): IFXPremultipliedSample {
         if (++this.#requests > this.maximumWork)
             throw new RangeError("Graph sampling work budget exceeded.");
         if (depth > 128)
@@ -279,7 +380,7 @@ export class IFXSampler {
             memo = new Map();
             this.#memo.set(image, memo);
         }
-        const key = `${p.x},${p.y},${mode}${selected ? `,${selected.x},${selected.y},${selected.width},${selected.height}` : ""}`;
+        const key = memoKeyFor(px0, py0, mode, selected);
         const cached = memo.get(key);
         if (cached) {
             this.#cacheHits++;
@@ -288,17 +389,18 @@ export class IFXSampler {
         if (++this.#evaluations > this.maximumSamples)
             throw new RangeError("Graph sample budget exceeded.");
         const extent = image.extent;
-        if (selected && !contains(selected, p.x, p.y) || extent.kind === "finite" && !contains(extent.rect, p.x, p.y)) {
+        if ((selected && !contains(selected, px0, py0)) || (extent.kind === "finite" && !contains(extent.rect, px0, py0))) {
             return this.#memoize(memo, key, transparent);
         }
         const node = imageNode(image);
         let result: IFXPremultipliedSample;
         if (node.kind === "operation") {
-            result = node.processor.evaluate(p, this.#access(node, mode, depth));
-            if (![result.r, result.g, result.b, result.a].every(Number.isFinite))
+            result = node.processor.evaluate({ x: px0, y: py0 }, this.#access(node, mode, depth));
+            if (!Number.isFinite(result.r) || !Number.isFinite(result.g) || !Number.isFinite(result.b) || !Number.isFinite(result.a))
                 throw new RangeError("Processor returned nonfinite pixels.");
-            const alpha = Math.max(0, Math.min(1, result.a));
-            result = { r: alpha === 0 ? 0 : result.r, g: alpha === 0 ? 0 : result.g, b: alpha === 0 ? 0 : result.b, a: alpha };
+            const alpha = result.a < 0 ? 0 : result.a > 1 ? 1 : result.a;
+            if (alpha === 0) result = transparent;
+            else if (alpha !== result.a) result = { r: result.r, g: result.g, b: result.b, a: alpha };
         }
         else if (node.kind === "constant") {
             let constant = this.#constants.get(image);
@@ -309,43 +411,64 @@ export class IFXSampler {
             result = constant;
         }
         else if (node.kind === "pixels") {
-            const x = p.x - node.origin.x, y = p.y - node.origin.y;
+            const x = px0 - node.origin.x, y = py0 - node.origin.y;
             const pixels = node.pixels;
-            const bytes = pixels instanceof GFXFloatImage ? null : borrowGFXImageBytes(pixels);
-            const read = (px: number, py: number) => px < 0 || py < 0 || px >= pixels.width || py >= pixels.height || selected && !contains(selected, node.origin.x + px + .5, node.origin.y + py + .5)
-                ? transparent
-                : pixels instanceof GFXFloatImage
-                    ? workingExtended(pixels.pixel(px, py), pixels.colourSpace, this.workingColourSpace)
-                    : workingByte(pixels, bytes!, px, py, this.workingColourSpace);
-            if (mode === "nearest")
+            const isFloat = pixels instanceof GFXFloatImage;
+            const bytes = isFloat ? null : borrowGFXImageBytes(pixels);
+            const w = pixels.width, h = pixels.height;
+            const read = (px: number, py: number): IFXPremultipliedSample => {
+                if (px < 0 || py < 0 || px >= w || py >= h) return transparent;
+                if (selected && !contains(selected, node.origin.x + px + 0.5, node.origin.y + py + 0.5)) return transparent;
+                return isFloat
+                    ? workingExtended((pixels as GFXFloatImage).pixel(px, py), pixels.colourSpace, this.workingColourSpace)
+                    : workingByte(pixels as GFXImage, bytes!, px, py, this.workingColourSpace);
+            };
+            if (mode === "nearest") {
                 result = read(Math.floor(x), Math.floor(y));
-            else {
-                const ix = Math.floor(x - 0.5), iy = Math.floor(y - 0.5), fx = x - 0.5 - ix, fy = y - 0.5 - iy;
-                const values = [read(ix, iy), read(ix + 1, iy), read(ix, iy + 1), read(ix + 1, iy + 1)], weights = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
-                const c = { r: 0, g: 0, b: 0, a: 0 };
-                for (let i = 0; i < 4; i++) {
-                    c.r += values[i]!.r * weights[i]!;
-                    c.g += values[i]!.g * weights[i]!;
-                    c.b += values[i]!.b * weights[i]!;
-                    c.a += values[i]!.a * weights[i]!;
+            } else {
+                const ix = Math.floor(x - 0.5), iy = Math.floor(y - 0.5);
+                const fx = x - 0.5 - ix, fy = y - 0.5 - iy;
+                if (fx === 0 && fy === 0) {
+                    result = read(ix, iy);
+                } else if (fy === 0) {
+                    const v0 = read(ix, iy), v1 = read(ix + 1, iy);
+                    const w0 = 1 - fx;
+                    result = { r: v0.r * w0 + v1.r * fx, g: v0.g * w0 + v1.g * fx, b: v0.b * w0 + v1.b * fx, a: v0.a * w0 + v1.a * fx };
+                } else if (fx === 0) {
+                    const v0 = read(ix, iy), v1 = read(ix, iy + 1);
+                    const w0 = 1 - fy;
+                    result = { r: v0.r * w0 + v1.r * fy, g: v0.g * w0 + v1.g * fy, b: v0.b * w0 + v1.b * fy, a: v0.a * w0 + v1.a * fy };
+                } else {
+                    const v00 = read(ix, iy), v10 = read(ix + 1, iy), v01 = read(ix, iy + 1), v11 = read(ix + 1, iy + 1);
+                    const ifx = 1 - fx, ify = 1 - fy;
+                    const w00 = ifx * ify, w10 = fx * ify, w01 = ifx * fy, w11 = fx * fy;
+                    result = {
+                        r: v00.r * w00 + v10.r * w10 + v01.r * w01 + v11.r * w11,
+                        g: v00.g * w00 + v10.g * w10 + v01.g * w01 + v11.g * w11,
+                        b: v00.b * w00 + v10.b * w10 + v01.b * w01 + v11.b * w11,
+                        a: v00.a * w00 + v10.a * w10 + v01.a * w01 + v11.a * w11,
+                    };
                 }
-                result = c;
             }
         }
         else if (node.kind === "crop") {
             const crop = selected && intersectRects(selected, node.rect);
-            result = selected ? crop ? this.#sample(node.input, p, mode, depth + 1, { image: node.input, rect: crop }) : transparent : this.#sample(node.input, p, mode, depth + 1);
+            result = selected ? crop ? this.#sampleXY(node.input, px0, py0, mode, depth + 1, { image: node.input, rect: crop }) : transparent : this.#sampleXY(node.input, px0, py0, mode, depth + 1);
         }
-        else if (node.kind === "transform")
-            result = this.#sample(node.input, transformPoint(p, node.inverse), node.interpolation, depth + 1);
+        else if (node.kind === "transform") {
+            const inv = node.inverse;
+            result = this.#sampleXY(node.input, inv.a * px0 + inv.c * py0 + inv.tx, inv.b * px0 + inv.d * py0 + inv.ty, node.interpolation, depth + 1);
+        }
         else if (node.kind === "clamp") {
             const e = node.input.extent;
             if (e.kind !== "finite")
                 throw new Error("Invalid clamp extent.");
-            result = this.#sample(node.input, { x: Math.max(e.rect.x + Math.min(0.5, e.rect.width / 2), Math.min(e.rect.x + e.rect.width - Math.min(0.5, e.rect.width / 2), p.x)), y: Math.max(e.rect.y + Math.min(0.5, e.rect.height / 2), Math.min(e.rect.y + e.rect.height - Math.min(0.5, e.rect.height / 2), p.y)) }, mode, depth + 1);
+            const cx = Math.max(e.rect.x + Math.min(0.5, e.rect.width / 2), Math.min(e.rect.x + e.rect.width - Math.min(0.5, e.rect.width / 2), px0));
+            const cy = Math.max(e.rect.y + Math.min(0.5, e.rect.height / 2), Math.min(e.rect.y + e.rect.height - Math.min(0.5, e.rect.height / 2), py0));
+            result = this.#sampleXY(node.input, cx, cy, mode, depth + 1);
         }
         else {
-            const a = this.#sample(node.foreground, p, mode, depth + 1), b = this.#sample(node.background, p, mode, depth + 1), f = 1 - a.a;
+            const a = this.#sampleXY(node.foreground, px0, py0, mode, depth + 1), b = this.#sampleXY(node.background, px0, py0, mode, depth + 1), f = 1 - a.a;
             result = { r: a.r + b.r * f, g: a.g + b.g * f, b: a.b + b.b * f, a: a.a + b.a * f };
         }
         return this.#memoize(memo, key, result);

@@ -228,14 +228,43 @@ export class TFXFont {
     return this.#pdfSubset;
   }
 
+  readonly #shapeCache = new Map<string, TFXGlyphRun>();
+  readonly #prefixCache = new Map<string, ReadonlyMap<number, number>>();
+
+  #shapeCacheKey(text: string, options: Readonly<TFXFontShapeOptions>): string | null {
+    if (text.length > 512) return null;
+    const dir = options.direction ?? "ltr";
+    const lang = options.language ?? "";
+    const script = options.script ?? "";
+    const feats = options.features;
+    if (!feats) return `${dir}\0${script}\0${lang}\0${text}`;
+    const keys = Object.keys(feats);
+    if (keys.length === 0) return `${dir}\0${script}\0${lang}\0${text}`;
+    let fk = "";
+    keys.sort();
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i]!;
+      fk += `${k}=${feats[k]};`;
+    }
+    return `${dir}\0${script}\0${lang}\0${fk}\0${text}`;
+  }
+
   shape(text: string, options: Readonly<TFXFontShapeOptions> = {}): TFXGlyphRun {
     const font = this.#requireFont("shape");
+    const cacheKey = this.#shapeCacheKey(text, options);
+    if (cacheKey !== null) {
+      const cached = this.#shapeCache.get(cacheKey);
+      if (cached) return cached;
+    }
     const { buffer, direction, directions } = this.#shapeBuffer(font, text, options);
     const infos = buffer.getGlyphInfos();
     const positions = buffer.getGlyphPositions();
     const scale = this.descriptor.size / this.unitsPerEm;
     const clusters = [...new Set(infos.map((info) => info.cluster))].sort((left, right) => left - right);
-    const clusterEnds = new Map(clusters.map((cluster, index) => [cluster, clusters[index + 1] ?? text.length]));
+    const clusterEnds = new Map<number, number>();
+    for (let i = 0; i < clusters.length; i++) {
+      clusterEnds.set(clusters[i]!, clusters[i + 1] ?? text.length);
+    }
     const infoIndicesByCluster = new Map<number, number[]>();
     for (let index = 0; index < infos.length; index += 1) {
       const grouped = infoIndicesByCluster.get(infos[index]!.cluster);
@@ -243,8 +272,10 @@ export class TFXFont {
       else infoIndicesByCluster.set(infos[index]!.cluster, [index]);
     }
     const ligatureCaretsByGlyph = new Map<number, readonly number[]>();
-    for (const cluster of clusters) {
+    for (let ci = 0; ci < clusters.length; ci++) {
+      const cluster = clusters[ci]!;
       const end = clusterEnds.get(cluster)!;
+      if (end - cluster <= 1) continue;
       if ([...fontGraphemes.segment(text.slice(cluster, end))].length <= 1) continue;
       for (const glyphIndex of infoIndicesByCluster.get(cluster) ?? []) {
         const carets = font.getLigatureCarets(directions[direction], infos[glyphIndex]!.codepoint);
@@ -254,21 +285,31 @@ export class TFXFont {
       }
     }
     let x = 0, y = 0;
-    const glyphs: TFXGlyphInfo[] = infos.map((info, index) => {
-      const p = positions[index];
-      const ligatureCaretOffsets = ligatureCaretsByGlyph.get(index) ?? [];
+    const glyphs: TFXGlyphInfo[] = new Array(infos.length);
+    for (let index = 0; index < infos.length; index++) {
+      const info = infos[index]!;
+      const p = positions[index]!;
+      const ligatureCaretOffsets = ligatureCaretsByGlyph.get(index);
       const glyph = Object.freeze({
         id: info.codepoint, cluster: info.cluster,
         position: Object.freeze({ x, y }),
         advance: Object.freeze({ x: p.xAdvance * scale, y: p.yAdvance * scale }),
         offset: Object.freeze({ x: p.xOffset * scale, y: p.yOffset * scale }),
-        ...(ligatureCaretOffsets.length ? { ligatureCaretOffsets: Object.freeze(ligatureCaretOffsets) } : {}),
+        ...(ligatureCaretOffsets?.length ? { ligatureCaretOffsets: Object.freeze(ligatureCaretOffsets) } : {}),
       });
       x += glyph.advance.x; y += glyph.advance.y;
-      return glyph;
-    });
+      glyphs[index] = glyph;
+    }
     buffer.clearContents();
-    return Object.freeze({ text, direction, glyphs: Object.freeze(glyphs), advance: Object.freeze({ width: Math.abs(x), height: Math.abs(y) }) });
+    const run = Object.freeze({ text, direction, glyphs: Object.freeze(glyphs), advance: Object.freeze({ width: Math.abs(x), height: Math.abs(y) }) });
+    if (cacheKey !== null) {
+      if (this.#shapeCache.size >= 512) {
+        const oldest = this.#shapeCache.keys().next().value;
+        if (oldest !== undefined) this.#shapeCache.delete(oldest);
+      }
+      this.#shapeCache.set(cacheKey, run);
+    }
+    return run;
   }
 
   #shapeBuffer(font: HarfBuzz.Font, text: string, options: Readonly<TFXFontShapeOptions>) {
@@ -294,7 +335,13 @@ export class TFXFont {
   }
 
   #measureSafePrefixes(text: string, options: TFXFontShapeOptions): ReadonlyMap<number, number> {
-    const { buffer, hb } = this.#shapeBuffer(this.#requireFont("shape"), text, options);
+    const font = this.#requireFont("shape");
+    const cacheKey = this.#shapeCacheKey(text, options);
+    if (cacheKey !== null) {
+      const cached = this.#prefixCache.get(cacheKey);
+      if (cached) return cached;
+    }
+    const { buffer, hb } = this.#shapeBuffer(font, text, options);
     const infos = buffer.getGlyphInfos();
     const positions = buffer.getGlyphPositions();
     const scale = this.descriptor.size / this.unitsPerEm;
@@ -313,11 +360,20 @@ export class TFXFont {
     }
     widths.set(text.length, Math.abs(x));
     buffer.clearContents();
+    if (cacheKey !== null) {
+      if (this.#prefixCache.size >= 512) {
+        const oldest = this.#prefixCache.keys().next().value;
+        if (oldest !== undefined) this.#prefixCache.delete(oldest);
+      }
+      this.#prefixCache.set(cacheKey, widths);
+    }
     return widths;
   }
 
   dispose(): void {
     this.#lifecycle.markDisposed("explicit");
+    this.#shapeCache.clear();
+    this.#prefixCache.clear();
     const owner = disposalOwners.get(this);
     if (owner) {
       disposalOwners.delete(this);

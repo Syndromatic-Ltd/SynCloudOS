@@ -41,18 +41,118 @@ function weighted(taps: readonly Tap[], p: {
     }
     return c;
 }
-function gaussian(sigma: number): Tap[] {
+function gaussian1D(sigma: number): { radius: number; weights: Float64Array } {
     if (sigma === 0)
-        return [{ x: 0, y: 0, weight: 1 }];
-    const radius = Math.ceil(3 * sigma), taps: Tap[] = [];
+        return { radius: 0, weights: Float64Array.from([1]) };
+    const radius = Math.ceil(3 * sigma);
+    const weights = new Float64Array(radius * 2 + 1);
+    const invTwoSigmaSq = 1 / (2 * sigma * sigma);
     let sum = 0;
-    for (let y = -radius; y <= radius; y++)
-        for (let x = -radius; x <= radius; x++) {
-            const weight = Math.exp(-(x * x + y * y) / (2 * sigma * sigma));
-            sum += weight;
-            taps.push({ x, y, weight });
+    for (let i = -radius; i <= radius; i++) {
+        const w = Math.exp(-(i * i) * invTwoSigmaSq);
+        weights[i + radius] = w;
+        sum += w;
+    }
+    for (let i = 0; i < weights.length; i++) weights[i] = weights[i]! / sum;
+    return { radius, weights };
+}
+function sepCacheKey(x: number, y: number): number | string {
+    const x2 = x * 2, y2 = y * 2;
+    if ((x2 | 0) === x2 && (y2 | 0) === y2 && x2 >= -1048576 && x2 < 1048576 && y2 >= -1048576 && y2 < 1048576) {
+        return (x2 + 1048576) * 2097152 + (y2 + 1048576);
+    }
+    return `${x},${y}`;
+}
+function separableBlur1D(
+    position: { x: number; y: number },
+    access: import("../processing").ProcessingAccess,
+    token: object,
+    radius: number,
+    weights: Float64Array,
+): Sample {
+    if (radius === 0) return access.sample(0, position);
+    let hCache = access.getState<Map<number | string, Sample>>(token);
+    if (!hCache) {
+        hCache = new Map();
+        access.setState(token, hCache);
+    }
+    const px = position.x, py = position.y;
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let dy = -radius; dy <= radius; dy++) {
+        const sy = py + dy;
+        const key = sepCacheKey(px, sy);
+        let hSample = hCache.get(key);
+        if (!hSample) {
+            let hr = 0, hg = 0, hb = 0, ha = 0;
+            for (let dx = -radius; dx <= radius; dx++) {
+                const w = weights[dx + radius]!;
+                const v = access.sample(0, { x: px + dx, y: sy });
+                hr += v.r * w; hg += v.g * w; hb += v.b * w; ha += v.a * w;
+            }
+            hSample = { r: hr, g: hg, b: hb, a: ha };
+            if (hCache.size > 65536) hCache.clear();
+            hCache.set(key, hSample);
         }
-    return taps.map(t => ({ ...t, weight: t.weight / sum }));
+        const wy = weights[dy + radius]!;
+        r += hSample.r * wy; g += hSample.g * wy; b += hSample.b * wy; a += hSample.a * wy;
+    }
+    return { r, g, b, a };
+}
+function separableMorphologyRect(
+    position: { x: number; y: number },
+    access: import("../processing").ProcessingAccess,
+    token: object,
+    rx: number,
+    ry: number,
+    maximum: boolean,
+): Sample {
+    if (rx === 0 && ry === 0) return access.sample(0, position);
+    let hCache = access.getState<Map<number | string, Sample>>(token);
+    if (!hCache) {
+        hCache = new Map();
+        access.setState(token, hCache);
+    }
+    const px = position.x, py = position.y;
+    let r = maximum ? -Infinity : Infinity;
+    let g = r, b = r, a = r;
+    for (let dy = -ry; dy <= ry; dy++) {
+        const sy = py + dy;
+        const key = sepCacheKey(px, sy);
+        let hSample = hCache.get(key);
+        if (!hSample) {
+            let hr = maximum ? -Infinity : Infinity;
+            let hg = hr, hb = hr, ha = hr;
+            for (let dx = -rx; dx <= rx; dx++) {
+                const s = access.sample(0, { x: px + dx, y: sy });
+                if (maximum) {
+                    if (s.r > hr) hr = s.r;
+                    if (s.g > hg) hg = s.g;
+                    if (s.b > hb) hb = s.b;
+                    if (s.a > ha) ha = s.a;
+                } else {
+                    if (s.r < hr) hr = s.r;
+                    if (s.g < hg) hg = s.g;
+                    if (s.b < hb) hb = s.b;
+                    if (s.a < ha) ha = s.a;
+                }
+            }
+            hSample = { r: hr, g: hg, b: hb, a: ha };
+            if (hCache.size > 65536) hCache.clear();
+            hCache.set(key, hSample);
+        }
+        if (maximum) {
+            if (hSample.r > r) r = hSample.r;
+            if (hSample.g > g) g = hSample.g;
+            if (hSample.b > b) b = hSample.b;
+            if (hSample.a > a) a = hSample.a;
+        } else {
+            if (hSample.r < r) r = hSample.r;
+            if (hSample.g < g) g = hSample.g;
+            if (hSample.b < b) b = hSample.b;
+            if (hSample.a < a) a = hSample.a;
+        }
+    }
+    return { r, g, b, a };
 }
 function expandedAxes(bounds: GFXRect, x: number, y: number): GFXRect {
     return normaliseRect({ x: bounds.x - x, y: bounds.y - y, width: bounds.width + 2 * x, height: bounds.height + 2 * y });
@@ -68,10 +168,18 @@ for (const name of ["boxBlur", "discBlur", "gaussianBlur", "median", "morphology
             return name === "median" ? {} : name === "gaussianBlur" ? { sigma: number(p.sigma, 1, 0, 4) } : name === "motionBlur" ? { radius: integer(p.radius, 3, 0, 16), angle: number(p.angle, 0, -Math.PI * 2, Math.PI * 2) } : { radius: integer(p.radius, 1, 0, 8) };
         }, build: (inputs, p) => {
             const radius = name === "median" ? 1 : name === "gaussianBlur" ? Math.ceil(3 * (p.sigma as number)) : p.radius as number;
+            if (name === "gaussianBlur") {
+                const { radius: gRad, weights } = gaussian1D(p.sigma as number);
+                const token = {};
+                return processor(name, p, expandedExtent(inputs[0]!.extent, gRad), (position, access) => separableBlur1D(position, access, token, gRad, weights), bounds => [expanded(bounds, gRad)]);
+            }
+            if (name === "boxBlur") {
+                const weights = new Float64Array(radius * 2 + 1).fill(1 / (radius * 2 + 1));
+                const token = {};
+                return processor(name, p, expandedExtent(inputs[0]!.extent, radius), (position, access) => separableBlur1D(position, access, token, radius, weights), bounds => [expanded(bounds, radius)]);
+            }
             let taps: Tap[] = [];
-            if (name === "gaussianBlur")
-                taps = gaussian(p.sigma as number);
-            else if (name === "motionBlur") {
+            if (name === "motionBlur") {
                 for (let i = -radius; i <= radius; i++)
                     taps.push({ x: Math.cos(p.angle as number) * i, y: Math.sin(p.angle as number) * i, weight: 1 / (2 * radius + 1) });
             }
@@ -138,11 +246,9 @@ for (const [name, maximum] of [["morphologyRectangleMaximum", true], ["morpholog
                 throw new RangeError("Rectangular morphology support exceeds the 1,024-sample portable limit.");
             return { width, height };
         }, build: (inputs, p) => {
-            const width = p.width as number, height = p.height as number, rx = (width - 1) / 2, ry = (height - 1) / 2, taps: Tap[] = [];
-            for (let y = -ry; y <= ry; y++)
-                for (let x = -rx; x <= rx; x++)
-                    taps.push({ x, y, weight: 1 });
-            return processor(name, p, expandedAxesExtent(inputs[0]!.extent, rx, ry), (position, access) => morphologyRectangle(position, access, taps, maximum), bounds => [expandedAxes(bounds, rx + 1, ry + 1)]);
+            const width = p.width as number, height = p.height as number, rx = (width - 1) / 2, ry = (height - 1) / 2;
+            const token = {};
+            return processor(name, p, expandedAxesExtent(inputs[0]!.extent, rx, ry), (position, access) => separableMorphologyRect(position, access, token, rx, ry, maximum), bounds => [expandedAxes(bounds, rx + 1, ry + 1)]);
         } };
 }
 const maximumMaskedVariableBlurRadius = 100;
@@ -288,9 +394,11 @@ spatial.unsharpMask = { category: "sharpen", inputs: 1, normalise: value => {
         const p = fields(value, ["sigma", "intensity"]);
         return { sigma: number(p.sigma, 1, 0, 4), intensity: number(p.intensity, .5, 0, 4) };
     }, build: (inputs, p) => {
-        const taps = gaussian(p.sigma as number), radius = Math.ceil(3 * (p.sigma as number));
+        const { radius, weights } = gaussian1D(p.sigma as number);
+        const amount = p.intensity as number;
+        const token = {};
         return processor("unsharpMask", p, inputs[0]!.extent, (point, access) => {
-            const a = access.sample(0, point), b = weighted(taps, point, access), amount = p.intensity as number;
+            const a = access.sample(0, point), b = separableBlur1D(point, access, token, radius, weights);
             return { r: a.r + (a.r - b.r) * amount, g: a.g + (a.g - b.g) * amount, b: a.b + (a.b - b.b) * amount, a: a.a };
         }, r => [expanded(r, radius)]);
     } };

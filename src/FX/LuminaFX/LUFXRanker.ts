@@ -157,12 +157,27 @@ export function compareLUFXRankedItems(left: LUFXRankedItem, right: LUFXRankedIt
 export function rankLUFXItems(items: readonly LUFXSearchableItem[], query: LUFXQuery): readonly LUFXRankedItem[] {
   const parsed = parseLUFXUserText(query.text, query.locale);
   const indexed = items.map((item) => ({ item, ...prepareItem(item, query.locale) }));
-  const lexicon = [...new Set(indexed.flatMap((candidate) => candidate.fields.flatMap((entry) => entry.tokens.map((token) => token.term))))].sort();
   const fuzzyExpansions = new Map<string, ReadonlySet<string>>();
-  if (query.fuzzy) {
+  if (query.fuzzy && parsed.terms.some((term) => term.length >= fuzzyMinimumLength)) {
+    const lexiconSet = new Set<string>();
+    for (let i = 0; i < indexed.length; i++) {
+      const flds = indexed[i]!.fields;
+      for (let j = 0; j < flds.length; j++) {
+        const toks = flds[j]!.tokens;
+        for (let k = 0; k < toks.length; k++) lexiconSet.add(toks[k]!.term);
+      }
+    }
+    const lexicon = [...lexiconSet].sort();
     for (const term of parsed.terms) {
       if (term.length < fuzzyMinimumLength) continue;
-      const expanded = lexicon.filter((candidate) => candidate !== term && luFXEditDistanceAtMostOne(candidate, term)).slice(0, maximumFuzzyCandidates);
+      const expanded: string[] = [];
+      for (let i = 0; i < lexicon.length; i++) {
+        const candidate = lexicon[i]!;
+        if (candidate !== term && luFXEditDistanceAtMostOne(candidate, term)) {
+          expanded.push(candidate);
+          if (expanded.length >= maximumFuzzyCandidates) break;
+        }
+      }
       fuzzyExpansions.set(term, new Set(expanded));
     }
   }

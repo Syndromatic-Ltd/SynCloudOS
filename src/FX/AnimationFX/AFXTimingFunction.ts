@@ -21,7 +21,7 @@
 import type { AFXAnimationTiming } from "./animationTypes";
 import { afxAnimationTiming } from "./animationValues";
 
-/** Monotonic x cubic-bezier inversion; y may overshoot. */
+/** Monotonic x cubic-bezier inversion via Newton-Raphson with bracketed bisection fallback; y may overshoot. */
 export function sampleCubicBezier(
   x: number,
   x1: number,
@@ -31,16 +31,38 @@ export function sampleCubicBezier(
 ): number {
   if (x <= 0) return 0;
   if (x >= 1) return 1;
-  const cubic = (t: number, a: number, b: number) =>
-    3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
-  let low = 0,
-    high = 1;
-  for (let step = 0; step < 48; step++) {
-    const middle = (low + high) / 2;
-    if (cubic(middle, x1, x2) < x) low = middle;
-    else high = middle;
+  if (x1 === y1 && x2 === y2) return x;
+  // Horner coefficients for B_x(t) = ((ax*t + bx)*t + cx)*t
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  let low = 0, high = 1, t = x;
+  for (let i = 0; i < 8; i++) {
+    const err = ((ax * t + bx) * t + cx) * t - x;
+    if (err < 0) low = t;
+    else high = t;
+    if (Math.abs(err) < 1e-12) break;
+    const slope = (3 * ax * t + 2 * bx) * t + cx;
+    if (slope > 1e-9) {
+      const next = t - err / slope;
+      t = next > low && next < high ? next : (low + high) * 0.5;
+    } else {
+      t = (low + high) * 0.5;
+    }
   }
-  return cubic((low + high) / 2, y1, y2);
+  if (high - low > 1e-11) {
+    for (let step = 0; step < 36; step++) {
+      const err = ((ax * t + bx) * t + cx) * t - x;
+      if (Math.abs(err) < 1e-12) break;
+      if (err < 0) low = t;
+      else high = t;
+      t = (low + high) * 0.5;
+    }
+  }
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+  return ((ay * t + by) * t + cy) * t;
 }
 
 /** Unit step response of a damped oscillator, initial value zero and initial velocity in units/second. */

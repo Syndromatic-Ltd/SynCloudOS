@@ -468,57 +468,126 @@ export interface DocumentValueLimits {
 }
 
 const defaultDocumentValueLimits = Object.freeze({ maxDepth: 64, maxNodes: 100_000, maxBytes: 4 * 1024 * 1024 });
+const sharedDocumentTextEncoder = new TextEncoder();
+
+interface VerifiedDocNodeMeta {
+  readonly nodes: number;
+  readonly height: number;
+  readonly bytes: number;
+}
+const verifiedDocumentNodes = new WeakMap<object, VerifiedDocNodeMeta>();
+
+function jsonDocStringByteLength(text: string): number {
+  let bytes = 2;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x22 || code === 0x5c || (code >= 0x08 && code <= 0x0d && code !== 0x0b)) bytes += 2;
+    else if (code < 0x20) bytes += 6;
+    else if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) { bytes += 4; i += 1; } else bytes += 6;
+    } else if (code >= 0xd800 && code <= 0xdfff) bytes += 6;
+    else bytes += 3;
+  }
+  return bytes;
+}
 
 function failDocumentValue(typeId: string, message: string): never {
   throw new DocumentSchemaError(typeId, message);
 }
 
-export function canonicalDocumentJson(
-  value: unknown,
+function canonicalizeAndFreezeDocumentValue<T>(
+  value: T,
   typeId = "document.value",
   limits: DocumentValueLimits = {},
-): string {
+): T {
   const maxDepth = limits.maxDepth ?? defaultDocumentValueLimits.maxDepth;
   const maxNodes = limits.maxNodes ?? defaultDocumentValueLimits.maxNodes;
   const maxBytes = limits.maxBytes ?? defaultDocumentValueLimits.maxBytes;
+  if (value !== null && typeof value === "object") {
+    const rootMeta = verifiedDocumentNodes.get(value as object);
+    if (rootMeta && rootMeta.nodes <= maxNodes && rootMeta.height <= maxDepth && rootMeta.bytes <= maxBytes) {
+      return value;
+    }
+  }
   const seen = new Set<object>();
-  let nodes = 0;
-  const visit = (candidate: unknown, depth: number): unknown => {
-    nodes += 1;
-    if (nodes > maxNodes) failDocumentValue(typeId, `Document value exceeds the ${maxNodes} node limit.`);
+  let totalNodes = 0;
+  let totalBytes = 0;
+  const visit = (candidate: unknown, depth: number): { value: unknown; nodes: number; height: number; bytes: number } => {
     if (depth > maxDepth) failDocumentValue(typeId, `Document value exceeds the ${maxDepth} level depth limit.`);
-    if (candidate === null || typeof candidate === "string" || typeof candidate === "boolean") return candidate;
+    if (candidate === null || typeof candidate === "string" || typeof candidate === "boolean") {
+      totalNodes += 1;
+      if (totalNodes > maxNodes) failDocumentValue(typeId, `Document value exceeds the ${maxNodes} node limit.`);
+      const bytes = candidate === null ? 4 : typeof candidate === "boolean" ? (candidate ? 4 : 5) : jsonDocStringByteLength(candidate);
+      totalBytes += bytes;
+      if (totalBytes > maxBytes) failDocumentValue(typeId, `Document value exceeds the ${maxBytes} byte limit.`);
+      return { value: candidate, nodes: 1, height: 0, bytes };
+    }
     if (typeof candidate === "number") {
       if (!Number.isFinite(candidate)) failDocumentValue(typeId, "Document numbers must be finite.");
       if (Object.is(candidate, -0)) failDocumentValue(typeId, "Document numbers must not use negative zero.");
-      return candidate;
+      totalNodes += 1;
+      if (totalNodes > maxNodes) failDocumentValue(typeId, `Document value exceeds the ${maxNodes} node limit.`);
+      const bytes = String(candidate).length;
+      totalBytes += bytes;
+      if (totalBytes > maxBytes) failDocumentValue(typeId, `Document value exceeds the ${maxBytes} byte limit.`);
+      return { value: candidate, nodes: 1, height: 0, bytes };
     }
     if (typeof candidate !== "object") failDocumentValue(typeId, "Document values must contain only JSON data.");
+    const cached = verifiedDocumentNodes.get(candidate);
+    if (cached) {
+      totalNodes += cached.nodes;
+      if (totalNodes > maxNodes) failDocumentValue(typeId, `Document value exceeds the ${maxNodes} node limit.`);
+      if (depth + cached.height > maxDepth) failDocumentValue(typeId, `Document value exceeds the ${maxDepth} level depth limit.`);
+      totalBytes += cached.bytes;
+      if (totalBytes > maxBytes) failDocumentValue(typeId, `Document value exceeds the ${maxBytes} byte limit.`);
+      return { value: candidate, nodes: cached.nodes, height: cached.height, bytes: cached.bytes };
+    }
+    totalNodes += 1;
+    if (totalNodes > maxNodes) failDocumentValue(typeId, `Document value exceeds the ${maxNodes} node limit.`);
     if (seen.has(candidate)) failDocumentValue(typeId, "Document values must be acyclic.");
     seen.add(candidate);
-    let result: unknown;
+    let result: object;
+    let subNodes = 1;
+    let maxChildHeight = 0;
+    let subBytes = 2;
+    totalBytes += 2;
+    if (totalBytes > maxBytes) failDocumentValue(typeId, `Document value exceeds the ${maxBytes} byte limit.`);
     if (Array.isArray(candidate)) {
       if (candidate.length > maxNodes) {
         failDocumentValue(typeId, `Document array exceeds the ${maxNodes} element limit.`);
       }
-      const entries: unknown[] = [];
-      for (let index = 0; index < candidate.length; index += 1) {
+      const len = candidate.length;
+      const entries = new Array<unknown>(len);
+      for (let index = 0; index < len; index += 1) {
         const descriptor = Object.getOwnPropertyDescriptor(candidate, String(index));
-        if (!descriptor) {
-          failDocumentValue(typeId, "Document arrays must not be sparse.");
-        }
+        if (!descriptor) failDocumentValue(typeId, "Document arrays must not be sparse.");
         if (!("value" in descriptor) || !descriptor.enumerable) {
           failDocumentValue(typeId, "Document arrays must use enumerable data properties.");
         }
-        entries.push(visit(descriptor.value, depth + 1));
+        if (index > 0) {
+          subBytes += 1;
+          totalBytes += 1;
+          if (totalBytes > maxBytes) failDocumentValue(typeId, `Document value exceeds the ${maxBytes} byte limit.`);
+        }
+        const child = visit(descriptor.value, depth + 1);
+        entries[index] = child.value;
+        subNodes += child.nodes;
+        if (child.height + 1 > maxChildHeight) maxChildHeight = child.height + 1;
+        subBytes += child.bytes;
       }
-      for (const key of Reflect.ownKeys(candidate)) {
-        if (key === "length") continue;
-        if (typeof key !== "string" || !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= candidate.length) {
-          failDocumentValue(typeId, "Document arrays must contain only indexed JSON elements.");
+      const ownKeys = Reflect.ownKeys(candidate);
+      if (ownKeys.length !== len + 1) {
+        for (const key of ownKeys) {
+          if (key === "length") continue;
+          if (typeof key !== "string" || !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= len) {
+            failDocumentValue(typeId, "Document arrays must contain only indexed JSON elements.");
+          }
         }
       }
-      result = entries;
+      result = Object.freeze(entries);
     } else {
       const prototype = Object.getPrototypeOf(candidate);
       if (prototype !== Object.prototype && prototype !== null) {
@@ -529,38 +598,47 @@ export function canonicalDocumentJson(
       if (keys.some((key) => typeof key !== "string")) {
         failDocumentValue(typeId, "Document objects must not contain symbol properties.");
       }
-      const entries = (keys as string[]).map((key) => {
+      const sortedKeys = (keys as string[]).sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
+      const out: Record<string, unknown> = {};
+      for (let i = 0; i < sortedKeys.length; i += 1) {
+        const key = sortedKeys[i]!;
         const descriptor = descriptors[key]!;
         if (!("value" in descriptor) || !descriptor.enumerable) {
           failDocumentValue(typeId, "Document values must use enumerable data properties, not accessors.");
         }
-        return [key, descriptor.value] as const;
-      });
-      result = Object.fromEntries(entries
-        .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-        .map(([key, entry]) => [key, visit(entry, depth + 1)]));
+        const keyOverhead = jsonDocStringByteLength(key) + 1 + (i > 0 ? 1 : 0);
+        subBytes += keyOverhead;
+        totalBytes += keyOverhead;
+        if (totalBytes > maxBytes) failDocumentValue(typeId, `Document value exceeds the ${maxBytes} byte limit.`);
+        const child = visit(descriptor.value, depth + 1);
+        out[key] = child.value;
+        subNodes += child.nodes;
+        if (child.height + 1 > maxChildHeight) maxChildHeight = child.height + 1;
+        subBytes += child.bytes;
+      }
+      result = Object.freeze(out);
     }
     seen.delete(candidate);
-    return result;
+    verifiedDocumentNodes.set(result, { nodes: subNodes, height: maxChildHeight, bytes: subBytes });
+    return { value: result, nodes: subNodes, height: maxChildHeight, bytes: subBytes };
   };
-  const json = JSON.stringify(visit(value, 0));
-  if (new TextEncoder().encode(json).byteLength > maxBytes) {
+  return visit(value, 0).value as T;
+}
+
+export function canonicalDocumentJson(
+  value: unknown,
+  typeId = "document.value",
+  limits: DocumentValueLimits = {},
+): string {
+  const maxBytes = limits.maxBytes ?? defaultDocumentValueLimits.maxBytes;
+  const frozen = canonicalizeAndFreezeDocumentValue(value, typeId, limits);
+  const json = JSON.stringify(frozen);
+  if (sharedDocumentTextEncoder.encode(json).byteLength > maxBytes) {
     failDocumentValue(typeId, `Document value exceeds the ${maxBytes} byte limit.`);
   }
   return json;
 }
 
-function deepFreezeDocumentJson<T>(value: T): T {
-  if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
-  if (Array.isArray(value)) {
-    for (const entry of value) deepFreezeDocumentJson(entry);
-  } else {
-    for (const entry of Object.values(value as Record<string, unknown>)) deepFreezeDocumentJson(entry);
-  }
-  return Object.freeze(value);
-}
-
 export function immutableDocumentValue<T>(value: T, typeId = "document.value"): T {
-  const canonical = canonicalDocumentJson(value, typeId);
-  return deepFreezeDocumentJson(JSON.parse(canonical) as T);
+  return canonicalizeAndFreezeDocumentValue(value, typeId);
 }

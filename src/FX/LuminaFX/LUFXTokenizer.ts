@@ -35,17 +35,35 @@ export interface LUFXToken {
 const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const word = /[\p{L}\p{N}\p{M}]/u;
 const combiningMarks = /\p{M}+/gu;
+const canonicalLocaleCache = new Map<string, string>();
+const turkishOrLithuanian = /^(?:tr|az|lt)(?:-|$)/i;
+
+function isAsciiString(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
 
 export function canonicalLUFXLocale(locale?: string): string {
   if (locale === undefined || locale === "") return "und";
   if (typeof locale !== "string" || locale.length > 64) throw new TypeError("Lumina query locale must be a valid bounded locale identifier.");
-  try { return new Intl.Locale(locale).toString(); }
+  const cached = canonicalLocaleCache.get(locale);
+  if (cached !== undefined) return cached;
+  let resolved: string;
+  try { resolved = new Intl.Locale(locale).toString(); }
   catch { throw new TypeError("Lumina query locale must be a valid locale identifier."); }
+  if (canonicalLocaleCache.size >= 256) canonicalLocaleCache.clear();
+  canonicalLocaleCache.set(locale, resolved);
+  return resolved;
 }
 
 export function foldLUFXText(value: string, locale = "und"): string {
   if (typeof value !== "string") throw new TypeError("Lumina tokenizer input must be a string.");
   const canonical = canonicalLUFXLocale(locale);
+  if (isAsciiString(value) && !turkishOrLithuanian.test(canonical)) {
+    return value.toLowerCase();
+  }
   const lower = canonical === "und" ? value.toLocaleLowerCase() : value.toLocaleLowerCase(canonical);
   return lower
     .replaceAll("ß", "ss")
@@ -58,6 +76,25 @@ export function tokenizeLUFXText(value: string, options: LUFXTokenizerOptions = 
   if (typeof value !== "string") throw new TypeError("Lumina tokenizer input must be a string.");
   const locale = canonicalLUFXLocale(options.locale);
   const tokens: LUFXToken[] = [];
+  if (isAsciiString(value) && !turkishOrLithuanian.test(locale)) {
+    const len = value.length;
+    let i = 0;
+    while (i < len) {
+      let c = value.charCodeAt(i);
+      const isAlnum = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+      if (!isAlnum) { i += 1; continue; }
+      const start = i;
+      i += 1;
+      while (i < len) {
+        c = value.charCodeAt(i);
+        if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122))) break;
+        i += 1;
+      }
+      const display = value.slice(start, i);
+      tokens.push(Object.freeze({ term: display.toLowerCase(), display, start, end: i, position: tokens.length }));
+    }
+    return Object.freeze(tokens);
+  }
   let buffer = "";
   let bufferStart = 0;
   let offset = 0;

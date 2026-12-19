@@ -20,7 +20,152 @@
 
 import type { GFXPoint, GFXRect } from "./GFXGeometry";
 import type { GFXAffineTransform, GFXPathCommand } from "./graphicsTypes";
-import { flattenGFXPathCommands } from "./GFXPathFlattening";
+import { flattenGFXPathCommands, type GFXFlattenedContour } from "./GFXPathFlattening";
+
+export interface CachedFlattenedContour {
+    readonly points: readonly GFXPoint[];
+    readonly closed: boolean;
+    readonly minX: number;
+    readonly minY: number;
+    readonly maxX: number;
+    readonly maxY: number;
+}
+
+export interface CachedPathGeometry {
+    readonly bounds: GFXRect;
+    readonly contours: readonly CachedFlattenedContour[];
+}
+
+const pathGeometryCache = new WeakMap<GFXPath, CachedPathGeometry>();
+const pathBoundsCache = new WeakMap<GFXPath, GFXRect>();
+
+function computePathBounds(commands: readonly GFXPathCommand[]): GFXRect {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let hasPoint = false;
+    let current: GFXPoint | null = null;
+    let subpathStart: GFXPoint | null = null;
+    const include = (x: number, y: number) => {
+        hasPoint = true;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+    };
+    for (let i = 0; i < commands.length; i++) {
+        const command = commands[i]!;
+        if (command.kind === "move") {
+            include(command.point.x, command.point.y);
+            current = command.point;
+            subpathStart = command.point;
+            continue;
+        }
+        if (command.kind === "line") {
+            include(command.point.x, command.point.y);
+            current = command.point;
+            continue;
+        }
+        if (command.kind === "quad") {
+            if (!current) {
+                include(command.point.x, command.point.y);
+                current = command.point;
+                continue;
+            }
+            include(current.x, current.y);
+            include(command.point.x, command.point.y);
+            for (const t of quadraticExtrema(current.x, command.control.x, command.point.x)) {
+                include(quadraticValue(current.x, command.control.x, command.point.x, t), quadraticValue(current.y, command.control.y, command.point.y, t));
+            }
+            for (const t of quadraticExtrema(current.y, command.control.y, command.point.y)) {
+                include(quadraticValue(current.x, command.control.x, command.point.x, t), quadraticValue(current.y, command.control.y, command.point.y, t));
+            }
+            current = command.point;
+            continue;
+        }
+        if (command.kind === "curve") {
+            if (!current) {
+                include(command.point.x, command.point.y);
+                current = command.point;
+                continue;
+            }
+            include(current.x, current.y);
+            include(command.point.x, command.point.y);
+            for (const t of cubicExtrema(current.x, command.control1.x, command.control2.x, command.point.x)) {
+                include(cubicValue(current.x, command.control1.x, command.control2.x, command.point.x, t), cubicValue(current.y, command.control1.y, command.control2.y, command.point.y, t));
+            }
+            for (const t of cubicExtrema(current.y, command.control1.y, command.control2.y, command.point.y)) {
+                include(cubicValue(current.x, command.control1.x, command.control2.x, command.point.x, t), cubicValue(current.y, command.control1.y, command.control2.y, command.point.y, t));
+            }
+            current = command.point;
+            continue;
+        }
+        if (current && subpathStart)
+            current = subpathStart;
+    }
+    if (!hasPoint)
+        return Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
+    return Object.freeze({ x: minX, y: minY, width: maxX - minX, height: maxY - minY });
+}
+
+/** @internal Lazily cached flattened contours and bounding boxes for a frozen GFXPath. */
+export function gfxPathGeometry(path: GFXPath): CachedPathGeometry {
+    let cached = pathGeometryCache.get(path);
+    if (cached) return cached;
+    const raw: readonly GFXFlattenedContour[] = flattenGFXPathCommands(path.commands);
+    const contours: CachedFlattenedContour[] = [];
+    for (let i = 0; i < raw.length; i++) {
+        const c = raw[i]!;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (let j = 0; j < c.points.length; j++) {
+            const p = c.points[j]!;
+            if (p.x < minX) minX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y > maxY) maxY = p.y;
+        }
+        contours.push({ points: c.points, closed: c.closed, minX, minY, maxX, maxY });
+    }
+    cached = { bounds: path.bounds, contours };
+    pathGeometryCache.set(path, cached);
+    return cached;
+}
+
+/** @internal Fast point-in-path test for already-validated finite coordinates (zero allocations). */
+export function gfxPathContainsTrusted(path: GFXPath, x: number, y: number, rule: "nonzero" | "evenodd" = "nonzero"): boolean {
+    const geom = gfxPathGeometry(path);
+    const b = geom.bounds;
+    if (x < b.x - 1e-8 || y < b.y - 1e-8 || x > b.x + b.width + 1e-8 || y > b.y + b.height + 1e-8)
+        return false;
+    let winding = 0;
+    const contours = geom.contours;
+    for (let ci = 0; ci < contours.length; ci++) {
+        const contour = contours[ci]!;
+        const pts = contour.points;
+        const len = pts.length;
+        if (len < 3) continue;
+        if (x < contour.minX - 1e-8 || y < contour.minY - 1e-8 || x > contour.maxX + 1e-8 || y > contour.maxY + 1e-8)
+            continue;
+        for (let index = 0; index < len; index += 1) {
+            const start = pts[index]!;
+            const end = pts[index + 1 < len ? index + 1 : 0]!;
+            const dx = end.x - start.x;
+            const dy = end.y - start.y;
+            if (dx === 0 && dy === 0) continue;
+            const px = x - start.x;
+            const py = y - start.y;
+            const cross = dx * py - px * dy;
+            if (Math.abs(cross) <= 1e-8) {
+                const dot = px * dx + py * dy;
+                if (dot >= -1e-8 && dot <= dx * dx + dy * dy + 1e-8) return true;
+            }
+            if (start.y <= y) {
+                if (end.y > y && cross > 0) winding += 1;
+            } else if (end.y <= y && cross < 0) {
+                winding -= 1;
+            }
+        }
+    }
+    return rule === "evenodd" ? (Math.abs(winding) & 1) === 1 : winding !== 0;
+}
 const freezeCommand = (command: GFXPathCommand): GFXPathCommand => Object.freeze(command);
 const number = (value: number) => Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
 const samePoint = (a: GFXPoint, b: GFXPoint) => a.x === b.x && a.y === b.y;
@@ -227,85 +372,18 @@ export class GFXPath {
                     : { kind: command.kind, control1: point(command.control1), control2: point(command.control2), point: point(command.point) }));
     }
     get bounds(): GFXRect {
-        const points: GFXPoint[] = [];
-        let current: GFXPoint | null = null;
-        let subpathStart: GFXPoint | null = null;
-        const add = (point: GFXPoint) => {
-            points.push(point);
-        };
-        for (const command of this.commands) {
-            if (command.kind === "move") {
-                add(command.point);
-                current = command.point;
-                subpathStart = command.point;
-                continue;
-            }
-            if (command.kind === "line") {
-                // A line without a preceding move is not renderable, but retaining its
-                // endpoint preserves the established finite, deterministic behaviour
-                // for data-only paths.
-                add(command.point);
-                current = command.point;
-                continue;
-            }
-            if (command.kind === "quad") {
-                if (!current) {
-                    add(command.point);
-                    current = command.point;
-                    continue;
-                }
-                add(current);
-                add(command.point);
-                for (const t of quadraticExtrema(current.x, command.control.x, command.point.x)) {
-                    add({ x: quadraticValue(current.x, command.control.x, command.point.x, t), y: quadraticValue(current.y, command.control.y, command.point.y, t) });
-                }
-                for (const t of quadraticExtrema(current.y, command.control.y, command.point.y)) {
-                    add({ x: quadraticValue(current.x, command.control.x, command.point.x, t), y: quadraticValue(current.y, command.control.y, command.point.y, t) });
-                }
-                current = command.point;
-                continue;
-            }
-            if (command.kind === "curve") {
-                if (!current) {
-                    add(command.point);
-                    current = command.point;
-                    continue;
-                }
-                add(current);
-                add(command.point);
-                for (const t of cubicExtrema(current.x, command.control1.x, command.control2.x, command.point.x)) {
-                    add({ x: cubicValue(current.x, command.control1.x, command.control2.x, command.point.x, t), y: cubicValue(current.y, command.control1.y, command.control2.y, command.point.y, t) });
-                }
-                for (const t of cubicExtrema(current.y, command.control1.y, command.control2.y, command.point.y)) {
-                    add({ x: cubicValue(current.x, command.control1.x, command.control2.x, command.point.x, t), y: cubicValue(current.y, command.control1.y, command.control2.y, command.point.y, t) });
-                }
-                current = command.point;
-                continue;
-            }
-            if (current && subpathStart)
-                current = subpathStart;
+        let cached = pathBoundsCache.get(this);
+        if (!cached) {
+            cached = computePathBounds(this.commands);
+            pathBoundsCache.set(this, cached);
         }
-        if (!points.length)
-            return Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
-        const xs = points.map(({ x }) => x);
-        const ys = points.map(({ y }) => y);
-        const x = Math.min(...xs);
-        const y = Math.min(...ys);
-        return Object.freeze({ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y });
+        return cached;
     }
     contains(point: GFXPoint, rule: "nonzero" | "evenodd" = "nonzero"): boolean {
         if (rule !== "nonzero" && rule !== "evenodd")
             throw new TypeError("Unsupported fill rule.");
         const candidate = normalisePoint(point);
-        let winding = 0;
-        for (const contour of flattenGFXPathCommands(this.commands)) {
-            if (contour.points.length < 3) continue;
-            const contribution = windingNumber(candidate, contour.points);
-            if (contribution === null)
-                return true;
-            winding += contribution;
-        }
-        return rule === "evenodd" ? Math.abs(winding) % 2 === 1 : winding !== 0;
+        return gfxPathContainsTrusted(this, candidate.x, candidate.y, rule);
     }
     /** Arc length uses the canonical bounded 1/16-unit curve flattening. */
     length(): number {

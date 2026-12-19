@@ -28,10 +28,31 @@ import { NSETextChangeMap, type NSETextChangeStep } from "./textChanges";
 import type { NSETextChangeReceipt } from "./textOwner";
 import type { NSEAttributedContent, NSEAttributedParagraph, NSEAttributedRun, NSEAttributedTextAttributes, NSETextSnapshot, NSETextRange, NSETextEditOperation, NSETextCharacterSpan, NSETextParagraphSpan } from "./textTypes";
 
-const emptyAttributes=Object.freeze({});
-const runLength=(run:NSEAttributedRun)=>run.kind === "text" ? run.text.length : 1;
-const blockLength=(block:NSEAttributedParagraph)=>block.runs.reduce((length,run)=>length+runLength(run),0);
-const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+const emptyAttributes = Object.freeze({});
+const runLength = (run: NSEAttributedRun) => run.kind === "text" ? run.text.length : 1;
+const blockLength = (block: NSEAttributedParagraph) => {
+  let len = 0;
+  for (let i = 0; i < block.runs.length; i++) len += runLength(block.runs[i]!);
+  return len;
+};
+function equal(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!equal(a[i], b[i])) return false;
+    return true;
+  }
+  const ak = Object.keys(a as Record<string, unknown>);
+  const bk = Object.keys(b as Record<string, unknown>);
+  if (ak.length !== bk.length) return false;
+  for (let i = 0; i < ak.length; i++) {
+    const k = ak[i]!;
+    if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+    if (!equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  }
+  return true;
+}
 
 export function createNSETextSnapshot(content: NSEAttributedContent, flowId = "text", revision = 0, ownerGeneration = 0): NSETextSnapshot {
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(flowId) || !Number.isSafeInteger(revision) || revision < 0 || !Number.isSafeInteger(ownerGeneration) || ownerGeneration < 0) throw new TypeError("Invalid text flow/revision/generation.");
@@ -190,9 +211,20 @@ export function applyNSETextOperations(before:NSETextSnapshot,operations:readonl
         return paragraph(block.runs,Object.keys(next).length ? next : undefined);
       })); kind="paragraph-attributes";
     } else throw new TypeError("Unsupported text operation kind.");
-    const next=createNSETextSnapshot(content,before.flowId,before.revision,before.ownerGeneration);
-    steps.push({range,insertedLength,beforeText:current.text,afterText:next.text,kind}); current=next;
+    const next = createNSETextSnapshot(content, before.flowId, before.revision, before.ownerGeneration);
+    steps.push({ range, insertedLength, beforeText: current.text, afterText: next.text, kind }); current = next;
   }
-  const snapshot=equal(content,before.attributedContent) ? before : createNSETextSnapshot(content,before.flowId,before.revision+1,before.ownerGeneration);
-  return Object.freeze({before,snapshot,changeMap:new NSETextChangeMap(before,snapshot,snapshot===before ? [] : steps),operations:safe,observerErrors:Object.freeze([])});
+  const unchanged = equal(content, before.attributedContent);
+  const snapshot = unchanged
+    ? before
+    : Object.freeze({
+        flowId: before.flowId,
+        revision: before.revision + 1,
+        ownerGeneration: before.ownerGeneration,
+        text: current.text,
+        attributedContent: current.attributedContent,
+        characterSpans: current.characterSpans,
+        paragraphSpans: current.paragraphSpans,
+      });
+  return Object.freeze({ before, snapshot, changeMap: new NSETextChangeMap(before, snapshot, unchanged ? [] : steps), operations: safe, observerErrors: Object.freeze([]) });
 }

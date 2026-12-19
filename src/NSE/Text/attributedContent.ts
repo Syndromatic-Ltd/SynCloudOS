@@ -29,6 +29,12 @@ const limits = Object.freeze({ maxDepth: 24, maxNodes: 20_000, maxBytes: 1024 * 
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 const colourPattern = /^(?:#[0-9a-f]{6}|#[0-9a-f]{8})$/i;
 
+const verifiedRuns = new WeakSet<object>();
+const verifiedParagraphs = new WeakSet<object>();
+const verifiedContents = new WeakSet<object>();
+const verifiedLfParagraphs = new WeakSet<object>();
+const verifiedLfContents = new WeakSet<object>();
+
 function canonical<T>(value: T, typeId = "nse.attributed-content"): T {
   try {
     return canonicalNSETextData(value, typeId, limits);
@@ -119,6 +125,7 @@ function validateAttachmentAppearance(value: unknown): void {
 }
 
 function validateRun(value: unknown): NSEAttributedRun {
+  if (value && typeof value === "object" && verifiedRuns.has(value)) return value as NSEAttributedRun;
   const run = asRecord(value, "Attributed run");
   if (run.kind === "text") {
     assertKeys(run, ["kind", "text", "attributes"], "Text run");
@@ -194,12 +201,16 @@ function validateRun(value: unknown): NSEAttributedRun {
 }
 
 export function textRun(text: string, attributes?: NSEAttributedTextAttributes): NSEAttributedTextRun {
-  return validateRun(canonical({ kind: "text", text, ...(attributes && !(Object.getPrototypeOf(attributes) === Object.prototype && Reflect.ownKeys(attributes).length === 0) ? { attributes } : {}) }, "nse.attributed-text")) as NSEAttributedTextRun;
+  const out = validateRun(canonical({ kind: "text", text, ...(attributes && !(Object.getPrototypeOf(attributes) === Object.prototype && Reflect.ownKeys(attributes).length === 0) ? { attributes } : {}) }, "nse.attributed-text")) as NSEAttributedTextRun;
+  verifiedRuns.add(out);
+  return out;
 }
 
 export function attachmentRun(value: { readonly id: string; readonly kind: "image" | "file"; readonly source: NSEAttributedAttachmentSource | unknown; readonly alt: string; readonly intrinsicSize?: { readonly inline: number; readonly block: number }; readonly bounds?: { readonly width: number; readonly height: number }; readonly caption?: string; readonly placement?: NSEAttachmentPlacement; readonly appearance?: NSEAttachmentAppearance }): NSEAttributedAttachmentRun {
   const input = canonical(value, "nse.attributed-attachment-input") as unknown as typeof value;
-  return validateRun(canonical({ kind: "attachment", id: input.id, attachmentKind: input.kind, source: input.source, alt: input.alt, ...(input.intrinsicSize ? { intrinsicSize: input.intrinsicSize } : {}), ...(input.bounds ? { bounds: input.bounds } : {}), ...(input.caption ? { caption: input.caption } : {}), ...(input.placement && input.placement.wrap !== "inline" ? { placement: input.placement } : {}), ...(input.appearance && Object.keys(input.appearance).length ? { appearance: input.appearance } : {}) }, "nse.attributed-attachment")) as NSEAttributedAttachmentRun;
+  const out = validateRun(canonical({ kind: "attachment", id: input.id, attachmentKind: input.kind, source: input.source, alt: input.alt, ...(input.intrinsicSize ? { intrinsicSize: input.intrinsicSize } : {}), ...(input.bounds ? { bounds: input.bounds } : {}), ...(input.caption ? { caption: input.caption } : {}), ...(input.placement && input.placement.wrap !== "inline" ? { placement: input.placement } : {}), ...(input.appearance && Object.keys(input.appearance).length ? { appearance: input.appearance } : {}) }, "nse.attributed-attachment")) as NSEAttributedAttachmentRun;
+  verifiedRuns.add(out);
+  return out;
 }
 
 export function paragraph(runs: readonly NSEAttributedRun[], attributes?: NSEAttributedParagraph["attributes"]): NSEAttributedParagraph {
@@ -207,7 +218,10 @@ export function paragraph(runs: readonly NSEAttributedRun[], attributes?: NSEAtt
   const record = asRecord(candidate, "Paragraph");
   assertKeys(record, ["kind", "runs", "attributes"], "Paragraph");
   if (record.kind !== "paragraph" || !Array.isArray(record.runs)) throw new TypeError("Invalid paragraph.");
-  record.runs.forEach(validateRun);
+  for (let i = 0; i < record.runs.length; i++) {
+    const r = validateRun(record.runs[i]);
+    verifiedRuns.add(r);
+  }
   if (record.attributes !== undefined) {
     const attrs = asRecord(record.attributes, "Paragraph attributes");
     assertKeys(attrs, ["alignment", "firstLineHeadIndent", "headIndent", "tailIndent", "lineHeightMultiple", "tabStops", "headerLevel", "textLists", "paragraphSpacing", "paragraphSpacingBefore", "custom"], "Paragraph attributes");
@@ -220,24 +234,32 @@ export function paragraph(runs: readonly NSEAttributedRun[], attributes?: NSEAtt
     if (attrs.lineHeightMultiple !== undefined && (typeof attrs.lineHeightMultiple !== "number" || !Number.isFinite(attrs.lineHeightMultiple) || attrs.lineHeightMultiple <= 0 || attrs.lineHeightMultiple > 100)) throw new TypeError("Invalid line height multiple.");
     if (attrs.tabStops !== undefined && (!Array.isArray(attrs.tabStops) || !attrs.tabStops.every((entry) => typeof entry === "number" && Number.isFinite(entry) && entry >= 0 && entry <= 100_000))) throw new TypeError("Invalid tab stops.");
   }
-  return canonicalNSETextData(candidate as unknown as NSEAttributedParagraph, "nse.attributed-paragraph");
+  const out = candidate as unknown as NSEAttributedParagraph;
+  verifiedParagraphs.add(out);
+  return out;
 }
 
 export function attributedContent(blocks: readonly NSEAttributedParagraph[]): NSEAttributedContent {
-  const candidate = canonical({ type: "nse-attributed-content", version: 1, blocks }, "nse.attributed-content");
-  const record = asRecord(candidate, "Attributed content");
-  assertKeys(record, ["type", "version", "blocks"], "Attributed content");
-  if (record.type !== "nse-attributed-content" || record.version !== 1 || !Array.isArray(record.blocks)) throw new TypeError("Unsupported attributed content version.");
-  const validated = record.blocks.map((block) => {
-    const value = asRecord(block, "Paragraph");
-    assertKeys(value, ["kind", "runs", "attributes"], "Paragraph");
-    if (value.kind !== "paragraph" || !Array.isArray(value.runs)) throw new TypeError("Attributed blocks must be paragraphs.");
-    return paragraph(value.runs as unknown as readonly NSEAttributedRun[], value.attributes as NSEAttributedParagraph["attributes"]);
-  });
-  return canonicalNSETextData({ type: "nse-attributed-content", version: 1, blocks: validated }, "nse.attributed-content");
+  if (!Array.isArray(blocks)) throw new TypeError("Attributed content blocks must be an array.");
+  const validated = new Array<NSEAttributedParagraph>(blocks.length);
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (block && typeof block === "object" && verifiedParagraphs.has(block)) {
+      validated[i] = block;
+    } else {
+      const value = asRecord(canonical(block, "nse.attributed-paragraph"), "Paragraph");
+      assertKeys(value, ["kind", "runs", "attributes"], "Paragraph");
+      if (value.kind !== "paragraph" || !Array.isArray(value.runs)) throw new TypeError("Attributed blocks must be paragraphs.");
+      validated[i] = paragraph(value.runs as unknown as readonly NSEAttributedRun[], value.attributes as NSEAttributedParagraph["attributes"]);
+    }
+  }
+  const out = canonical({ type: "nse-attributed-content", version: 1, blocks: validated }, "nse.attributed-content") as NSEAttributedContent;
+  verifiedContents.add(out);
+  return out;
 }
 
 export function parseAttributedContent(value: unknown): NSEAttributedContent {
+  if (value && typeof value === "object" && verifiedContents.has(value)) return value as NSEAttributedContent;
   const record = asRecord(canonical(value, "nse.attributed-content"), "Attributed content");
   assertKeys(record, ["type", "version", "blocks"], "Attributed content");
   if (record.type !== "nse-attributed-content" || record.version !== 1 || !Array.isArray(record.blocks)) throw new TypeError("Unsupported attributed content version.");
@@ -245,7 +267,17 @@ export function parseAttributedContent(value: unknown): NSEAttributedContent {
 }
 
 export function attributedContentText(value: NSEAttributedContent): string {
-  return value.blocks.map((block) => block.runs.map((run) => run.kind === "text" ? run.text : run.alt).join("")).join("\n");
+  const parts = new Array<string>(value.blocks.length);
+  for (let i = 0; i < value.blocks.length; i++) {
+    const runs = value.blocks[i]!.runs;
+    let line = "";
+    for (let j = 0; j < runs.length; j++) {
+      const run = runs[j]!;
+      line += run.kind === "text" ? run.text : run.alt;
+    }
+    parts[i] = line;
+  }
+  return parts.join("\n");
 }
 
 /** Canonical editor/layout string. Inline attachments occupy one UTF-16 unit;
@@ -253,7 +285,17 @@ export function attributedContentText(value: NSEAttributedContent): string {
  * accessibility and plain-text transfer. */
 export function attributedContentLayoutText(value: NSEAttributedContent): string {
   const safe = parseAttributedContent(value);
-  return safe.blocks.map((block) => block.runs.map((run) => run.kind === "text" ? run.text : "\uFFFC").join("")).join("\n");
+  const parts = new Array<string>(safe.blocks.length);
+  for (let i = 0; i < safe.blocks.length; i++) {
+    const runs = safe.blocks[i]!.runs;
+    let line = "";
+    for (let j = 0; j < runs.length; j++) {
+      const run = runs[j]!;
+      line += run.kind === "text" ? run.text : "\uFFFC";
+    }
+    parts[i] = line;
+  }
+  return parts.join("\n");
 }
 
 
@@ -266,19 +308,54 @@ export interface NSENewlineNormalizationReceipt {
   readonly changed: boolean;
 }
 /** v1 parsing preserves imported bytes. Storage uses this explicit LF projection. */
-export function normalizeNSEAttributedContentNewlines(value:NSEAttributedContent):NSENewlineNormalizationReceipt {
-  const original=parseAttributedContent(value);
-  const kinds=new Set<"crlf"|"cr"|"lf">();
-  let changed=false;
-  const blocks=original.blocks.map((block,index)=>{
-    if(index<original.blocks.length-1) kinds.add("lf");
-    return paragraph(block.runs.map(run=>{
-      if(run.kind!=="text") return run;
-      for(const match of run.text.matchAll(/\r\n|\r|\n/g)) kinds.add(match[0]==="\r\n" ? "crlf" : match[0]==="\r" ? "cr" : "lf");
-      const text=run.text.replace(/\r\n?/g,"\n");
-      changed ||= text!==run.text;
-      return text===run.text ? run : textRun(text,run.attributes);
-    }),block.attributes);
-  });
-  return Object.freeze({original,content:changed ? attributedContent(blocks) : original,newlineKinds:Object.freeze([...kinds]),changed});
+export function normalizeNSEAttributedContentNewlines(value: NSEAttributedContent): NSENewlineNormalizationReceipt {
+  const original = parseAttributedContent(value);
+  if (verifiedLfContents.has(original)) {
+    return Object.freeze({
+      original,
+      content: original,
+      newlineKinds: original.blocks.length > 1 ? Object.freeze(["lf"] as const) : Object.freeze([] as const),
+      changed: false,
+    });
+  }
+  const kinds = new Set<"crlf" | "cr" | "lf">();
+  let changed = false;
+  let allPureLf = true;
+  const blocks = original.blocks;
+  const outBlocks = new Array<NSEAttributedParagraph>(blocks.length);
+  if (blocks.length > 1) kinds.add("lf");
+  for (let index = 0; index < blocks.length; index++) {
+    const block = blocks[index]!;
+    if (verifiedLfParagraphs.has(block)) {
+      outBlocks[index] = block;
+      continue;
+    }
+    let blockChanged = false;
+    let blockHasNewline = false;
+    const runs = block.runs;
+    const outRuns = new Array<NSEAttributedRun>(runs.length);
+    for (let r = 0; r < runs.length; r++) {
+      const run = runs[r]!;
+      if (run.kind !== "text") { outRuns[r] = run; continue; }
+      const raw = run.text;
+      if (raw.includes("\r") || raw.includes("\n")) {
+        blockHasNewline = true;
+        allPureLf = false;
+        for (const match of raw.matchAll(/\r\n|\r|\n/g)) kinds.add(match[0] === "\r\n" ? "crlf" : match[0] === "\r" ? "cr" : "lf");
+        const replaced = raw.replace(/\r\n?/g, "\n");
+        if (replaced !== raw) {
+          blockChanged = true;
+          changed = true;
+          outRuns[r] = textRun(replaced, run.attributes);
+          continue;
+        }
+      }
+      outRuns[r] = run;
+    }
+    if (!blockHasNewline) verifiedLfParagraphs.add(block);
+    outBlocks[index] = blockChanged ? paragraph(outRuns, block.attributes) : block;
+  }
+  const finalContent = changed ? attributedContent(outBlocks) : original;
+  if (allPureLf && !changed) verifiedLfContents.add(original);
+  return Object.freeze({ original, content: finalContent, newlineKinds: Object.freeze([...kinds]), changed });
 }

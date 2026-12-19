@@ -24,7 +24,8 @@ import { CRFXError } from "../CRFXError";
 export const empty = () => NSEData.from(new Uint8Array());
 export function copy(data: NSEData): Uint8Array<ArrayBuffer> {
   if (!(data instanceof NSEData)) throw new CRFXError("invalidParameter", "Expected NSEData.");
-  return new Uint8Array(data.bytes);
+  // data.bytes already returns a fresh isolated copy backed by ArrayBuffer.
+  return data.bytes as Uint8Array<ArrayBuffer>;
 }
 export function concat(...parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   return concatCollection(parts);
@@ -78,12 +79,25 @@ export function equal(left: NSEData, right: NSEData): boolean {
       comparison = new WebAssembly.Instance(module).exports as Comparison;
     }
     if (left.count === 0) return true;
-    const needed = left.count * 2, memory = comparison!.memory;
-    if (memory.buffer.byteLength < needed) memory.grow(Math.ceil((needed - memory.buffer.byteLength) / 65536));
-    const view = new Uint8Array(memory.buffer, 0, needed);
-    view.set(left.bytes); view.set(right.bytes, left.count);
-    try { return comparison!.equal(0, left.count, left.count) === 1; }
-    finally { view.fill(0); }
+    // Process in fixed 32 KiB chunks inside the single 64 KiB Wasm page so
+    // memory.grow is never called and linear memory stays strictly bounded at 64 KiB.
+    const memory = comparison!.memory;
+    const chunkSize = 32768;
+    const leftBytes = left.bytes;
+    const rightBytes = right.bytes;
+    const view = new Uint8Array(memory.buffer, 0, chunkSize * 2);
+    let allEqual = 1;
+    try {
+      for (let offset = 0; offset < leftBytes.length; offset += chunkSize) {
+        const len = Math.min(chunkSize, leftBytes.length - offset);
+        view.set(leftBytes.subarray(offset, offset + len), 0);
+        view.set(rightBytes.subarray(offset, offset + len), len);
+        allEqual &= comparison!.equal(0, len, len);
+      }
+      return allEqual === 1;
+    } finally {
+      view.fill(0);
+    }
   } catch (error) {
     throw new CRFXError("underlyingCoreCryptoError", "Constant-time equality is unavailable.", -1, { cause: error });
   }

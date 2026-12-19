@@ -250,26 +250,90 @@ function createRubyRuns(run: { readonly attributes: TFXTextAttributes; readonly 
   return { baseOffset, cellWidth, ruby: Object.freeze(reconciled) };
 }
 
+function isPureAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
+const scriptsCache = new Map<string, readonly string[]>();
+const bidiCache = new Map<string, Uint8Array>();
+
 /** Resolve neutral graphemes to adjacent script context without splitting combining sequences. */
 function scriptsForText(text: string): readonly string[] {
-  const segments = [...graphemes.segment(text)].map(segment => ({
-    ...segment,
-    script: [...segment.segment].map(unicodeScriptCode).find(script => !["Zyyy", "Zinh", "Zzzz"].includes(script)),
-  }));
-  let previous: string | undefined;
-  for (const segment of segments) {
-    segment.script ??= previous;
-    previous = segment.script;
+  const len = text.length;
+  if (len === 0) return [];
+  if (len <= 512) {
+    const cached = scriptsCache.get(text);
+    if (cached) return cached;
   }
-  let next = "Zyyy";
-  const scripts: string[] = new Array(text.length);
-  for (let index = segments.length - 1; index >= 0; index--) {
-    const segment = segments[index];
-    segment.script ??= next;
-    next = segment.script;
-    scripts.fill(segment.script, segment.index, segment.index + segment.segment.length);
+  let scripts: string[];
+  if (isPureAscii(text)) {
+    let hasLatin = false;
+    for (let i = 0; i < len; i++) {
+      const c = text.charCodeAt(i);
+      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) { hasLatin = true; break; }
+    }
+    scripts = new Array<string>(len).fill(hasLatin ? "Latn" : "Zyyy");
+  } else {
+    const segments = [...graphemes.segment(text)].map(segment => ({
+      ...segment,
+      script: [...segment.segment].map(unicodeScriptCode).find(script => !["Zyyy", "Zinh", "Zzzz"].includes(script)),
+    }));
+    let previous: string | undefined;
+    for (const segment of segments) {
+      segment.script ??= previous;
+      previous = segment.script;
+    }
+    let next = "Zyyy";
+    scripts = new Array(len);
+    for (let index = segments.length - 1; index >= 0; index--) {
+      const segment = segments[index]!;
+      segment.script ??= next;
+      next = segment.script;
+      scripts.fill(segment.script, segment.index, segment.index + segment.segment.length);
+    }
+  }
+  if (len <= 512) {
+    if (scriptsCache.size >= 256) {
+      const oldest = scriptsCache.keys().next().value;
+      if (oldest !== undefined) scriptsCache.delete(oldest);
+    }
+    scriptsCache.set(text, scripts);
   }
   return scripts;
+}
+
+function embeddingLevelsFor(content: string, direction: "ltr" | "rtl"): Uint8Array | null {
+  if (direction === "ltr" && isPureAscii(content)) return null;
+  if (content.length <= 512) {
+    const key = `${direction}\0${content}`;
+    const cached = bidiCache.get(key);
+    if (cached) return cached;
+    const levels = bidi.getEmbeddingLevels(content, direction).levels;
+    if (bidiCache.size >= 256) {
+      const oldest = bidiCache.keys().next().value;
+      if (oldest !== undefined) bidiCache.delete(oldest);
+    }
+    bidiCache.set(key, levels);
+    return levels;
+  }
+  return bidi.getEmbeddingLevels(content, direction).levels;
+}
+
+function findParagraphEnd(text: string, start: number): number {
+  const len = text.length;
+  for (let i = start; i < len; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 10 || c === 11 || c === 12 || c === 133 || c === 8232 || c === 8233) {
+      return i + 1;
+    }
+    if (c === 13) {
+      return i + 1 < len && text.charCodeAt(i + 1) === 10 ? i + 2 : i + 1;
+    }
+  }
+  return len;
 }
 
 export class TFXTypesetter {
@@ -358,7 +422,7 @@ export class TFXTypesetter {
     const text = this.#input.text;
     if (length < 0 || !isTFXStringBoundary(text, start) || !isTFXStringBoundary(text, end)) throw new RangeError("Invalid line range.");
     const content = text.slice(start, end).replace(trailingLineSeparators, "");
-    const { levels } = bidi.getEmbeddingLevels(content, this.#direction);
+    const levels = embeddingLevelsFor(content, this.#direction);
     const scripts = scriptsForText(content);
     let logical: TFXLogicalRun[] = [];
     const resolved: TFXTextAttributes[] = [];
@@ -382,20 +446,20 @@ export class TFXTypesetter {
       let cursor = Math.max(start, attributes.start);
       const finish = Math.min(contentEnd, attributes.end);
       if (attributes.rubyAnnotation && cursor < finish) {
-        const level = levels[cursor - start] ?? 0;
-        const script = scripts[cursor - start];
+        const level = levels ? (levels[cursor - start] ?? 0) : 0;
+        const script = scripts[cursor - start]!;
         for (let index = cursor + 1; index < finish; index += 1) {
-          if ((levels[index - start] ?? 0) !== level || scripts[index - start] !== script) throw new DOMException("A ruby base range may not cross bidi or script boundaries.", "NotSupportedError");
+          if ((levels ? (levels[index - start] ?? 0) : 0) !== level || scripts[index - start] !== script) throw new DOMException("A ruby base range may not cross bidi or script boundaries.", "NotSupportedError");
         }
         logical.push({ start: cursor, end: finish, level, script, attributes });
         continue;
       }
       while (cursor < finish) {
         signal?.throwIfAborted();
-        const level = levels[cursor - start] ?? 0;
-        const script = scripts[cursor - start];
+        const level = levels ? (levels[cursor - start] ?? 0) : 0;
+        const script = scripts[cursor - start]!;
         let next = cursor + 1;
-        while (next < finish && (levels[next - start] ?? 0) === level && scripts[next - start] === script) next++;
+        while (next < finish && (levels ? (levels[next - start] ?? 0) : 0) === level && scripts[next - start] === script) next++;
         logical.push({ start: cursor, end: next, level, script, attributes });
         cursor = next;
       }
@@ -502,7 +566,8 @@ export class TFXTypesetter {
     const text = this.#input.text;
     if (!isTFXStringBoundary(text, start) || !Number.isFinite(width) || width < 0) throw new RangeError("Invalid line start or width.");
     if (start === text.length) return 0;
-    const suffix = text.slice(start);
+    const paraEnd = findParagraphEnd(text, start);
+    const suffix = text.slice(start, paraEnd);
     const breaker = new LineBreaker(suffix);
     const prefixWidth = this.#prefixWidths(start);
     const widthAt = (candidate: number) => prefixWidth?.(candidate) ?? this.createLine(start, candidate, signal).width;

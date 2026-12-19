@@ -48,10 +48,36 @@ export function createNSEShapedTextGeometryProvider(options: NSEShapedTextGeomet
     snapshot: () => Object.freeze({ flowId, revision, textLength, complete, current: current(), kind: "shaped" as const, units: frames[0]?.space.units as "points" | "css-pixels" ?? "points" }),
     caret(position: NSETextGeometryPosition) {
       if (!valid(position) || !integer(position.offset) || !["upstream", "downstream"].includes(position.affinity)) return null;
-      const candidates = frames.flatMap(record => record.frame.lines.filter(item => position.offset >= record.textOffset + item.line.start && position.offset <= record.textOffset + item.line.end).map(item => ({ record, item })));
-      const candidate = position.affinity === "upstream" ? candidates[0] : candidates[candidates.length - 1];
-      if (!candidate) return null;
-      const { record, item } = candidate, offsets = item.line.offsetForStringIndex(position.offset - record.textOffset);
+      const target = position.offset;
+      let chosen: { record: typeof frames[number]; item: TFXFrameLine } | null = null;
+      for (let fi = 0; fi < frames.length; fi++) {
+        const record = frames[fi]!;
+        const lines = record.frame.lines;
+        if (!lines.length) continue;
+        const local = target - record.textOffset;
+        if (local < lines[0]!.line.start || local > lines[lines.length - 1]!.line.end) continue;
+        // Binary search for the first line with line.end >= local.
+        let lo = 0, hi = lines.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (lines[mid]!.line.end < local) lo = mid + 1;
+          else hi = mid;
+        }
+        for (let li = lo; li < lines.length; li++) {
+          const item = lines[li]!;
+          if (item.line.start > local) break;
+          if (local >= item.line.start && local <= item.line.end) {
+            if (position.affinity === "upstream") {
+              chosen = { record, item };
+              break;
+            }
+            chosen = { record, item };
+          }
+        }
+        if (chosen && position.affinity === "upstream") break;
+      }
+      if (!chosen) return null;
+      const { record, item } = chosen, offsets = item.line.offsetForStringIndex(target - record.textOffset);
       const spatial = (offset: number) => Object.freeze({ rect: lineRect(item, offset, 0), space: record.space, transformRevision: 0 });
       return Object.freeze({ flowId, revision, offset: position.offset, affinity: position.affinity, containerId: record.containerId, primary: spatial(offsets.primary), secondary: offsets.primary === offsets.secondary ? null : spatial(offsets.secondary), visibility: "visible" as const });
     },

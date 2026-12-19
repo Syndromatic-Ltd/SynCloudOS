@@ -367,52 +367,67 @@ export class AFXTransform3D {
     ]);
   }
   inverse(): AFXTransform3D {
-    const rows = Array.from({ length: 4 }, (_, row) =>
-      Array.from({ length: 8 }, (_, column) =>
-        column < 4 ? this.values[column * 4 + row] : column - 4 === row ? 1 : 0,
-      ),
-    );
-    for (let column = 0; column < 4; column++) {
-      let pivot = column;
-      for (let row = column + 1; row < 4; row++)
-        if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column]))
-          pivot = row;
-      if (Math.abs(rows[pivot][column]) < Number.EPSILON)
-        throw new AFXSingularTransformError();
-      [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
-      const divisor = rows[column][column];
-      rows[column] = rows[column].map((x) => x / divisor);
-      for (let row = 0; row < 4; row++)
-        if (row !== column) {
-          const scale = rows[row][column];
-          rows[row] = rows[row].map((x, i) => x - scale * rows[column][i]);
-        }
+    const m = this.values;
+    const m00 = m[0]!, m01 = m[1]!, m02 = m[2]!, m03 = m[3]!;
+    const m10 = m[4]!, m11 = m[5]!, m12 = m[6]!, m13 = m[7]!;
+    const m20 = m[8]!, m21 = m[9]!, m22 = m[10]!, m23 = m[11]!;
+    const m30 = m[12]!, m31 = m[13]!, m32 = m[14]!, m33 = m[15]!;
+    // Unrolled 4x4 Laplace cofactor expansion (column-major).
+    const b00 = m00 * m11 - m01 * m10;
+    const b01 = m00 * m12 - m02 * m10;
+    const b02 = m00 * m13 - m03 * m10;
+    const b03 = m01 * m12 - m02 * m11;
+    const b04 = m01 * m13 - m03 * m11;
+    const b05 = m02 * m13 - m03 * m12;
+    const b06 = m20 * m31 - m21 * m30;
+    const b07 = m20 * m32 - m22 * m30;
+    const b08 = m20 * m33 - m23 * m30;
+    const b09 = m21 * m32 - m22 * m31;
+    const b10 = m21 * m33 - m23 * m31;
+    const b11 = m22 * m33 - m23 * m32;
+    const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    if (!Number.isFinite(det) || Math.abs(det) < Number.EPSILON)
+      throw new AFXSingularTransformError();
+    const invDet = 1 / det;
+    const result = [
+      (m11 * b11 - m12 * b10 + m13 * b09) * invDet,
+      (m02 * b10 - m01 * b11 - m03 * b09) * invDet,
+      (m31 * b05 - m32 * b04 + m33 * b03) * invDet,
+      (m22 * b04 - m21 * b05 - m23 * b03) * invDet,
+      (m12 * b08 - m10 * b11 - m13 * b07) * invDet,
+      (m00 * b11 - m02 * b08 + m03 * b07) * invDet,
+      (m32 * b02 - m30 * b05 - m33 * b01) * invDet,
+      (m20 * b05 - m22 * b02 + m23 * b01) * invDet,
+      (m10 * b10 - m11 * b08 + m13 * b06) * invDet,
+      (m01 * b08 - m00 * b10 - m03 * b06) * invDet,
+      (m30 * b04 - m31 * b02 + m33 * b00) * invDet,
+      (m21 * b02 - m20 * b04 - m23 * b00) * invDet,
+      (m11 * b07 - m10 * b09 - m12 * b06) * invDet,
+      (m00 * b09 - m01 * b07 + m02 * b06) * invDet,
+      (m31 * b01 - m30 * b03 - m32 * b00) * invDet,
+      (m20 * b03 - m21 * b01 + m22 * b00) * invDet,
+    ];
+    for (let i = 0; i < 16; i++) {
+      if (!Number.isFinite(result[i])) throw new AFXSingularTransformError();
     }
-    const result = Array.from(
-      { length: 16 },
-      (_, i) => rows[i % 4][4 + Math.floor(i / 4)],
-    );
-    if (!result.every(Number.isFinite)) throw new AFXSingularTransformError();
     return AFXTransform3D.#adopt(result);
   }
   transformPoint(point: AFXPoint3D): AFXPoint3D {
-    if (![point.x, point.y, point.z].every(Number.isFinite))
+    const px = point.x, py = point.y, pz = point.z;
+    if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz))
       throw new RangeError("Point must be finite.");
-    const m = this.values,
-      p = [point.x, point.y, point.z, 1];
-    const out = Array.from({ length: 4 }, (_, row) =>
-      p.reduce((sum, v, column) => sum + v * m[column * 4 + row], 0),
-    );
-    if (!Number.isFinite(out[3]) || Math.abs(out[3]) < Number.EPSILON)
+    const m = this.values;
+    const ox = px * m[0]! + py * m[4]! + pz * m[8]! + m[12]!;
+    const oy = px * m[1]! + py * m[5]! + pz * m[9]! + m[13]!;
+    const oz = px * m[2]! + py * m[6]! + pz * m[10]! + m[14]!;
+    const ow = px * m[3]! + py * m[7]! + pz * m[11]! + m[15]!;
+    if (!Number.isFinite(ow) || Math.abs(ow) < Number.EPSILON)
       throw new AFXSingularTransformError();
-    const result = {
-      x: out[0] / out[3],
-      y: out[1] / out[3],
-      z: out[2] / out[3],
-    };
-    if (!Object.values(result).every(Number.isFinite))
+    const invW = 1 / ow;
+    const x = ox * invW, y = oy * invW, z = oz * invW;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z))
       throw new RangeError("Projected point is not finite.");
-    return Object.freeze(result);
+    return Object.freeze({ x, y, z });
   }
   toCSS(): string {
     return `matrix3d(${this.values.join(",")})`;

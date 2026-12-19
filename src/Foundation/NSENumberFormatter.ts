@@ -214,15 +214,65 @@ function validGrouping(text: string, symbols: NumberSymbols): boolean {
     .every((group) => group.length === symbols.grouping!.secondary);
 }
 
+interface CachedLocaleNumberSpec {
+  readonly formatter: Intl.NumberFormat;
+  readonly editingFormatter: Intl.NumberFormat;
+  readonly parseable: boolean;
+  symbols: NumberSymbols | null;
+  sortedDigits: readonly (readonly [string, string])[] | null;
+  asciiDigits: boolean;
+  affixes: readonly AffixPattern[] | null;
+}
+
+const numberSpecCache = new Map<string, CachedLocaleNumberSpec>();
+function numberSpecFor(
+  locale: string,
+  options: Intl.NumberFormatOptions,
+  optionsKey: string,
+): CachedLocaleNumberSpec {
+  const key = `${locale}\0${optionsKey}`;
+  const cached = numberSpecCache.get(key);
+  if (cached) return cached;
+  const formatter = new Intl.NumberFormat(locale, options);
+  const resolved = formatter.resolvedOptions();
+  const entry: CachedLocaleNumberSpec = {
+    formatter,
+    editingFormatter: new Intl.NumberFormat(locale, { ...options, useGrouping: false }),
+    parseable: resolved.notation === "standard" && resolved.signDisplay !== "never",
+    symbols: null,
+    sortedDigits: null,
+    asciiDigits: true,
+    affixes: null,
+  };
+  if (numberSpecCache.size >= 256) {
+    const first = numberSpecCache.keys().next().value;
+    if (first !== undefined) numberSpecCache.delete(first);
+  }
+  numberSpecCache.set(key, entry);
+  return entry;
+}
+
 function normaliseNumberText(
   text: string,
   context: NSEFormatterContext,
   options: Intl.NumberFormatOptions,
+  optionsKey: string,
 ): string | null {
-  if (!supportsParsing(context.locale, options)) return null;
-  const symbols = symbolsFor(context.locale, options);
+  const spec = numberSpecFor(context.locale, options, optionsKey);
+  if (!spec.parseable) return null;
+  if (!spec.symbols) {
+    spec.symbols = symbolsFor(context.locale, options);
+    spec.sortedDigits = [...spec.symbols.digits].sort(
+      ([left], [right]) => right.length - left.length,
+    );
+    spec.asciiDigits = spec.sortedDigits.every(([d, a]) => d === a);
+  }
+  if (!spec.affixes) {
+    spec.affixes = affixPatterns(context.locale, options);
+  }
+  const symbols = spec.symbols;
   const input = cleanedText(text);
-  const pattern = affixPatterns(context.locale, options).find(
+  const pattern = spec.affixes.find(
     ({ prefix, suffix }) =>
       input.startsWith(prefix) &&
       input.endsWith(suffix) &&
@@ -234,10 +284,10 @@ function normaliseNumberText(
     input.length - pattern.suffix.length,
   );
 
-  for (const [digit, ascii] of [...symbols.digits].sort(
-    ([left], [right]) => right.length - left.length,
-  )) {
-    normalised = replaceAllLiteral(normalised, digit, ascii);
+  if (!spec.asciiDigits) {
+    for (const [digit, ascii] of spec.sortedDigits!) {
+      normalised = replaceAllLiteral(normalised, digit, ascii);
+    }
   }
   if (!validGrouping(normalised, symbols)) return null;
   for (const group of symbols.groups) {
@@ -253,6 +303,7 @@ export class NSENumberFormatter extends NSEFormatter<number> {
   readonly #minimum: number | undefined;
   readonly #maximum: number | undefined;
   readonly #intlOptions: Intl.NumberFormatOptions;
+  readonly #optionsKey: string;
 
   constructor(options: NSENumberFormatterOptions = {}) {
     super();
@@ -269,6 +320,11 @@ export class NSENumberFormatter extends NSEFormatter<number> {
     this.#minimum = minimum;
     this.#maximum = maximum;
     this.#intlOptions = { ...intlOptions };
+    this.#optionsKey = JSON.stringify(
+      Object.keys(intlOptions)
+        .sort()
+        .map((k) => [k, (intlOptions as Record<string, unknown>)[k]]),
+    );
     Object.freeze(this);
   }
 
@@ -276,21 +332,18 @@ export class NSENumberFormatter extends NSEFormatter<number> {
     if (!Number.isFinite(value)) {
       throw new RangeError("Number formatter values must be finite.");
     }
-    return new Intl.NumberFormat(context.locale, this.#intlOptions).format(value);
+    return numberSpecFor(context.locale, this.#intlOptions, this.#optionsKey).formatter.format(value);
   }
 
   editingString(value: number, context: NSEFormatterContext): string {
     if (!Number.isFinite(value)) {
       throw new RangeError("Number formatter values must be finite.");
     }
-    return new Intl.NumberFormat(context.locale, {
-      ...this.#intlOptions,
-      useGrouping: false,
-    }).format(value);
+    return numberSpecFor(context.locale, this.#intlOptions, this.#optionsKey).editingFormatter.format(value);
   }
 
   getObjectValue(text: string, context: NSEFormatterContext): NSEFormatterResult<number> {
-    const normalised = normaliseNumberText(text, context, this.#intlOptions);
+    const normalised = normaliseNumberText(text, context, this.#intlOptions, this.#optionsKey);
     if (
       normalised === null ||
       !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalised)
@@ -328,7 +381,7 @@ export class NSENumberFormatter extends NSEFormatter<number> {
   }
 
   isPartialStringValid(text: string, context: NSEFormatterContext) {
-    const normalised = normaliseNumberText(text, context, this.#intlOptions);
+    const normalised = normaliseNumberText(text, context, this.#intlOptions, this.#optionsKey);
     if (
       normalised !== null &&
       normalised === "" ||
