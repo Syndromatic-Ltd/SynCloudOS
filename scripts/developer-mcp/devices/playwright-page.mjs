@@ -14,7 +14,10 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose, ow
   let held = null;
   // Loads abandoned for a navigation (Vite's stale-module reload) report like this; they are dropped when a navigation follows.
   const ABANDONED = /due to access control checks|Importing a module script failed|Failed to fetch dynamically imported module|Outdated Optimize Dep|net::ERR_ABORTED/iu;
-  const record = text => driverErrors.push({ text, at: Date.now() });
+  const record = text => {
+    driverErrors.push({ text, at: Date.now() });
+    if (driverErrors.length > 200) driverErrors.splice(0, driverErrors.length - 200);
+  };
   page.on("pageerror", error => record(`pageerror: ${error.message}`));
   page.on("console", message => {
     if (message.type() !== "error") return;
@@ -145,6 +148,13 @@ export function createPlaywrightPage({ page, context, engine, touch, onClose, ow
       const cdpSession = await session();
       if (!cdpSession) throw new Error(`CPU throttling is not available on ${engine}.`);
       await cdpSession.send("Emulation.setCPUThrottlingRate", { rate });
+    },
+    async performanceMetrics() {
+      const cdpSession = await session();
+      if (!cdpSession) return null;
+      await cdpSession.send("Performance.enable");
+      const { metrics } = await cdpSession.send("Performance.getMetrics");
+      return Object.fromEntries(metrics.map(({ name, value }) => [name, value]));
     },
     async close() {
       held = null;

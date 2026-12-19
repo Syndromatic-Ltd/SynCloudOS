@@ -7,6 +7,8 @@
   "scripts": {
     "build": "npm run typecheck && npm run sdk:build",
     "test": "vitest run",
+    "test:browser-unit": "vitest run --config vitest.browser.config.ts",
+    "test:perf": "vitest run --config vitest.perf.config.ts",
     "test:packaging": "vitest run --config vitest.packaging.config.ts",
     "test:e2e": "node scripts/test-e2e-matrix.mjs",
     "test:runtime": "vitest run tests/runtime",

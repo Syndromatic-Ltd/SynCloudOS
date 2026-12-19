@@ -81,9 +81,18 @@ if (args.length && (args.length!==2 || args[0]!=="--project")) {
   register("list_scenarios","List the project's saved scenarios (scenarios/*.scenario.json): name, description, devices and any schema errors.",common,async input=>({scenarios:await listScenarios(input)}),true);
   register("run_scenario","Replay saved scenarios on each of their devices (default android, iphone and Android in-app) plus any connected phone, opening and closing a session per device. Returns per-device steps, findings, traces and expectations; timing budgets from emulation come back as not-measured-on-phone. The last look of up to four failing runs is returned as images.",
     {...common,names:z.array(z.string()).optional(),devices:z.array(z.string()).optional().describe("Override the scenarios' devices.")},runScenario,true,true);
-  const shutdown=()=>closeAllSessions().catch(()=>{});
-  process.stdin.on("end",shutdown);
-  process.on("SIGINT",()=>{shutdown().finally(()=>process.exit(130));});
-  process.on("SIGTERM",()=>{shutdown().finally(()=>process.exit(143));});
+  let closing=false;
+  const shutdown=(code)=>{
+    if (closing) return;
+    closing=true;
+    const timer=setTimeout(()=>process.exit(code ?? 0),3000);
+    timer.unref?.();
+    closeAllSessions().catch(()=>{}).finally(()=>{clearTimeout(timer);if (code!==undefined) process.exit(code);});
+  };
+  process.stdin.on("end",()=>shutdown(0));
+  process.stdin.on("close",()=>shutdown(0));
+  process.stdout.on("error",()=>shutdown(0));
+  process.on("SIGINT",()=>shutdown(130));
+  process.on("SIGTERM",()=>shutdown(143));
   await server.connect(new StdioServerTransport());
 }

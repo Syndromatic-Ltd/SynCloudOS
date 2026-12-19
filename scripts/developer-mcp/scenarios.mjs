@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
-import { closeSession, getSession, listDevices, openSession } from "./sessions.mjs";
+import { closeSession, getSession, listDevices, openSession, releaseSessionPools, retainSessionPools } from "./sessions.mjs";
 import { act, pendingReport } from "./act.mjs";
 import { check } from "./rules.mjs";
 import { locate, look } from "./observe.mjs";
@@ -105,7 +105,7 @@ async function runOnDevice(projectRoot, scenario, device) {
         const result = await check(live, step.check);
         run.findings.push(...result.findings.map(finding => ({ ...finding, step: index })));
       } else if (step.trace) {
-        const name = step.trace === "start" ? "trace" : step.trace.start ?? step.trace.stop;
+        const name = step.trace === "start" || step.trace === "stop" ? "trace" : step.trace.start ?? step.trace.stop;
         if (step.trace === "start" || step.trace.start) await trace(live, { action: "start", name });
         else {
           const summary = await trace(live, { action: "stop", name });
@@ -130,7 +130,8 @@ async function runOnDevice(projectRoot, scenario, device) {
   } finally {
     if (sessionId) await closeSession(sessionId).catch(() => {});
   }
-  if (run.expectations.some(entry => entry.status === "fail") || run.findings.some(finding => finding.severity === "error")) run.ok = false;
+  const hasFindingsExpectation = run.expectations.some(entry => entry.expect?.findings !== undefined);
+  if (run.expectations.some(entry => entry.status === "fail") || (!hasFindingsExpectation && run.findings.some(finding => finding.severity === "error"))) run.ok = false;
   return { run, lastImage: state.lastImage };
 }
 
@@ -150,12 +151,17 @@ export async function runScenario({ projectRoot = process.cwd(), names, devices 
   const skipped = found.filter(device => device.state !== "device").map(device => ({ device: device.profile, reason: device.hint ?? `The phone is ${device.state}.` }));
   const runs = [];
   const inlineImages = [];
-  for (const { scenario } of chosen) {
-    for (const device of devices ?? [...(scenario.devices ?? DEFAULT_DEVICES), ...connected]) {
-      const { run, lastImage } = await runOnDevice(projectRoot, scenario, device);
-      runs.push(run);
-      if (!run.ok && lastImage && inlineImages.length < INLINE_IMAGE_LIMIT) inlineImages.push(lastImage);
+  retainSessionPools();
+  try {
+    for (const { scenario } of chosen) {
+      for (const device of devices ?? [...(scenario.devices ?? DEFAULT_DEVICES), ...connected]) {
+        const { run, lastImage } = await runOnDevice(projectRoot, scenario, device);
+        runs.push(run);
+        if (!run.ok && lastImage && inlineImages.length < INLINE_IMAGE_LIMIT) inlineImages.push(lastImage);
+      }
     }
+  } finally {
+    await releaseSessionPools();
   }
   return { ok: runs.every(run => run.ok), runs, ...(skipped.length ? { skipped } : {}), inlineImages };
 }

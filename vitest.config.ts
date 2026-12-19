@@ -39,26 +39,34 @@ export const packagingTests = [
   "tests/runtime/synware-public-api-boundary-guard.test.ts",
 ];
 
-/** CPU-bound source scanners, timing budgets and in-test browsers. They run first and alone, on a quarter of the cores, so their deadlines hold. */
-export const heavyTests = [
+/** Vitest suites that launch real Playwright browsers (Chromium/WebKit) or Vite servers; run via `npm run test:browser-unit`. */
+export const browserUnitTests = [
+  "tests/nse/**/*.browser.test.ts",
+  "tests/runtime/**/*-browser.test.ts",
+  "tests/runtime/document-output-print.test.ts",
+  "tests/runtime/developer-mcp-{act,android,ios,observe,rules,scenarios,sessions,trace}.test.ts",
+  "tests/runtime/fx/dispatch-pool-worker.test.ts",
+];
+
+/** Wall-clock performance benchmarks; run via `npm run test:perf` so shared-CPU load does not gate unit tests. */
+export const perfTests = [
   "tests/performance/**/*.test.{ts,tsx}",
+  "tests/runtime/selector-performance.test.ts",
+];
+
+/** CPU-bound source scanners and TS program checks. */
+export const heavyTests = [
   "tests/runtime/**/*boundar*.test.ts",
   "tests/runtime/**/*-counterparts.test.ts",
   "tests/runtime/**/*-guard.test.ts",
   "tests/runtime/**/*-hygiene.test.ts",
   "tests/runtime/**/*public-types.test.ts",
-  "tests/nse/**/*.browser.test.ts",
-  "tests/runtime/**/*-browser.test.ts",
-  "tests/runtime/document-output-print.test.ts",
-  "tests/runtime/fx/dispatch-pool-worker.test.ts",
   "tests/runtime/atmo-theme-bundle.test.ts",
   "tests/runtime/error-catalogue.test.ts",
   "tests/runtime/framework-theme-neutrality.test.ts",
   "tests/runtime/heritage-inspector-source.test.ts",
   "tests/runtime/idiom-errors.test.ts",
   "tests/runtime/nse-page-tear.test.ts",
-  "tests/runtime/nse-view-draw-browser.test.ts",
-  "tests/runtime/selector-performance.test.ts",
   "tests/runtime/theme-bundles.test.ts",
 ];
 
@@ -67,7 +75,6 @@ const unitTests = [
   "tests/integration/**/*.test.{ts,tsx}",
   "tests/runtime/**/*.test.{ts,tsx}",
   "src/FX/DispatchFX/__tests__/**/*.test.ts",
-  "tests/performance/**/*.test.{ts,tsx}",
   "tests/decoupling/**/*.test.{ts,tsx}",
 ];
 
@@ -91,16 +98,19 @@ const sharedTest = { clearMocks: true, environment: "node" as const, setupFiles:
 export const heavyWorkers = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 4)));
 export const unitWorkers = Math.max(2, Math.floor(availableParallelism() * 0.75));
 
-export function syncloudosTestConfig(suite: "unit" | "packaging") {
+export function syncloudosTestConfig(suite: "unit" | "packaging" | "browser" | "perf") {
   if (suite === "packaging") return defineConfig({ ...shared, test: { ...sharedTest, include: packagingTests, maxWorkers: 4 } });
-  // Projects extend the root, so its plugins and aliases load once. Unit tests get 15s because other agents often share the machine.
+  if (suite === "browser") return defineConfig({ ...shared, test: { ...sharedTest, include: browserUnitTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 60_000 } });
+  if (suite === "perf") return defineConfig({ ...shared, test: { ...sharedTest, include: perfTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 30_000 } });
+  // Projects extend the root, so its plugins and aliases load once. Default `npm test` runs pure unit/jsdom tests with zero browser launches.
+  const excludedFromDefault = [...configDefaults.exclude, ...packagingTests, ...browserUnitTests, ...perfTests];
   return defineConfig({
     ...shared,
     test: {
       ...sharedTest,
       projects: [
-        { extends: true, test: { name: "heavy", include: heavyTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 30_000, sequence: { groupOrder: 0 } } },
-        { extends: true, test: { name: "unit", include: unitTests, exclude: [...configDefaults.exclude, ...packagingTests, ...heavyTests], maxWorkers: unitWorkers, testTimeout: 15_000, sequence: { groupOrder: 1 } } },
+        { extends: true, test: { name: "heavy", include: heavyTests, exclude: excludedFromDefault, maxWorkers: heavyWorkers, testTimeout: 30_000 } },
+        { extends: true, test: { name: "unit", include: unitTests, exclude: [...excludedFromDefault, ...heavyTests], maxWorkers: unitWorkers, testTimeout: 15_000 } },
       ],
     },
   });

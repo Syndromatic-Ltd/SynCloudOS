@@ -138,11 +138,14 @@
 
   /** Finds elements by NSE hooks, accessible name, text or selector; visible matches come first. */
   function findAll(target = {}) {
+    const esc = value => (typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(String(value)) : String(value).replace(/["\\]/gu, "\\$&"));
     let candidates;
     if (target.selector) candidates = [...document.querySelectorAll(target.selector)];
     else {
-      const selector = target.control && target.part ? `[data-nse-control="${target.control}"] [data-nse-part="${target.part}"], [data-nse-control="${target.control}"][data-nse-part="${target.part}"]`
-        : target.control ? `[data-nse-control="${target.control}"]` : target.part ? `[data-nse-part="${target.part}"]` : "*";
+      const c = target.control ? esc(target.control) : "";
+      const p = target.part ? esc(target.part) : "";
+      const selector = target.control && target.part ? `[data-nse-control="${c}"] [data-nse-part="${p}"], [data-nse-control="${c}"][data-nse-part="${p}"]`
+        : target.control ? `[data-nse-control="${c}"]` : target.part ? `[data-nse-part="${p}"]` : "*";
       candidates = [...document.querySelectorAll(selector)];
     }
     const label = target.label ?? target.text;
@@ -530,23 +533,60 @@
     return { findings, allowed };
   };
 
-  // ---- Trace recorder: frames from requestAnimationFrame, animations sampled each frame, and the browser's timing entries.
+  // ---- Trace recorder: frames from requestAnimationFrame, event-tracked animations (zero per-frame style recalc), and browser timing entries.
   const recordings = new Map();
+  const MAX_TRACE_FRAMES = 12_000;
   const supported = type => (PerformanceObserver.supportedEntryTypes ?? []).includes(type);
+  function describeAnimationTarget(target, name) {
+    const hooks = target?.getAttribute ? [target.getAttribute("data-nse-control"), target.getAttribute("data-nse-part")].filter(Boolean).join(".") : "";
+    const where = hooks || (target?.tagName ? target.tagName.toLowerCase() + (typeof target.className === "string" && target.className ? "." + target.className.trim().split(/\s+/u)[0] : "") : "document");
+    return `${where}${name ? " " + name : ""}`;
+  }
   agent.traceStart = name => {
     if (recordings.has(name)) throw new Error(`A trace named ${name} is already running.`);
-    const recording = { startedAt: performance.now(), frames: [], animations: new Map(), longTasks: [], frameTiming: [], marks: [], layoutShift: 0, resources: [], observers: [], running: true };
+    const startedAt = performance.now();
+    const recording = {
+      startedAt, frames: [], animations: new Map(), activeByEventKey: new Map(),
+      longTasks: [], frameTiming: [], marks: [], layoutShift: 0, layoutShiftSources: [],
+      resources: [], resourceTimings: [], observers: [], listeners: [], running: true,
+    };
+    // Snapshot already-running animations ONCE at start (never inside rAF, where getAnimations() forces synchronous style recalc).
+    for (const animation of document.getAnimations?.() ?? []) {
+      if (animation.playState !== "running") continue;
+      recording.animations.set(animation, { label: describeAnimation(animation), start: startedAt, end: startedAt, open: true });
+    }
+    const listen = (eventType, handler) => {
+      document.addEventListener(eventType, handler, { capture: true, passive: true });
+      recording.listeners.push([eventType, handler]);
+    };
+    const onAnimStart = event => {
+      const time = performance.now();
+      const animName = event.animationName ?? event.propertyName ?? "";
+      const key = `${describeAnimationTarget(event.target, animName)}#${recording.activeByEventKey.size}`;
+      const record = { label: describeAnimationTarget(event.target, animName), start: time, end: time, open: true };
+      recording.animations.set(key, record);
+      const lookupKey = `${event.type.startsWith("transition") ? "t" : "a"}:${animName}`;
+      let list = recording.activeByEventKey.get(event.target);
+      if (!list) { list = new Map(); recording.activeByEventKey.set(event.target, list); }
+      list.set(lookupKey, record);
+    };
+    const onAnimEnd = event => {
+      const time = performance.now();
+      const animName = event.animationName ?? event.propertyName ?? "";
+      const lookupKey = `${event.type.startsWith("transition") ? "t" : "a"}:${animName}`;
+      const record = recording.activeByEventKey.get(event.target)?.get(lookupKey);
+      if (record) { record.end = time; record.open = false; recording.activeByEventKey.get(event.target).delete(lookupKey); }
+    };
+    listen("animationstart", onAnimStart);
+    listen("animationend", onAnimEnd);
+    listen("animationcancel", onAnimEnd);
+    listen("transitionrun", onAnimStart);
+    listen("transitionend", onAnimEnd);
+    listen("transitioncancel", onAnimEnd);
     // The callback's own clock, not rAF's timestamp: that is the frame's scheduled start and hides a blocked thread.
     const tick = () => {
       if (!recording.running) return;
-      const time = performance.now();
-      recording.frames.push(time);
-      for (const animation of document.getAnimations?.() ?? []) {
-        if (animation.playState !== "running") continue;
-        const entry = recording.animations.get(animation) ?? { label: describeAnimation(animation), start: time, end: time };
-        entry.end = time;
-        recording.animations.set(animation, entry);
-      }
+      if (recording.frames.length < MAX_TRACE_FRAMES) recording.frames.push(performance.now());
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -554,7 +594,7 @@
       if (!supported(type)) return;
       const observer = new PerformanceObserver(list => { for (const entry of list.getEntries()) if (entry.startTime >= recording.startedAt) handle(entry); });
       observer.observe({ type, buffered: true });
-      recording.observers.push(observer);
+      recording.observers.push({ observer, handle });
     };
     observe("longtask", entry => recording.longTasks.push({ start: entry.startTime, duration: entry.duration }));
     observe("long-animation-frame", entry => recording.frameTiming.push({
@@ -562,8 +602,21 @@
       scripts: (entry.scripts ?? []).map(script => ({ source: script.sourceURL ? script.sourceURL.split("/").pop().split("?")[0] : "", function: script.sourceFunctionName || script.invoker || "", start: script.startTime, duration: script.duration })),
     }));
     observe("mark", entry => recording.marks.push({ name: entry.name, time: entry.startTime, detail: entry.detail ?? null }));
-    observe("layout-shift", entry => { if (!entry.hadRecentInput) recording.layoutShift += entry.value; });
-    observe("resource", entry => recording.resources.push(entry.name.split("?")[0]));
+    observe("layout-shift", entry => {
+      if (entry.hadRecentInput) return;
+      recording.layoutShift += entry.value;
+      if (recording.layoutShiftSources.length < 20) {
+        const nodes = (entry.sources ?? []).map(source => source.node instanceof Element ? where(source.node) : null).filter(Boolean);
+        if (nodes.length) recording.layoutShiftSources.push({ value: entry.value, time: entry.startTime, nodes });
+      }
+    });
+    observe("resource", entry => {
+      const url = entry.name.split("?")[0];
+      recording.resources.push(url);
+      if (recording.resourceTimings.length < 100) {
+        recording.resourceTimings.push({ url, duration: Math.round(entry.duration * 10) / 10, transferSize: entry.transferSize ?? 0, initiatorType: entry.initiatorType ?? "" });
+      }
+    });
     recordings.set(name, recording);
     return { started: recording.startedAt, longTaskTiming: supported("longtask") };
   };
@@ -572,15 +625,30 @@
     if (!recording) return null;
     recordings.delete(name);
     recording.running = false;
-    for (const observer of recording.observers) {
-      for (const entry of observer.takeRecords?.() ?? []) void entry;
+    const now = performance.now();
+    for (const [eventType, handler] of recording.listeners) document.removeEventListener(eventType, handler, true);
+    // Final one-shot snapshot for WAAPI animations started programmatically without CSS events.
+    for (const animation of document.getAnimations?.() ?? []) {
+      const label = describeAnimation(animation);
+      const existing = recording.animations.get(animation);
+      if (existing) { existing.end = now; existing.open = false; }
+      else if (animation.playState === "running") {
+        const start = typeof animation.startTime === "number" ? Math.max(recording.startedAt, animation.startTime) : recording.startedAt;
+        recording.animations.set(animation, { label, start, end: now, open: false });
+      }
+    }
+    for (const entry of recording.animations.values()) if (entry.open) { entry.end = now; entry.open = false; }
+    // Drain buffered entries into their handlers BEFORE disconnecting so final bursts are never lost.
+    for (const { observer, handle } of recording.observers) {
+      for (const entry of observer.takeRecords?.() ?? []) if (entry.startTime >= recording.startedAt) handle(entry);
       observer.disconnect();
     }
-    const now = performance.now();
     return {
       startedAt: recording.startedAt, stoppedAt: now, frames: recording.frames,
-      animations: [...recording.animations.values()], longTasks: recording.longTasks, frameTiming: recording.frameTiming,
-      marks: recording.marks, layoutShift: recording.layoutShift, resources: [...new Set(recording.resources)].slice(0, 60),
+      animations: [...recording.animations.values()].map(({ label, start, end }) => ({ label, start, end })),
+      longTasks: recording.longTasks, frameTiming: recording.frameTiming,
+      marks: recording.marks, layoutShift: recording.layoutShift, layoutShiftSources: recording.layoutShiftSources,
+      resources: [...new Set(recording.resources)].slice(0, 60), resourceTimings: recording.resourceTimings,
       longTaskTiming: supported("longtask"),
     };
   };

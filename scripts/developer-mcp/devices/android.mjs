@@ -76,10 +76,21 @@ export async function openAndroid({ id, url, options, loadPlaywright }) {
       await adb([...serial, "reverse", `tcp:${pagePort}`, `tcp:${pagePort}`]);
       cleanups.push(() => adb([...serial, "reverse", "--remove", `tcp:${pagePort}`]));
     }
-    const browser = await playwright.chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15_000 });
+    let browser;
+    const connectDeadline = Date.now() + 5_000;
+    while (true) {
+      try {
+        browser = await playwright.chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15_000 });
+        break;
+      } catch (error) {
+        if (Date.now() >= connectDeadline) throw error;
+        await new Promise(done => setTimeout(done, 250));
+      }
+    }
     cleanups.push(() => browser.close());
-    const context = browser.contexts()[0];
+    const context = browser.contexts()[0] ?? await browser.newContext();
     await context.addInitScript(options.probeRequest);
+    if (options.agentInitScript) await context.addInitScript(options.agentInitScript);
     const page = await context.newPage();
     if (options.colourScheme || options.reducedMotion) await page.emulateMedia({ colorScheme: options.colourScheme, reducedMotion: options.reducedMotion ? "reduce" : undefined });
     const os = (await adb([...serial, "shell", "getprop", "ro.build.version.release"]).catch(() => "")).trim();

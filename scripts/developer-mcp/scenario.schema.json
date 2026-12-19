@@ -48,7 +48,7 @@
         },
         "trace": {
           "oneOf": [
-            { "const": "start" },
+            { "enum": ["start", "stop"] },
             { "type": "object", "additionalProperties": false, "required": ["start"], "properties": { "start": { "type": "string" } } },
             { "type": "object", "additionalProperties": false, "required": ["stop"], "properties": { "stop": { "type": "string" } } }
           ]

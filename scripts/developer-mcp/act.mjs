@@ -97,7 +97,12 @@ const STEPS = {
     return confirmLaunch(page, app, since, "from its icon", staleAlert);
   },
   async navigate(session, step) {
-    await session.page.goto(new URL(step.path, session.url).href);
+    const base = new URL(session.url);
+    const dest = new URL(step.path, base);
+    if (!/^https?:$/iu.test(dest.protocol) || dest.origin !== base.origin) {
+      throw new Error(`navigate path ${step.path} must stay on origin ${base.origin}.`);
+    }
+    await session.page.goto(dest.href);
     return `navigated to ${step.path}`;
   },
   async tap(session, step) {
@@ -125,9 +130,9 @@ const STEPS = {
     const { page } = session;
     const edge = step.edge ?? "top";
     const distance = step.distance ?? 120;
-    const found = await locate(page, step.target);
+    await locate(page, step.target);
     await scrollToEdge(page, step.target, edge);
-    const { rect } = found;
+    const { rect } = await locate(page, step.target);
     const x = rect.x + rect.width / 2;
     if (!page.touch) {
       for (let i = 0; i < 4; i++) await page.wheel(x, rect.y + rect.height / 2, 0, (edge === "top" ? -1 : 1) * distance / 2);

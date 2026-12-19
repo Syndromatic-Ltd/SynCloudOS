@@ -6,9 +6,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const AGENT_SOURCE = readFileSync(new URL("./inpage/agent.js", import.meta.url), "utf8");
+/** Init script installed once per Playwright context so hot polling calls avoid re-sending 35 KB of JS. */
+export const AGENT_INIT_SCRIPT = `if (!window.__SCOS_MCP__) (() => {\n${AGENT_SOURCE}\n})();`;
 
-/** Calls one agent method with a JSON argument, installing the agent in the same script so a reload cannot fall between. */
+/** Calls one agent method with a tiny fast path when already installed, falling back to combined install+call if needed. */
 export async function callAgent(page, method, arg) {
+  const fast = await page.evaluate(`(arg) => window.__SCOS_MCP__ ? { ok: true, value: window.__SCOS_MCP__.${method}(arg) } : { ok: false }`, arg);
+  if (fast?.ok) return fast.value;
   return page.evaluate(`(arg) => {\nif (!window.__SCOS_MCP__) (() => {\n${AGENT_SOURCE}\n})();\nreturn window.__SCOS_MCP__.${method}(arg);\n}`, arg);
 }
 
@@ -38,7 +42,11 @@ export async function look(session, { target, outline = false, scale = "css", na
     const { rect } = await locate(page, target);
     const viewport = await page.viewport();
     const x = Math.max(0, Math.floor(rect.x)), y = Math.max(0, Math.floor(rect.y));
-    clip = { x, y, width: Math.max(1, Math.min(viewport.width - x, Math.ceil(rect.width))), height: Math.max(1, Math.min(viewport.height - y, Math.ceil(rect.height))) };
+    const right = Math.min(viewport.width, Math.ceil(rect.x + rect.width));
+    const bottom = Math.min(viewport.height, Math.ceil(rect.y + rect.height));
+    const width = right - x, height = bottom - y;
+    if (width <= 0 || height <= 0) throw new Error(`Target ${describeTarget(target)} is outside the viewport.`);
+    clip = { x, y, width, height };
   }
   let outlined = 0;
   if (outline) outlined = await callAgent(page, "outline", true);
