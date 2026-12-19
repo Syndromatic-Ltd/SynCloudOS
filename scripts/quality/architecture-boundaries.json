@@ -731,7 +731,8 @@
           "src/SynCloudOS/Testing/settlementTypes.ts",
           "src/SynCloudOS/AnimationFX/scopedAnimationFrames.ts",
           "src/SynCloudOS/Resources/frameworkAssets.ts",
-          "src/SynCloudOS/SystemUI/alertCenter.ts"
+          "src/SynCloudOS/SystemUI/alertCenter.ts",
+          "src/SynCloudOS/WindowServer/index.ts"
         ],
         "app-sdk": [
           "src/SynCloudOS/AppSDK/runtimeContracts.ts",
@@ -747,6 +748,8 @@
           "src/NSE/public/controls.ts",
           "src/NSE/Typography/index.ts",
           "src/NSE/Typography/NSEFontManager.ts",
+          "src/NSE/Core/NSECoreView.ts",
+          "src/NSE/Core/index.ts",
           "src/NSE/applicationHostInterop.ts"
         ],
         "runtime-host-seams": [
@@ -902,7 +905,8 @@
         "runtime": [
           "src/SynCloudOS/SynCloudOS.ts",
           "src/SynCloudOS/Models/index.ts",
-          "src/SynCloudOS/nseRuntimeContracts.ts"
+          "src/SynCloudOS/nseRuntimeContracts.ts",
+          "src/SynCloudOS/WindowServer/index.ts"
         ],
         "bundle-identity": [
           "src/SynCloudOS/Identity/bundleIdentifier.mjs",

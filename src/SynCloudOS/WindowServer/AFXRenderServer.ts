@@ -50,6 +50,7 @@ export class AFXRenderServer {
   readonly input: BrowserEventRouter | null;
   readonly accessibility: NSEAccessibilityHost;
   #pendingCommands: AFXRenderCommand[] = [];
+  #afterCommitCallbacks: Array<() => void> = [];
   #transactionDepth = 0;
   #disposed = false;
 
@@ -96,14 +97,31 @@ export class AFXRenderServer {
     }
   }
 
+  /** Run `callback` immediately if no transaction is open, or right after the outermost transaction submits. */
+  afterCommit(callback: () => void): void {
+    if (this.#disposed) return;
+    if (this.#transactionDepth === 0 && this.#pendingCommands.length === 0) {
+      callback();
+      return;
+    }
+    this.#afterCommitCallbacks.push(callback);
+  }
+
   /** Commit the current batch; when outermost depth reaches 0, dispatches one monotonic AFXTransaction. */
   commitTransaction(timestampMs = 0): AFXTransaction | null {
     if (this.#transactionDepth > 0) this.#transactionDepth -= 1;
-    if (this.#transactionDepth > 0 || this.#pendingCommands.length === 0) return null;
-    const commands = this.#pendingCommands;
-    this.#pendingCommands = [];
-    const tx = this.allocator.createTransaction(commands, timestampMs);
-    this.submit(tx);
+    if (this.#transactionDepth > 0) return null;
+    let tx: AFXTransaction | null = null;
+    if (this.#pendingCommands.length > 0) {
+      const commands = this.#pendingCommands;
+      this.#pendingCommands = [];
+      tx = this.allocator.createTransaction(commands, timestampMs);
+      this.submit(tx);
+    }
+    if (this.#afterCommitCallbacks.length > 0) {
+      const callbacks = this.#afterCommitCallbacks.splice(0);
+      for (let i = 0; i < callbacks.length; i += 1) callbacks[i]!();
+    }
     return tx;
   }
 

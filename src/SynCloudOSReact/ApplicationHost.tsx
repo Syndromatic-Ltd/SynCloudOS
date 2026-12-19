@@ -119,20 +119,30 @@ export function ApplicationHost({ applicationId, authentication, home, mountNoti
   const gateSnapshot = useMemo(() => ({ statechart, loginServices, application: { routePath } }), [loginServices, routePath, statechart]);
   const error = latest ? applicationRecoveryError(latest) : null;
   const browserWindow = runtime.environment.browser.getWindow();
-  const windowSnapshot = useSyncExternalStore(runtime.windows.subscribe, runtime.windows.snapshot, runtime.windows.snapshot);
-  const mainWindow = useMemo(() => runtime.windows.list({ applicationId }).find(({ record }) =>
-    record.role === "standard" && record.documentId === null && record.state === "open"),
-    [applicationId, runtime, windowSnapshot]);
-  const inStage = mainWindow && (mainWindow.record.fullScreen === "on" || mainWindow.record.fullScreen === "exiting");
+  const stageWindowKey = useSyncExternalStore(
+    runtime.windows.subscribe,
+    useCallback(() => {
+      const w = runtime.windows.list({ applicationId }).find(({ record }) =>
+        record.role === "standard" && record.documentId === null && record.state === "open"
+        && (record.fullScreen === "on" || record.fullScreen === "exiting"));
+      return w ? `${w.id}\0${w.record.title}` : "";
+    }, [applicationId, runtime]),
+    () => "",
+  );
+  const stageWindow = useMemo(() => {
+    if (!stageWindowKey) return null;
+    const sep = stageWindowKey.indexOf("\0");
+    return { id: stageWindowKey.slice(0, sep), title: stageWindowKey.slice(sep + 1) };
+  }, [stageWindowKey]);
   return <>
     <WindowPresentationContent>
-      {mounted && inStage && app ? <section data-syncloudos-application-host={applicationId}
+      {mounted && stageWindow && app ? <section data-syncloudos-application-host={applicationId}
         hidden={!presented && !behindAnotherApplication} inert={!presented ? true : undefined}
         aria-hidden={behindAnotherApplication ? true : undefined} aria-label={appName}
         className="webspring-apps-container" style={{ position: "fixed", inset: 0, margin: 0 }}>
         <WSStageWindowHost windowContentRegistry={renderers} app={app} lifecycle={state ?? "registered"} standalone
-          stage={{ id: mainWindow.id, windowId: mainWindow.id, appId: applicationId,
-            title: mainWindow.record.title, isFocused: presented, zIndex: 1 }} />
+          stage={{ id: stageWindow.id, windowId: stageWindow.id, appId: applicationId,
+            title: stageWindow.title, isFocused: presented, zIndex: 1 }} />
       </section> : null}
       <SystemPanelsLayer windowContentRegistry={renderers} />
       <WindowLayer contentRegistry={renderers} />

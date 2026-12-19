@@ -239,8 +239,22 @@ export function RubberBandProvider({
       state.timer = view.setTimeout(() => settle(state), settleDelay);
     };
 
+    let lastWheelTarget: EventTarget | null = null;
+    let lastWheelScrollable: HTMLElement | null = null;
+    let lastWheelAt = 0;
+
     const handleWheel = (event: WheelEvent) => {
-      const element = findScrollable(event.target);
+      const now = getNow(view);
+      let element: HTMLElement | null;
+      // Reuse the resolved scroll container for rapid wheel bursts on the same target (avoids repeated getComputedStyle walks).
+      if (event.target === lastWheelTarget && now - lastWheelAt < 250 && (!lastWheelScrollable || lastWheelScrollable.isConnected)) {
+        element = lastWheelScrollable;
+      } else {
+        element = findScrollable(event.target);
+        lastWheelTarget = event.target;
+        lastWheelScrollable = element;
+      }
+      lastWheelAt = now;
       if (!element) return;
       if (step(element, event.deltaY)) {
         event.preventDefault();
@@ -248,41 +262,55 @@ export function RubberBandProvider({
       }
     };
 
-    // Touch: track the finger's element + last position and feed its drag through the same step.
+    // Touch: lazily attach non-passive touchmove ONLY while a finger is actively dragging
+    // an eligible scrollable container (zero global non-passive touchmove listener at rest).
     let touched: HTMLElement | null = null;
     let lastTouch = 0;
-    const handleTouchStart = (event: TouchEvent) => {
-      touched = event.touches.length === 1 ? findScrollable(event.target) : null;
-      if (touched) {
-        lastTouch = event.touches[0].clientY;
-        states.get(touched)?.tracker.reset();
-      }
-    };
+    let touchMoveAttached = false;
+    const opts = { passive: false, capture: true } as AddEventListenerOptions;
+    const passiveOpts = { passive: true, capture: true } as AddEventListenerOptions;
+
     const handleTouchMove = (event: TouchEvent) => {
       if (!touched || event.touches.length !== 1) return;
-      const y = event.touches[0].clientY;
+      const y = event.touches[0]!.clientY;
       const delta = lastTouch - y;
       lastTouch = y;
       if (step(touched, delta)) event.preventDefault();
     };
+    const detachTouchMove = () => {
+      if (!touchMoveAttached) return;
+      touchMoveAttached = false;
+      doc.removeEventListener("touchmove", handleTouchMove, { capture: true } as EventListenerOptions);
+    };
+    const handleTouchStart = (event: TouchEvent) => {
+      touched = event.touches.length === 1 ? findScrollable(event.target) : null;
+      if (touched) {
+        lastTouch = event.touches[0]!.clientY;
+        states.get(touched)?.tracker.reset();
+        if (!touchMoveAttached) {
+          touchMoveAttached = true;
+          doc.addEventListener("touchmove", handleTouchMove, opts);
+        }
+      } else {
+        detachTouchMove();
+      }
+    };
     const endTouch = () => {
+      detachTouchMove();
       if (!touched) return;
       const state = states.get(touched);
       if (state) settle(state);
       touched = null;
     };
 
-    const opts = { passive: false, capture: true } as AddEventListenerOptions;
-    const passiveOpts = { passive: true, capture: true } as AddEventListenerOptions;
     doc.addEventListener("wheel", handleWheel, opts);
     doc.addEventListener("touchstart", handleTouchStart, passiveOpts);
-    doc.addEventListener("touchmove", handleTouchMove, opts);
     doc.addEventListener("touchend", endTouch, passiveOpts);
     doc.addEventListener("touchcancel", endTouch, passiveOpts);
     return () => {
       doc.removeEventListener("wheel", handleWheel, { capture: true } as EventListenerOptions);
       doc.removeEventListener("touchstart", handleTouchStart, { capture: true } as EventListenerOptions);
-      doc.removeEventListener("touchmove", handleTouchMove, { capture: true } as EventListenerOptions);
+      detachTouchMove();
       doc.removeEventListener("touchend", endTouch, { capture: true } as EventListenerOptions);
       doc.removeEventListener("touchcancel", endTouch, { capture: true } as EventListenerOptions);
       for (const state of active) clearBounce(state);

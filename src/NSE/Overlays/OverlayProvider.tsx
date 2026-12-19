@@ -191,19 +191,34 @@ export function OverlayProvider({
     const browserWindow = runtime.environment.browser.getWindow();
     const MutationObserverConstructor = (browserWindow as BrowserWindowWithMutationObserver | null)?.MutationObserver;
     if (!document?.documentElement || !MutationObserverConstructor) return;
-    const observer = new MutationObserverConstructor(() => {
-      for (const id of manager.getSnapshot().orderedIds) {
-        const registration = manager.getRegistration(id);
-        if (!registration) continue;
-        // Only overlays that are positioned against their anchor go with it; a
-        // modal sheet keeps its anchor solely as a focus-return origin.
-        if (registration.anchor && !registration.anchor.isConnected && registration.dismissOn.has("anchor-removed")) {
-          manager.dismissBranch(registration.id, "anchor-removed");
-        }
+    let observer: MutationObserverPort | null = null;
+    const syncObserver = () => {
+      const hasOpenOverlays = manager.getSnapshot().orderedIds.length > 0;
+      if (hasOpenOverlays && !observer) {
+        observer = new MutationObserverConstructor(() => {
+          for (const id of manager.getSnapshot().orderedIds) {
+            const registration = manager.getRegistration(id);
+            if (!registration) continue;
+            // Only overlays that are positioned against their anchor go with it; a
+            // modal sheet keeps its anchor solely as a focus-return origin.
+            if (registration.anchor && !registration.anchor.isConnected && registration.dismissOn.has("anchor-removed")) {
+              manager.dismissBranch(registration.id, "anchor-removed");
+            }
+          }
+        });
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+      } else if (!hasOpenOverlays && observer) {
+        observer.disconnect();
+        observer = null;
       }
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    };
+    const unsubscribe = manager.subscribe(syncObserver);
+    syncObserver();
+    return () => {
+      unsubscribe();
+      observer?.disconnect();
+      observer = null;
+    };
   }, [manager, runtime]);
 
   const contextValue = useMemo<InternalNSEOverlayProviderContextValue>(() => ({

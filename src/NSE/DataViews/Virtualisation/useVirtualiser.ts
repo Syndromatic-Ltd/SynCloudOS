@@ -44,14 +44,30 @@ export function useVirtualiser(options: VirtualiserHookOptions): Virtualiser {
       const start = options.axis === "block" ? node.scrollTop : node.scrollLeft;
       const measured = options.axis === "block" ? node.clientHeight : node.clientWidth;
       const size = Math.max(0, (measured > 0 ? measured : options.viewportSize ?? 0) - (options.viewportInsetEnd ?? 0));
-      setViewport((current) => current.start === start && current.size === size ? current : { start, size });
+      setViewport((current) => {
+        if (current.start === start && current.size === size) return current;
+        // Skip React re-render if the scrolled pixel delta leaves both visible and rendered ranges identical.
+        if (current.size === size && sizeIndex.count > 0) {
+          const prevRange = computeVirtualRangeFromIndex({ viewportStart: current.start, viewportSize: size, overscan: options.overscan, retainedIndices: options.retainedIndices }, sizeIndex);
+          const nextRange = computeVirtualRangeFromIndex({ viewportStart: start, viewportSize: size, overscan: options.overscan, retainedIndices: options.retainedIndices }, sizeIndex);
+          if (
+            prevRange.visible.start === nextRange.visible.start &&
+            prevRange.visible.length === nextRange.visible.length &&
+            prevRange.rendered.length === nextRange.rendered.length &&
+            prevRange.rendered.every((r, i) => r.start === nextRange.rendered[i]!.start && r.length === nextRange.rendered[i]!.length)
+          ) {
+            return current;
+          }
+        }
+        return { start, size };
+      });
     };
     readViewport();
     node.addEventListener("scroll", readViewport, { passive: true });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(readViewport);
     observer?.observe(node);
     return () => { node.removeEventListener("scroll", readViewport); observer?.disconnect(); };
-  }, [attachedViewport, options.axis, options.viewportInsetEnd, options.viewportRef, options.viewportSize]);
+  }, [attachedViewport, options.axis, options.overscan, options.retainedIndices, options.viewportInsetEnd, options.viewportRef, options.viewportSize, sizeIndex]);
 
   const range = useMemo(() => computeVirtualRangeFromIndex({
     viewportStart: viewportNode ? viewport.start : options.viewportStart ?? viewport.start,

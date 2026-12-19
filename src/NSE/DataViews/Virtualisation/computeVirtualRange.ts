@@ -76,6 +76,7 @@ export class VirtualSizeIndex {
 
   startAt(index: number): number {
     if (!Number.isSafeInteger(index) || index < 0 || index > this.count) throw new RangeError("Virtual prefix index is outside the collection.");
+    if (this.#tree.size === 0) return finiteDerived(this.#defaultSize * index, "Virtual prefix geometry");
     let difference = 0;
     for (let cursor = index; cursor > 0; cursor -= cursor & -cursor) difference = finiteDifference(difference + (this.#tree.get(cursor) ?? 0), "Virtual prefix geometry");
     return finiteDerived(this.#defaultSize * index + difference, "Virtual prefix geometry");
@@ -103,7 +104,11 @@ export class VirtualSizeIndex {
 
   indexAtOffset(offset: number): number {
     if (this.count === 0) return 0;
-    const target = Math.min(Math.max(0, offset), this.totalSize);
+    const total = this.totalSize;
+    const target = Math.min(Math.max(0, offset), total);
+    if (this.#tree.size === 0 && this.#defaultSize > 0) {
+      return Math.min(this.count - 1, Math.floor(target / this.#defaultSize));
+    }
     let low = 0;
     let high = this.count;
     while (low < high) {
@@ -114,6 +119,10 @@ export class VirtualSizeIndex {
   }
 
   lowerBound(offset: number): number {
+    if (this.#tree.size === 0 && this.#defaultSize > 0) {
+      if (offset <= 0) return 0;
+      return Math.min(this.count, Math.ceil(offset / this.#defaultSize));
+    }
     let low = 0;
     let high = this.count;
     while (low < high) {

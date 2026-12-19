@@ -32,6 +32,53 @@ import type { SmoothSurfaceRequest, SmoothSurfaceResolvedOptions } from "./smoot
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
+// Bounded LRU cache of generated squircle SVG path + CSS clip-path strings.
+const smoothPathCache = new Map<string, { readonly path: string; readonly clipPath: string }>();
+function cachedSmoothGeometry(width: number, height: number, options: SmoothSurfaceResolvedOptions, optionsKey: string) {
+  const key = `${width}:${height}:${optionsKey}`;
+  const hit = smoothPathCache.get(key);
+  if (hit) return hit;
+  const path = generateSmoothSurfacePath(width, height, options);
+  const clipPath = generateSmoothSurfaceClipPath(width, height, options);
+  const entry = { path, clipPath };
+  if (smoothPathCache.size >= 256) {
+    const oldest = smoothPathCache.keys().next().value;
+    if (oldest !== undefined) smoothPathCache.delete(oldest);
+  }
+  smoothPathCache.set(key, entry);
+  return entry;
+}
+
+// Single shared ResizeObserver per document view instead of one ResizeObserver per SmoothSurface instance.
+const sharedResizeObservers = new WeakMap<Window, { observer: ResizeObserver; callbacks: WeakMap<Element, () => void> }>();
+function observeSmoothSurfaceResize(element: HTMLElement, callback: () => void): () => void {
+  const view = element.ownerDocument.defaultView;
+  if (!view || typeof view.ResizeObserver === "undefined") {
+    if (typeof window !== "undefined") {
+      window.addEventListener("resize", callback);
+      return () => window.removeEventListener("resize", callback);
+    }
+    return () => undefined;
+  }
+  let entry = sharedResizeObservers.get(view);
+  if (!entry) {
+    const callbacks = new WeakMap<Element, () => void>();
+    const observer = new view.ResizeObserver((entries) => {
+      for (let i = 0; i < entries.length; i += 1) {
+        callbacks.get(entries[i]!.target)?.();
+      }
+    });
+    entry = { observer, callbacks };
+    sharedResizeObservers.set(view, entry);
+  }
+  entry.callbacks.set(element, callback);
+  entry.observer.observe(element);
+  return () => {
+    entry!.callbacks.delete(element);
+    entry!.observer.unobserve(element);
+  };
+}
+
 export interface SmoothSurfaceGeometry {
   width: number;
   height: number;
@@ -123,12 +170,19 @@ export function useSmoothSurface<T extends HTMLElement>(
       const currentOptions = optionsRef.current;
       if (width <= 0 || height <= 0 || currentOptions === false) return;
 
-      const path = generateSmoothSurfacePath(width, height, currentOptions);
-      const clipPath = generateSmoothSurfaceClipPath(width, height, currentOptions);
-      element.style.clipPath = clipPath;
-      element.style.setProperty("-webkit-clip-path", clipPath);
-      element.setAttribute("data-nse-smooth-surface-state", "ready");
-      setGeometry({ width, height, path, clipPath, ready: true });
+      const { path, clipPath } = cachedSmoothGeometry(width, height, currentOptions, optionsKey);
+      if (element.style.clipPath !== clipPath) {
+        element.style.clipPath = clipPath;
+        element.style.setProperty("-webkit-clip-path", clipPath);
+      }
+      if (element.getAttribute("data-nse-smooth-surface-state") !== "ready") {
+        element.setAttribute("data-nse-smooth-surface-state", "ready");
+      }
+      setGeometry((current) =>
+        current.ready && current.width === width && current.height === height && current.clipPath === clipPath
+          ? current
+          : { width, height, path, clipPath, ready: true }
+      );
     };
 
     const scheduleMeasure = () => {
@@ -139,20 +193,10 @@ export function useSmoothSurface<T extends HTMLElement>(
     element.setAttribute("data-nse-smooth-surface-state", "pending");
     scheduleMeasure();
 
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", scheduleMeasure);
-      return () => {
-        if (frameId !== 0) window.cancelAnimationFrame(frameId);
-        window.removeEventListener("resize", scheduleMeasure);
-      };
-    }
-
-    const resizeObserver = new ResizeObserver(scheduleMeasure);
-    resizeObserver.observe(element);
-
+    const unobserve = observeSmoothSurfaceResize(element, scheduleMeasure);
     return () => {
       if (frameId !== 0) window.cancelAnimationFrame(frameId);
-      resizeObserver.disconnect();
+      unobserve();
     };
   }, [element, optionsKey]);
 

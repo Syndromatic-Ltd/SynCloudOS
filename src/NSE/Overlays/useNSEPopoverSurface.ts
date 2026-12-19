@@ -32,9 +32,9 @@ export function useNSEPopoverSurface(surface: HTMLElement | null, arrow: HTMLEle
     const resize = view?.ResizeObserver ? new view.ResizeObserver(update) : null;
     resize?.observe(surface);
     const mutation = view?.MutationObserver ? new view.MutationObserver(update) : null;
-    if (content) mutation?.observe(content, { childList: true, subtree: true, attributes: true });
+    if (content) mutation?.observe(content, { childList: true, subtree: true });
     return () => { resize?.disconnect(); mutation?.disconnect(); };
-  });
+  }, [arrow, enabled, surface]);
 
   // presentAsPopover disposes its controller on dismissal. Preserve its last
   // painted DOM for the short exit, as attached window sheets do. This copy
@@ -64,15 +64,33 @@ export function useNSEPopoverSurface(surface: HTMLElement | null, arrow: HTMLEle
       });
       paintedSurface.current = snapshot;
     };
+    let captureFrame: number | null = null;
+    const view = surface.ownerDocument.defaultView;
+    const scheduleCapture = () => {
+      if (captureFrame !== null) return;
+      if (view && typeof view.requestAnimationFrame === "function") {
+        captureFrame = view.requestAnimationFrame(() => {
+          captureFrame = null;
+          capture();
+        });
+      } else {
+        capture();
+      }
+    };
     capture();
-    const Observer = surface.ownerDocument.defaultView?.MutationObserver;
-    const observer = Observer ? new Observer(capture) : null;
-    observer?.observe(surface, { childList: true, subtree: true, attributes: true, characterData: true });
-    surface.addEventListener("input", capture, true);
+    const Observer = view?.MutationObserver;
+    const observer = Observer ? new Observer(scheduleCapture) : null;
+    // Observe structural/text changes only (not every hover/focus attribute) and coalesce to <= 1 clone per frame.
+    observer?.observe(surface, { childList: true, subtree: true, characterData: true });
+    surface.addEventListener("input", scheduleCapture, true);
     const portal = surface.closest<HTMLElement>("[data-nse-overlay-portal-host]");
     return () => {
+      if (captureFrame !== null && view && typeof view.cancelAnimationFrame === "function") {
+        view.cancelAnimationFrame(captureFrame);
+        captureFrame = null;
+      }
       observer?.disconnect();
-      surface.removeEventListener("input", capture, true);
+      surface.removeEventListener("input", scheduleCapture, true);
       queueMicrotask(() => {
         if (!snapshot || !isOpen.current || surface.isConnected || runtime.signal.aborted) return;
         if (!portal?.isConnected) return;
