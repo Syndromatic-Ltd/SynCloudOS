@@ -199,6 +199,25 @@ function scrollSample(
   );
 }
 const SPRING_SAMPLES = 120;
+const linearSpringCache = new Map<string, string>();
+
+function cachedLinearSpringEasing(timing: Extract<AFXAnimationTiming, { kind: "spring" }>, duration: number): string {
+  const key = `${timing.mass}:${timing.stiffness}:${timing.damping}:${duration}`;
+  const cached = linearSpringCache.get(key);
+  if (cached) return cached;
+  const fn = new AFXTimingFunction(timing);
+  const parts = new Array<string>(SPRING_SAMPLES + 1);
+  for (let index = 0; index <= SPRING_SAMPLES; index++) {
+    parts[index] = index === SPRING_SAMPLES ? "1" : String(Number(fn.sample(index / SPRING_SAMPLES, duration).toFixed(5)));
+  }
+  const easing = `linear(${parts.join(", ")})`;
+  if (linearSpringCache.size >= 256) {
+    const oldest = linearSpringCache.keys().next().value;
+    if (oldest !== undefined) linearSpringCache.delete(oldest);
+  }
+  linearSpringCache.set(key, easing);
+  return easing;
+}
 
 /** A spring whose values the adapter cannot interpolate itself (CSS strings
  * of different shapes, such as a transform list and `none`) plays as the
@@ -209,16 +228,14 @@ function nativeSpring(request: RuntimeAnimationRequest, linearEasing: boolean): 
   if (request.animations.some((animation) => animation.keyframes || animation.keyPath === "scrollPosition" || animation.keyPath === "frame")) return null;
   if (!request.animations.some((animation) =>
     typeof animation.from === "string" && typeof animation.to === "string" && !afxStringsInterpolate(animation.from, animation.to))) return null;
-  const timing = new AFXTimingFunction(request.timing);
-  const samples = Array.from({ length: SPRING_SAMPLES + 1 }, (_, index) =>
-    index === SPRING_SAMPLES ? 1 : Number(timing.sample(index / SPRING_SAMPLES, request.duration).toFixed(5)));
+  const easing = cachedLinearSpringEasing(request.timing, request.duration);
   const frame = (end: "from" | "to", offset: number) => Object.freeze(Object.fromEntries([
     ["offset", offset],
     ...request.animations.map((animation) => [animation.keyPath, animation[end]]),
   ]));
   return Object.freeze({
     keyframes: Object.freeze([frame("from", 0), frame("to", 1)]),
-    easing: `linear(${samples.join(", ")})`,
+    easing,
     scroll: null,
   });
 }
@@ -791,11 +808,29 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
   #replicationElement: SVGSVGElement | null = null;
   #projectiveReplicationElement: HTMLDivElement | null = null;
   #replicaMarkup = "";
+  #hadReplication = false;
   #presentationTime = 0;
-  // Children must retain recent presentation even before a replicator is attached.
-  readonly #replicatorHistory = new AFXPresentationHistory<
+  // Lazily allocated ONLY when this layer or an ancestor uses replication — saves
+  // 2,048 retained snapshots per animated layer on normal DOM trees.
+  #replicatorHistory: AFXPresentationHistory<
     Readonly<{ snapshot: AFXLayerSnapshot; contentMarkup: string }>
-  >({ window: 4, maximumSamples: 2048 });
+  > | null = null;
+  // Dirty-bit style cache: on 60fps transform/opacity frames, only the changed
+  // property is written to `element.style`, avoiding 20+ redundant Blink style dirtyings.
+  #layoutInitialised = false;
+  #appliedWidth = -1;
+  #appliedHeight = -1;
+  #appliedOpacity = "";
+  #appliedTransform = "";
+  #appliedVisibility = "";
+  #appliedBackface = "";
+  #appliedBg = "";
+  #appliedBorderWidth = -1;
+  #appliedBorderColor = "";
+  #appliedCornerKey = "";
+  #appliedCornerCurve = "";
+  #appliedShadow = "";
+  #appliedOverflow = "";
   readonly supportedContentKinds = Object.freeze([
     "image",
     "shape",
@@ -921,95 +956,171 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
       ))
       .toCSS();
   }
+  #needsReplicatorHistory(): boolean {
+    for (let cursor: BrowserAnimationLayerSurface | null = this; cursor; cursor = cursor.#parent) {
+      if (cursor.#snapshot?.replication || cursor.#observers.size > 0) return true;
+    }
+    return false;
+  }
   apply(snapshot: AFXLayerSnapshot, presentationTime = this.#presentationTime): void {
     if (this.#disposed) throw new Error("Layer surface is disposed.");
     if (!Number.isFinite(presentationTime))
       throw new RangeError("Layer presentation time must be finite.");
     if (presentationTime < this.#presentationTime)
-      this.#replicatorHistory.clear();
+      this.#replicatorHistory?.clear();
     this.#snapshot = snapshot;
     const { bounds, position, anchorPoint, transform, values } = snapshot;
     const style = this.#element.style;
-    if (this.#layout === "layer") {
-      style.position = "absolute";
-      style.left = "0px";
-      style.top = "0px";
-      style.width = `${bounds.width}px`;
-      style.height = `${bounds.height}px`;
-    }
-    style.transformOrigin = "0 0";
-    style.opacity = String(snapshot.opacity);
-    style.transform = snapshot.inheritedTransform
-      .multiply(
-        AFXTransform3D.translation(position.x, position.y, snapshot.zPosition),
-      )
-      .multiply(transform)
-      .multiply(
-        AFXTransform3D.translation(
-          -anchorPoint.x * bounds.width,
-          -anchorPoint.y * bounds.height,
-          -snapshot.anchorPointZ,
-        ),
-      )
-      .toCSS();
-    for (const [native, transform] of this.#compositorTransforms) {
-      const from = this.#projectCompositorTransform(snapshot, transform.from);
-      const to = this.#projectCompositorTransform(snapshot, transform.to);
-      if (from === transform.projectedFrom && to === transform.projectedTo) continue;
-      try {
-        (native.effect as KeyframeEffect).setKeyframes([{ transform: from }, { transform: to }]);
-      } catch {
-        this.#compositorTransforms.delete(native);
-        this.#compositorAnimations.delete(native);
-        transform.onUnsupported?.();
-        native.cancel();
-        continue;
+    if (!this.#layoutInitialised) {
+      this.#layoutInitialised = true;
+      if (this.#layout === "layer") {
+        style.position = "absolute";
+        style.left = "0px";
+        style.top = "0px";
+        style.boxSizing = "border-box";
       }
-      transform.projectedFrom = from;
-      transform.projectedTo = to;
+      style.transformOrigin = "0 0";
+      // Only true AFX layer hierarchies need preserve-3d; flat CSS-layout DOM
+      // elements stamped with preserve-3d trigger broken 3D BSP sorting and GPU
+      // tile corruption on mobile Chromium/Adreno compositors.
+      style.transformStyle = this.#layout === "layer" ? "preserve-3d" : "flat";
+      style.borderStyle = "solid";
     }
-    // Only true AFX layer hierarchies need preserve-3d; flat CSS-layout DOM
-    // elements stamped with preserve-3d trigger broken 3D BSP sorting and GPU
-    // tile corruption on mobile Chromium/Adreno compositors.
-    style.transformStyle = this.#layout === "layer" ? "preserve-3d" : "flat";
-    style.visibility = snapshot.style.hidden ? "hidden" : "visible";
-    style.backfaceVisibility = snapshot.style.doubleSided
-      ? "visible"
-      : "hidden";
-    style.backgroundColor = snapshot.style.backgroundColour?.toCSS() ?? "";
-    style.borderStyle = "solid";
-    style.borderWidth = `${snapshot.style.borderWidth}px`;
-    style.borderColor = snapshot.style.borderColour?.toCSS() ?? "transparent";
-    if (this.#layout === "layer") style.boxSizing = "border-box";
+    if (this.#layout === "layer") {
+      if (bounds.width !== this.#appliedWidth) {
+        this.#appliedWidth = bounds.width;
+        style.width = `${bounds.width}px`;
+      }
+      if (bounds.height !== this.#appliedHeight) {
+        this.#appliedHeight = bounds.height;
+        style.height = `${bounds.height}px`;
+      }
+    }
+    const opacityStr = String(snapshot.opacity);
+    if (opacityStr !== this.#appliedOpacity) {
+      this.#appliedOpacity = opacityStr;
+      style.opacity = opacityStr;
+    }
+    // Inline column-major M = inherited * T(pos) * transform * T(-anchor) with zero AFXTransform3D allocations.
+    const ih = snapshot.inheritedTransform.values;
+    const tm = transform.values;
+    const px = position.x, py = position.y, pz = snapshot.zPosition;
+    const ax = -anchorPoint.x * bounds.width, ay = -anchorPoint.y * bounds.height, az = -snapshot.anchorPointZ;
+    // Step 1: A = inherited * T(px, py, pz)
+    const a0 = ih[0]!, a1 = ih[1]!, a2 = ih[2]!, a3 = ih[3]!;
+    const a4 = ih[4]!, a5 = ih[5]!, a6 = ih[6]!, a7 = ih[7]!;
+    const a8 = ih[8]!, a9 = ih[9]!, a10 = ih[10]!, a11 = ih[11]!;
+    const a12 = a0 * px + a4 * py + a8 * pz + ih[12]!;
+    const a13 = a1 * px + a5 * py + a9 * pz + ih[13]!;
+    const a14 = a2 * px + a6 * py + a10 * pz + ih[14]!;
+    const a15 = a3 * px + a7 * py + a11 * pz + ih[15]!;
+    // Step 2: B = A * tm
+    const t0 = tm[0]!, t1 = tm[1]!, t2 = tm[2]!, t3 = tm[3]!;
+    const t4 = tm[4]!, t5 = tm[5]!, t6 = tm[6]!, t7 = tm[7]!;
+    const t8 = tm[8]!, t9 = tm[9]!, t10 = tm[10]!, t11 = tm[11]!;
+    const t12 = tm[12]!, t13 = tm[13]!, t14 = tm[14]!, t15 = tm[15]!;
+    const b0 = a0 * t0 + a4 * t1 + a8 * t2 + a12 * t3;
+    const b1 = a1 * t0 + a5 * t1 + a9 * t2 + a13 * t3;
+    const b2 = a2 * t0 + a6 * t1 + a10 * t2 + a14 * t3;
+    const b3 = a3 * t0 + a7 * t1 + a11 * t2 + a15 * t3;
+    const b4 = a0 * t4 + a4 * t5 + a8 * t6 + a12 * t7;
+    const b5 = a1 * t4 + a5 * t5 + a9 * t6 + a13 * t7;
+    const b6 = a2 * t4 + a6 * t5 + a10 * t6 + a14 * t7;
+    const b7 = a3 * t4 + a7 * t5 + a11 * t6 + a15 * t7;
+    const b8 = a0 * t8 + a4 * t9 + a8 * t10 + a12 * t11;
+    const b9 = a1 * t8 + a5 * t9 + a9 * t10 + a13 * t11;
+    const b10 = a2 * t8 + a6 * t9 + a10 * t10 + a14 * t11;
+    const b11 = a3 * t8 + a7 * t9 + a11 * t10 + a15 * t11;
+    const b12 = a0 * t12 + a4 * t13 + a8 * t14 + a12 * t15;
+    const b13 = a1 * t12 + a5 * t13 + a9 * t14 + a13 * t15;
+    const b14 = a2 * t12 + a6 * t13 + a10 * t14 + a14 * t15;
+    const b15 = a3 * t12 + a7 * t13 + a11 * t14 + a15 * t15;
+    // Step 3: C = B * T(ax, ay, az)
+    const c12 = b0 * ax + b4 * ay + b8 * az + b12;
+    const c13 = b1 * ax + b5 * ay + b9 * az + b13;
+    const c14 = b2 * ax + b6 * ay + b10 * az + b14;
+    const c15 = b3 * ax + b7 * ay + b11 * az + b15;
+    const transformStr = `matrix3d(${b0},${b1},${b2},${b3},${b4},${b5},${b6},${b7},${b8},${b9},${b10},${b11},${c12},${c13},${c14},${c15})`;
+    if (transformStr !== this.#appliedTransform) {
+      this.#appliedTransform = transformStr;
+      style.transform = transformStr;
+    }
+    if (this.#compositorTransforms.size > 0) {
+      for (const [native, compTransform] of this.#compositorTransforms) {
+        const from = this.#projectCompositorTransform(snapshot, compTransform.from);
+        const to = this.#projectCompositorTransform(snapshot, compTransform.to);
+        if (from === compTransform.projectedFrom && to === compTransform.projectedTo) continue;
+        try {
+          (native.effect as KeyframeEffect).setKeyframes([{ transform: from }, { transform: to }]);
+        } catch {
+          this.#compositorTransforms.delete(native);
+          this.#compositorAnimations.delete(native);
+          compTransform.onUnsupported?.();
+          native.cancel();
+          continue;
+        }
+        compTransform.projectedFrom = from;
+        compTransform.projectedTo = to;
+      }
+    }
+    const vis = snapshot.style.hidden ? "hidden" : "visible";
+    if (vis !== this.#appliedVisibility) { this.#appliedVisibility = vis; style.visibility = vis; }
+    const bf = snapshot.style.doubleSided ? "visible" : "hidden";
+    if (bf !== this.#appliedBackface) { this.#appliedBackface = bf; style.backfaceVisibility = bf; }
+    const bg = snapshot.style.backgroundColour?.toCSS() ?? "";
+    if (bg !== this.#appliedBg) { this.#appliedBg = bg; style.backgroundColor = bg; }
+    if (snapshot.style.borderWidth !== this.#appliedBorderWidth) {
+      this.#appliedBorderWidth = snapshot.style.borderWidth;
+      style.borderWidth = `${snapshot.style.borderWidth}px`;
+    }
+    const bc = snapshot.style.borderColour?.toCSS() ?? "transparent";
+    if (bc !== this.#appliedBorderColor) { this.#appliedBorderColor = bc; style.borderColor = bc; }
+    const cr = snapshot.style.cornerRadius;
     const corners = snapshot.style.maskedCorners;
-    style.borderTopLeftRadius = `${corners.includes("top-left") ? snapshot.style.cornerRadius : 0}px`;
-    style.borderTopRightRadius = `${corners.includes("top-right") ? snapshot.style.cornerRadius : 0}px`;
-    style.borderBottomLeftRadius = `${corners.includes("bottom-left") ? snapshot.style.cornerRadius : 0}px`;
-    style.borderBottomRightRadius = `${corners.includes("bottom-right") ? snapshot.style.cornerRadius : 0}px`;
-    style.setProperty("corner-shape", snapshot.style.cornerCurve === "continuous" ? "squircle" : "round");
+    const cornerKey = cr === 0 ? "0" : `${cr}:${corners.join(",")}`;
+    if (cornerKey !== this.#appliedCornerKey) {
+      this.#appliedCornerKey = cornerKey;
+      style.borderTopLeftRadius = `${corners.includes("top-left") ? cr : 0}px`;
+      style.borderTopRightRadius = `${corners.includes("top-right") ? cr : 0}px`;
+      style.borderBottomLeftRadius = `${corners.includes("bottom-left") ? cr : 0}px`;
+      style.borderBottomRightRadius = `${corners.includes("bottom-right") ? cr : 0}px`;
+    }
+    const curve = snapshot.style.cornerCurve === "continuous" ? "squircle" : "round";
+    if (curve !== this.#appliedCornerCurve) {
+      this.#appliedCornerCurve = curve;
+      style.setProperty("corner-shape", curve);
+    }
     const shadow = snapshot.style.shadowColour;
-    style.boxShadow =
-      shadow && snapshot.style.shadowOpacity > 0
-        ? `${snapshot.style.shadowOffset.x}px ${snapshot.style.shadowOffset.y}px ${snapshot.style.shadowRadius}px ${shadow.withAlpha(shadow.components.a * snapshot.style.shadowOpacity).toCSS()}`
-        : "none";
-    style.overflow = snapshot.clipsToBounds ? "hidden" : "visible";
+    const shadowStr = shadow && snapshot.style.shadowOpacity > 0
+      ? `${snapshot.style.shadowOffset.x}px ${snapshot.style.shadowOffset.y}px ${snapshot.style.shadowRadius}px ${shadow.withAlpha(shadow.components.a * snapshot.style.shadowOpacity).toCSS()}`
+      : "none";
+    if (shadowStr !== this.#appliedShadow) { this.#appliedShadow = shadowStr; style.boxShadow = shadowStr; }
+    const ov = snapshot.clipsToBounds ? "hidden" : "visible";
+    if (ov !== this.#appliedOverflow) { this.#appliedOverflow = ov; style.overflow = ov; }
     for (const [key, value] of Object.entries(values)) {
       if (key === "scrollPosition" && typeof value === "object" && "x" in value && "y" in value) {
         this.#element.scrollLeft = Number(value.x);
         this.#element.scrollTop = Number(value.y);
-      } else if (["opacity", "backgroundColour", "boxShadow"].includes(key)) {
-        const cssKey = key === "backgroundColour" ? "backgroundColor" : key;
-        (style as unknown as Record<string, string>)[cssKey] = String(value);
+      } else if (key === "opacity" || key === "backgroundColour" || key === "boxShadow") {
+        const strVal = String(value);
+        if (key === "opacity" && strVal !== this.#appliedOpacity) { this.#appliedOpacity = strVal; style.opacity = strVal; }
+        else if (key === "backgroundColour" && strVal !== this.#appliedBg) { this.#appliedBg = strVal; style.backgroundColor = strVal; }
+        else if (key === "boxShadow" && strVal !== this.#appliedShadow) { this.#appliedShadow = strVal; style.boxShadow = strVal; }
       }
     }
     this.#applyContent();
-    this.#applyMask();
+    if (this.#mask) this.#applyMask();
     this.#presentationTime = presentationTime;
-    this.#replicatorHistory.record(
-      presentationTime,
-      Object.freeze({ snapshot, contentMarkup: this.#contentMarkup }),
-    );
-    this.#notifyMaskChange(presentationTime);
+    if (this.#needsReplicatorHistory()) {
+      this.#replicatorHistory ??= new AFXPresentationHistory({ window: 4, maximumSamples: 2048 });
+      this.#replicatorHistory.record(
+        presentationTime,
+        Object.freeze({ snapshot, contentMarkup: this.#contentMarkup }),
+      );
+      this.#notifyMaskChange(presentationTime);
+    } else if (this.#hadReplication || snapshot.replication) {
+      this.#notifyMaskChange(presentationTime);
+    }
   }
   #applyContent() {
     const snapshot = this.#snapshot;
@@ -1189,6 +1300,8 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
   #applyReplication(presentationTime = this.#presentationTime) {
     const snapshot = this.#snapshot;
     if (!snapshot?.replication) {
+      if (!this.#hadReplication) return;
+      this.#hadReplication = false;
       if (this.#replicationElement) {
         this.#replicationElement.remove();
         this.#replicationElement = null;
@@ -1198,10 +1311,14 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
         this.#projectiveReplicationElement = null;
       }
       this.#replicaMarkup = "";
-      for (const child of this.#children)
-        child.#element.style.opacity = String(child.#snapshot?.opacity ?? 1);
+      for (const child of this.#children) {
+        const op = String(child.#snapshot?.opacity ?? 1);
+        child.#appliedOpacity = op;
+        child.#element.style.opacity = op;
+      }
       return;
     }
+    this.#hadReplication = true;
     this.#replicationWork();
     for (const child of this.#children) child.#assertReplicable();
     const sources = Array.from(
@@ -1322,7 +1439,7 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
   ): string {
     if (++budget.count > 256)
       throw new RangeError("Projective replication exceeds 256 owned layers.");
-    const historical = this.#replicatorHistory.at(presentationTime);
+    const historical = this.#replicatorHistory?.at(presentationTime);
     const snapshot = historical?.snapshot ?? this.#snapshot;
     if (!snapshot || snapshot.style.hidden) return "";
     if (snapshot.replication)
@@ -1382,7 +1499,7 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
       throw new RangeError("Alpha-mask projection exceeds 256 layers.");
     const historical = presentationTime === undefined
       ? null
-      : this.#replicatorHistory.at(presentationTime);
+      : this.#replicatorHistory?.at(presentationTime);
     const snapshot = historical?.snapshot ?? this.#snapshot;
     if (!snapshot || snapshot.style.hidden) return "";
 

@@ -10,7 +10,7 @@
 
 import { registerPlatformDispatchClosures } from "../../FX/DispatchFX/internal/pool/platformClosures";
 import { BrowserAFXWebGPURenderer, prewarmBrowserAFXWebGPU } from "./BrowserAFXWebGPURenderer";
-import { AFXRenderServerDecoder, type AFXRenderServerFrame } from "./afxRenderServerScene";
+import { AFXRenderServerDecoder, AFXRenderServerEncoder, type AFXRenderServerFrame } from "./afxRenderServerScene";
 import { afxRenderServerAttachClosureId, afxRenderServerStartClosureId } from "./afxRenderServerClosures";
 
 registerPlatformDispatchClosures({
@@ -27,7 +27,11 @@ registerPlatformDispatchClosures({
     let open = true;
     void state.device.lost.then(() => { if (open) port.postMessage({ kind: "lost" }); });
     port.onmessage = ({ data }: MessageEvent<AFXRenderServerFrame | { kind: "dispose" }>) => {
-      if (!open || !data || typeof data !== "object") return;
+      if (!data || typeof data !== "object") return;
+      if (!open) {
+        if (data.kind === "frame") AFXRenderServerEncoder.discard(data);
+        return;
+      }
       if (data.kind === "dispose") {
         open = false;
         renderer.dispose();
@@ -40,6 +44,7 @@ registerPlatformDispatchClosures({
         const presented = renderer.render(decoder.decode(data));
         port.postMessage({ kind: presented ? "presented" : "lost" });
       } catch (error) {
+        AFXRenderServerEncoder.discard(data);
         port.postMessage({ kind: "error", message: error instanceof Error ? error.message : String(error) });
       }
     };

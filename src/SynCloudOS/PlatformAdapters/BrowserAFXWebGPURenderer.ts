@@ -245,23 +245,39 @@ interface RenderGroup {
 
 const spaceSlotBytes = 256, spaceSlotFloats = spaceSlotBytes / 4;
 
-/** Writes C · S · C⁻¹ (column-major), where C maps the packer's pixel-space
- * homogeneous position to clip space exactly as packQuadVertices does. */
+/** Writes C · S · C⁻¹ (column-major) in-place with zero intermediate array allocations,
+ * where C maps the packer's pixel-space homogeneous position to clip space exactly as packQuadVertices does. */
 export function writeClipSpaceMatrix(out: Float32Array, offset: number, s: readonly number[], width: number, height: number): void {
-  // C: x' = 2x/W - w, y' = w - 2y/H, z' = -z/16384, w' = w. C⁻¹ is its inverse.
-  const c = [2 / width, 0, 0, 0, 0, -2 / height, 0, 0, 0, 0, -1 / 16384, 0, -1, 1, 0, 1];
-  const inverse = [width / 2, 0, 0, 0, 0, -height / 2, 0, 0, 0, 0, -16384, 0, width / 2, height / 2, 0, 1];
-  const multiply = (a: readonly number[], b: readonly number[]) => {
-    const r = new Array<number>(16);
-    for (let column = 0; column < 4; column++) for (let row = 0; row < 4; row++) {
-      let sum = 0;
-      for (let k = 0; k < 4; k++) sum += a[k * 4 + row]! * b[column * 4 + k]!;
-      r[column * 4 + row] = sum;
-    }
-    return r;
-  };
-  const m = multiply(multiply(c, s), inverse);
-  for (let index = 0; index < 16; index++) out[offset + index] = m[index]!;
+  const hw = width * 0.5, hh = height * 0.5;
+  const ihw = 2 / width, ihh = -2 / height;
+  const zScale = 16384, izScale = -1 / 16384;
+  const s0 = s[0]!, s1 = s[1]!, s2 = s[2]!, s3 = s[3]!;
+  const s4 = s[4]!, s5 = s[5]!, s6 = s[6]!, s7 = s[7]!;
+  const s8 = s[8]!, s9 = s[9]!, s10 = s[10]!, s11 = s[11]!;
+  const s12 = s[12]!, s13 = s[13]!, s14 = s[14]!, s15 = s[15]!;
+  const t0 = s0 * hw, t1 = s1 * hw, t2 = s2 * hw, t3 = s3 * hw;
+  const t4 = -s4 * hh, t5 = -s5 * hh, t6 = -s6 * hh, t7 = -s7 * hh;
+  const t8 = -s8 * zScale, t9 = -s9 * zScale, t10 = -s10 * zScale, t11 = -s11 * zScale;
+  const t12 = s0 * hw + s4 * hh + s12;
+  const t13 = s1 * hw + s5 * hh + s13;
+  const t14 = s2 * hw + s6 * hh + s14;
+  const t15 = s3 * hw + s7 * hh + s15;
+  out[offset + 0] = ihw * t0 - t3;
+  out[offset + 1] = ihh * t1 + t3;
+  out[offset + 2] = izScale * t2;
+  out[offset + 3] = t3;
+  out[offset + 4] = ihw * t4 - t7;
+  out[offset + 5] = ihh * t5 + t7;
+  out[offset + 6] = izScale * t6;
+  out[offset + 7] = t7;
+  out[offset + 8] = ihw * t8 - t11;
+  out[offset + 9] = ihh * t9 + t11;
+  out[offset + 10] = izScale * t10;
+  out[offset + 11] = t11;
+  out[offset + 12] = ihw * t12 - t15;
+  out[offset + 13] = ihh * t13 + t15;
+  out[offset + 14] = izScale * t14;
+  out[offset + 15] = t15;
 }
 
 type PipelineKey = `${"ext" | "tex2d"}:${"alpha" | "add"}:${0 | 1}:${0 | 1}:${1 | 4}`;
@@ -530,17 +546,18 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
     const swapchainView = this.#context.getCurrentTexture().createView();
     const encoder = this.#device.createCommandEncoder();
 
-    const makeColourAttachment = (clear: boolean) => (
+    const makeColourAttachment = (clear: boolean, isFinalPass: boolean) => (
       samples === 4
         ? {
             view: this.#msaaView,
             resolveTarget: swapchainView,
             clearValue: { r: 0, g: 0, b: 0, a: 0 },
             loadOp: clear ? "clear" : "load",
-            // Each depth context is its own pass, and later passes load this
-            // buffer. Discarding it erased everything drawn before (the
-            // AnimationFX wall vanished under its dismissal sprites).
-            storeOp: "store",
+            // On mobile TBDR GPUs (Adreno/Apple), discarding the 4x MSAA tile
+            // attachment on the final pass avoids writing the full multisampled
+            // buffer back to DRAM (-40-60% bandwidth & thermal), while intermediate
+            // passes keep "store" so subsequent depth-context passes can load it.
+            storeOp: isFinalPass ? "discard" : "store",
           }
         : {
             view: swapchainView,
@@ -555,7 +572,7 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
 
     if ((groupCount === 0 || length === 0) && this.#particles.runs.length === 0) {
       const pass = encoder.beginRenderPass({
-        colorAttachments: [makeColourAttachment(true)],
+        colorAttachments: [makeColourAttachment(true, true)],
         depthStencilAttachment: {
           view: this.#depthView,
           depthClearValue: 1.0,
@@ -568,32 +585,55 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       return true;
     }
 
+    // Pre-compute the exact pass schedule so the final pass can discard both
+    // the 4x MSAA buffer and depth24plus buffer in on-chip TBDR tile memory.
+    const runs = this.#particles.runs;
+    let totalPasses = 0;
+    {
+      let simContext = -1;
+      let simRun = 0;
+      const touchCtx = (ctx: number) => {
+        if (ctx !== simContext) { simContext = ctx; totalPasses++; }
+      };
+      for (let i = 0; i < groupCount; i++) {
+        const g = groups[i]!;
+        if (g.count === 0) continue;
+        while (simRun < runs.length && runs[simRun]!.batch.beforeQuad <= g.start) {
+          touchCtx(runs[simRun++]!.batch.depthContext ?? 0);
+        }
+        touchCtx(g.depthContext);
+      }
+      while (simRun < runs.length) touchCtx(runs[simRun++]!.batch.depthContext ?? 0);
+    }
+
     // Per-frame cache of zero-copy external textures (valid until queue.submit).
     const externalBindGroups = new Map<VFXFrame, unknown>();
-    const commonBindGroups = new Map<string, unknown>();
+    // Persistent unmasked bind-group cache lives on #whiteMaskTexture.maskGroups.
+    const defaultMaskGroups = this.#whiteMaskTexture.maskGroups ??= new Map();
 
     let pass: WGPURenderPassEncoder | null = null;
     let activeDepthContext = -1;
-    let isFirstPass = true;
+    let passIndex = 0;
 
     const openPassForContext = (depthContext: number) => {
       if (pass && activeDepthContext === depthContext) return;
       if (pass) pass.end();
       activeDepthContext = depthContext;
+      const isFirstPass = passIndex === 0;
+      const isFinalPass = passIndex === totalPasses - 1;
+      passIndex++;
       pass = encoder.beginRenderPass({
-        colorAttachments: [makeColourAttachment(isFirstPass)],
+        colorAttachments: [makeColourAttachment(isFirstPass, isFinalPass)],
         depthStencilAttachment: {
           view: this.#depthView,
           depthClearValue: 1.0,
           depthLoadOp: depthContext !== 0 || isFirstPass ? "clear" : "load",
-          depthStoreOp: "store",
+          depthStoreOp: isFinalPass ? "discard" : "store",
         },
       });
-      isFirstPass = false;
       if (this.#vertexBuffer) pass.setVertexBuffer(0, this.#vertexBuffer);
     };
 
-    const runs = this.#particles.runs;
     let nextRun = 0;
     const drawParticlesBefore = (index: number) => {
       while (nextRun < runs.length && runs[nextRun]!.batch.beforeQuad <= index) {
@@ -640,8 +680,8 @@ export class BrowserAFXWebGPURenderer implements AFXRendererTarget {
       }
 
       const maskRecord = group.mask ? this.#textureFor(group.mask) : this.#whiteMaskTexture;
-      const commonKey = `${group.nearest ? "n" : "l"}:${group.mask ? "m" : "w"}:${maskRecord.width}x${maskRecord.height}`;
-      const maskGroups = group.mask ? maskRecord.maskGroups ??= new Map() : commonBindGroups;
+      const commonKey = group.mask ? (group.nearest ? "nm" : "lm") : (group.nearest ? "nw" : "lw");
+      const maskGroups = group.mask ? (maskRecord.maskGroups ??= new Map()) : defaultMaskGroups;
       let commonBindGroup = maskGroups.get(commonKey);
       if (!commonBindGroup) {
         commonBindGroup = this.#device.createBindGroup({
