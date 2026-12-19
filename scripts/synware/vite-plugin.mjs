@@ -444,8 +444,12 @@ function generateProjectModule(discovery, { isBuild = false, development = true 
   body.push(`const shellDefinition = ${shellExpression};`);
   body.push("export const webspring = shellDefinition === null ? null : withDiscoveredWebspringItems(shellDefinition, { preferences, widgets });");
   body.push(`const allBundles = Object.freeze([\n${bundleExpressions.join(",\n")}\n]);`);
-  body.push("const applications = " + (discovery.applications === null ? "null" : renderSourceList(discovery.applications)) + ";");
-  body.push("export const bundles = selectProjectBundles(allBundles, { applications, development: import.meta.env.DEV });");
+  if (isBuild) {
+    body.push("export const bundles = allBundles;");
+  } else {
+    body.push("const applications = " + (discovery.applications === null ? "null" : renderSourceList(discovery.applications)) + ";");
+    body.push("export const bundles = selectProjectBundles(allBundles, { applications, development: import.meta.env.DEV });");
+  }
   body.push(`const definedIntegrations = [\n${integrationSources.join(",\n")}\n];`);
   body.push("export const contributions = Object.freeze(selectProjectIntegrations(definedIntegrations, bundles.map(bundle => bundle.manifest.bundleIdentifier)).map(({ id, path, definition }) => createIntegrationContribution(definition, { id, source: path }, bundles)));");
 
