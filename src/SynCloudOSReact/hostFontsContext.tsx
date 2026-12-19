@@ -20,7 +20,7 @@
 
 import { useMemo, type PropsWithChildren } from "react";
 import { FontCatalogueProvider, useFontCatalogue, type SynWareFontCatalogue } from "../SynCloudOS/AppSDK/fontAccess";
-import { NSEFontManager } from "../NSE/Typography";
+import { NSEFontManager } from "../NSE/Typography/NSEFontManager";
 import type { NSEFontFamily } from "../NSE/Typography";
 
 const emptyFamilies: readonly NSEFontFamily[] = Object.freeze([]);

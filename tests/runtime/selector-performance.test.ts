@@ -30,6 +30,15 @@ describe("selector performance rewriting", () => {
     expect(weight(selectors(out)[0])).toBe(weight(':scope:is([data-nse-control="tab-view"]) [data-nse-role="tabpanel"]'));
   });
 
+  it("rewrites pseudo-element root twins cleanly without leaving pseudo-elements inside :is()", () => {
+    const out = optimiseSelectors(':where(:scope):is([data-nse-part="toolbar"]::after) { color: red }');
+    expect(selectors(out)).toEqual(['.nse\\:part\\=toolbar:where(:scope)::after']);
+    expect(weight(selectors(out)[0])).toBe(weight(':where(:scope):is([data-nse-part="toolbar"]::after)'));
+    const outOutside = optimiseSelectors(':where(:scope):is([data-nse-control="icon-well"])::before { color: red }');
+    expect(selectors(outOutside)).toEqual(['.nse\\:control\\=icon-well:where(:scope)::before']);
+    expect(weight(selectors(outOutside)[0])).toBe(weight(':where(:scope):is([data-nse-control="icon-well"])::before'));
+  });
+
   it("splits an unindexed :is() into branches padded to the list's specificity", () => {
     const original = ':where(:scope) :is([data-nse-part="a"], .b.c)';
     const out = selectors(optimiseSelectors(`${original} { color: red }`));

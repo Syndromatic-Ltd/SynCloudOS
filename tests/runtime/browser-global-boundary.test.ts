@@ -164,7 +164,6 @@ const synCloudOSPaths = () => {
     resolve(root, "PlatformAdapters", "BrowserWebGPUImageProcessingBackend.ts"),
     resolve(root, "PlatformAdapters", "image-processing.worker.ts"),
     resolve(root, "PlatformAdapters", "lumina-index.worker.ts"),
-    resolve(root, "PlatformAdapters", "video-processing.worker.ts"),
     resolve(root, "PlatformAdapters", "browserResponsiveness.worker.ts"),
   ]);
   const serverRoot = `${resolve(root, "Server")}${sep}`;

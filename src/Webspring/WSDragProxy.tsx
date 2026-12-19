@@ -138,12 +138,14 @@ export function WSDragProxy({
   folder = null,
   point,
   mobile = false,
+  launcherKind,
   proxyRef,
 }: {
   app?: WSApp | null;
   folder?: WSFolderItem | null;
   point: WebspringDragProxyPoint | null;
   mobile?: boolean;
+  launcherKind?: "board" | "dial";
   proxyRef?: (element: HTMLDivElement | null) => void;
 }) {
   const appearance = useNSEAppearanceProjection();
@@ -160,6 +162,7 @@ export function WSDragProxy({
       data-nse-control="view" data-nse-part="preview" data-nse-role="drag-proxy"
       className="webspring-drag-proxy"
       data-mobile={mobile ? "true" : "false"}
+      data-launcher-kind={launcherKind ?? (mobile ? "board" : "dial")}
       aria-hidden="true"
       style={{ ...appearance.style, left: point.x, top: point.y }}
     >

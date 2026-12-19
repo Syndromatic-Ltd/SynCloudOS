@@ -31,7 +31,7 @@ import type { IFXImage } from "../../FX/ImageFX/IFXImage";
 import { assertDestination, beginDestination, publishDestination, type IFXRenderDestination } from "../../FX/ImageFX/IFXRenderDestination";
 import type { IFXBackendRenderOptions, IFXRenderBackend, IFXRenderBackendCapabilities } from "../../FX/ImageFX/IFXRenderBackend";
 import type { IFXRenderInfo, IFXRenderResult } from "../../FX/ImageFX/IFXRenderTask";
-import videoProcessingWorkerURL from "../PlatformAdapters/video-processing.worker.ts?worker&url";
+import videoProcessingWorkerURL from "../PlatformAdapters/image-processing.worker.ts?worker&url";
 
 type WorkerGraph = Readonly<{ version: 2; nodes: readonly Readonly<Record<string, unknown>>[]; output: number }>;
 

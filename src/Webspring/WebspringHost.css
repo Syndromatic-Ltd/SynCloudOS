@@ -32,7 +32,7 @@
    covered board must not consume that app's wheel, touch or keyboard input.
    Presence supplies composition/cleanup across switches without changing the
    host's inline styles or scroll position. Preloaded staged views own no input. */
-:root:has(.webspring-app-view-frame:not([data-launch-staged="true"])) {
+:root[data-webspring-stage-active="true"] {
   overflow: hidden;
 }
 

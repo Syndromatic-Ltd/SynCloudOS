@@ -99,6 +99,9 @@ type WSStageWindowFrameProps = {
   "data-syncloudos-focus-scope"?: string;
 };
 
+/** Ref-count of active (non-staged) stage frames per Document, replacing `:root:has(...)`. */
+const activeStageFrameCountByDoc = new WeakMap<Document, number>();
+
 /** The stage window's `background` part: layout, key-window focus and the frame's motion. */
 export function WSStageWindowFrame({
   zIndex,
@@ -121,6 +124,19 @@ export function WSStageWindowFrame({
   useNSEDeferredDisposal(layout);
   useLayoutEffect(() => frameRef.current ? layout.connectRoot(frameRef.current) : undefined, [layout]);
   useLayoutEffect(() => { if (safeAreaInsets) layout.setLogicalScreenInsets(safeAreaInsets); }, [layout, safeAreaInsets]);
+  useLayoutEffect(() => {
+    if (staged) return;
+    const doc = frameRef.current?.ownerDocument;
+    if (!doc?.documentElement) return;
+    const next = (activeStageFrameCountByDoc.get(doc) ?? 0) + 1;
+    activeStageFrameCountByDoc.set(doc, next);
+    if (next === 1) doc.documentElement.setAttribute("data-webspring-stage-active", "true");
+    return () => {
+      const remaining = Math.max(0, (activeStageFrameCountByDoc.get(doc) ?? 1) - 1);
+      activeStageFrameCountByDoc.set(doc, remaining);
+      if (remaining === 0) doc.documentElement.removeAttribute("data-webspring-stage-active");
+    };
+  }, [staged]);
   const setFrame = useCallback((element: HTMLDivElement | null) => {
     frameRef.current = element;
     if (typeof rootRef === "function") rootRef(element);
@@ -330,7 +346,7 @@ export interface WSStageWindowHostProps {
 /** The longest a launch waits for its artwork and fonts, once its window has painted. */
 const STAGED_ASSET_LIMIT_MS = 4000;
 /** Decoded launch artwork kept referenced, so the browser keeps it decoded for the app. */
-const STAGED_ARTWORK_KEPT = 400;
+const STAGED_ARTWORK_KEPT = 128;
 const stagedArtwork = new Map<string, HTMLImageElement>();
 
 const CSS_URL = /url\(\s*(['"]?)(.*?)\1\s*\)/g;
@@ -338,6 +354,91 @@ const IMAGE_PROPERTIES = ["background-image", "mask-image", "-webkit-mask-image"
 // Interaction and selection states: a rule for one still names art the app will show.
 const STATE_PSEUDO = /::?(?:hover|active|focus(?:-visible|-within)?|checked|disabled|enabled|target|before|after|first-line|first-letter|placeholder|selection|marker)\b/g;
 const STATE_ATTRIBUTE = /\[(?:aria|data)-[\w-]*(?:selected|active|pressed|checked|current|state|highlighted|expanded|open|focused|hover)[\w-]*(?:[~|^$*]?=[^\]]*)?\]/gi;
+
+interface CachedArtworkRule {
+  readonly media: readonly string[];
+  readonly statelessSelectors: readonly string[];
+  readonly values: readonly string[];
+  readonly base: string;
+}
+
+const stylesheetArtworkCache = new WeakMap<CSSStyleSheet, { ruleCount: number; entries: readonly CachedArtworkRule[] }>();
+
+/** Parenthesis- and bracket-aware selector list splitter so `:is(a, b)` is never shattered. */
+function splitTopLevelSelectors(selectorText: string): string[] {
+  const out: string[] = [];
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let quote: string | null = null;
+  let start = 0;
+  for (let i = 0; i < selectorText.length; i += 1) {
+    const ch = selectorText[i]!;
+    if (quote) {
+      if (ch === "\\") { i += 1; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "\"" || ch === "'") { quote = ch; continue; }
+    if (ch === "(") parenDepth += 1;
+    else if (ch === ")" && parenDepth > 0) parenDepth -= 1;
+    else if (ch === "[") bracketDepth += 1;
+    else if (ch === "]" && bracketDepth > 0) bracketDepth -= 1;
+    else if (ch === "," && parenDepth === 0 && bracketDepth === 0) {
+      const part = selectorText.slice(start, i).trim();
+      if (part) out.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = selectorText.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
+}
+
+function getCachedStylesheetArtwork(sheet: CSSStyleSheet, fallbackBase: string): readonly CachedArtworkRule[] {
+  let rules: CSSRuleList;
+  try { rules = sheet.cssRules; } catch { return []; }
+  const cached = stylesheetArtworkCache.get(sheet);
+  if (cached && cached.ruleCount === rules.length) return cached.entries;
+
+  const entries: CachedArtworkRule[] = [];
+  const visit = (ruleList: CSSRuleList, base: string, mediaChain: readonly string[]) => {
+    for (let i = 0; i < ruleList.length; i += 1) {
+      const rule = ruleList[i]!;
+      if (rule instanceof CSSStyleRule) {
+        let values: string[] | null = null;
+        for (let p = 0; p < IMAGE_PROPERTIES.length; p += 1) {
+          const val = rule.style.getPropertyValue(IMAGE_PROPERTIES[p]!);
+          if (val && val.includes("url(")) {
+            if (!values) values = [];
+            values.push(val);
+          }
+        }
+        if (values) {
+          const statelessSelectors: string[] = [];
+          for (const rawSelector of splitTopLevelSelectors(rule.selectorText)) {
+            const stateless = rawSelector.replace(STATE_PSEUDO, "").replace(STATE_ATTRIBUTE, "").trim();
+            if (stateless) statelessSelectors.push(stateless);
+          }
+          if (statelessSelectors.length > 0) {
+            entries.push({ media: mediaChain, statelessSelectors, values, base });
+          }
+        }
+        if (rule.cssRules?.length) visit(rule.cssRules, base, mediaChain);
+      } else if (rule instanceof CSSMediaRule) {
+        visit(rule.cssRules, base, [...mediaChain, rule.conditionText]);
+      } else if (rule instanceof CSSImportRule) {
+        try {
+          if (rule.styleSheet) visit(rule.styleSheet.cssRules, rule.styleSheet.href ?? base, mediaChain);
+        } catch { /* Cross-origin. */ }
+      } else if ("cssRules" in rule) {
+        visit((rule as CSSGroupingRule).cssRules, base, mediaChain);
+      }
+    }
+  };
+  visit(rules, sheet.href ?? fallbackBase, []);
+  stylesheetArtworkCache.set(sheet, { ruleCount: rules.length, entries });
+  return entries;
+}
 
 /** The URLs in a CSS value, choosing the one image-set candidate this screen would use. */
 function cssImageUrls(value: string, base: string, into: Set<string>) {
@@ -368,31 +469,39 @@ function addUrl(raw: string, base: string, into: Set<string>) {
 function stagedStylesheetArtwork(frame: Element, into: Set<string>) {
   const document = frame.ownerDocument;
   const view = document.defaultView;
-  const matchesFrame = (selector: string) => {
-    const stateless = selector.replace(STATE_PSEUDO, "").replace(STATE_ATTRIBUTE, "").trim();
-    if (!stateless) return false;
-    try { return frame.matches(stateless) || frame.querySelector(stateless) !== null; } catch { return false; }
-  };
-  const visit = (rules: CSSRuleList, base: string) => {
-    for (const rule of Array.from(rules)) {
-      if (rule instanceof CSSStyleRule) {
-        if (rule.style.cssText.includes("url(") && rule.selectorText.split(",").some(matchesFrame)) {
-          for (const property of IMAGE_PROPERTIES) cssImageUrls(rule.style.getPropertyValue(property), base, into);
-        }
-        if (rule.cssRules?.length) visit(rule.cssRules, base);
-      } else if (rule instanceof CSSMediaRule) {
-        if (view?.matchMedia(rule.conditionText).matches) visit(rule.cssRules, base);
-      } else if (rule instanceof CSSImportRule) {
-        try { if (rule.styleSheet) visit(rule.styleSheet.cssRules, rule.styleSheet.href ?? base); } catch { /* Cross-origin. */ }
-      } else if ("cssRules" in rule) {
-        visit((rule as CSSGroupingRule).cssRules, base);
-      }
+  const mediaMatches = new Map<string, boolean>();
+  const matchesMedia = (condition: string) => {
+    let hit = mediaMatches.get(condition);
+    if (hit === undefined) {
+      hit = Boolean(view?.matchMedia(condition).matches);
+      mediaMatches.set(condition, hit);
     }
+    return hit;
   };
   for (const sheet of Array.from(document.styleSheets)) {
-    let rules: CSSRuleList;
-    try { rules = sheet.cssRules; } catch { continue; }
-    visit(rules, sheet.href ?? document.baseURI);
+    const entries = getCachedStylesheetArtwork(sheet, document.baseURI);
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i]!;
+      let mediaOk = true;
+      for (let m = 0; m < entry.media.length; m += 1) {
+        if (!matchesMedia(entry.media[m]!)) { mediaOk = false; break; }
+      }
+      if (!mediaOk) continue;
+      let matched = false;
+      for (let s = 0; s < entry.statelessSelectors.length; s += 1) {
+        const stateless = entry.statelessSelectors[s]!;
+        try {
+          if (frame.matches(stateless) || frame.querySelector(stateless) !== null) {
+            matched = true;
+            break;
+          }
+        } catch { /* Unsupported selector. */ }
+      }
+      if (!matched) continue;
+      for (let v = 0; v < entry.values.length; v += 1) {
+        cssImageUrls(entry.values[v]!, entry.base, into);
+      }
+    }
   }
 }
 

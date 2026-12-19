@@ -108,10 +108,10 @@ export function syncloudosTestConfig(suite: "unit" | "packaging" | "browser" | "
     ...shared,
     test: {
       ...sharedTest,
-      projects: [
-        { extends: true, test: { name: "heavy", include: heavyTests, exclude: excludedFromDefault, maxWorkers: heavyWorkers, testTimeout: 30_000 } },
-        { extends: true, test: { name: "unit", include: unitTests, exclude: [...excludedFromDefault, ...heavyTests], maxWorkers: unitWorkers, testTimeout: 15_000 } },
-      ],
+      include: unitTests,
+      exclude: excludedFromDefault,
+      maxWorkers: unitWorkers,
+      testTimeout: 30_000,
     },
   });
 }

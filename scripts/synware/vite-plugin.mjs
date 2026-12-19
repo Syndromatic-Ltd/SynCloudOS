@@ -89,8 +89,10 @@ const defaultWebspringEntry = "src/Webspring/Contents/index.tsx";
 const emptyShellResources = Object.freeze({ files: Object.freeze([]), resourceUrls: Object.freeze([]), localeResources: Object.freeze([]), fontResourceUrls: Object.freeze([]) });
 // The identity a project without Webspring files mounts under, as browserRuntime.tsx does.
 const neutralWebspringInfo = '{ bundleIdentifier: "org.syncloudos.webspring", displayName: "SynCloudOS", version: "1.0.0", branding: { name: { key: "site.name", fallback: "SynCloudOS" } } }';
+import { selectProjectBundles } from "./project-derivation.mjs";
 const derivationModulePath = fileURLToPath(new URL("./project-derivation.mjs", import.meta.url));
 const fontExtensions = new Set([".otf", ".ttf", ".woff", ".woff2"]);
+const ignoredResourceExtensions = new Set([".md", ".txt", ".mts", ".cts", ".gitattributes", ".ds_store"]);
 const sourceExtensions = new Set([
   ".cjs",
   ".css",
@@ -258,11 +260,12 @@ function scanResources(resourcesDirectory, label) {
       && /^(?:localised|localized)$/iu.test(segments[0])
       && /\.locale$/iu.test(segments[1])
       && extension === ".strings";
+    const baseName = segments[segments.length - 1].toLowerCase();
     if (isLocalisedString) {
       addResourceEntry(localeResources, segments.slice(1).join("/"), file, `${label} locale resources`);
     } else if (fontExtensions.has(extension)) {
       addResourceEntry(fontResourceUrls, `./Resources/${relativePath}`, file, `${label} font resources`);
-    } else if (!sourceExtensions.has(extension)) {
+    } else if (!sourceExtensions.has(extension) && !ignoredResourceExtensions.has(extension) && !ignoredResourceExtensions.has(baseName)) {
       addResourceEntry(resourceUrls, `./Resources/${relativePath}`, file, `${label} resources`);
     }
   }
@@ -349,7 +352,7 @@ function renderSourceList(entries) {
   return `Object.freeze([${entries.map((entry) => quote(entry)).join(", ")}])`;
 }
 
-function generateProjectModule(discovery) {
+function generateProjectModule(discovery, { isBuild = false, development = true } = {}) {
   const imports = [];
   const body = [];
   const bundleExpressions = [];
@@ -369,7 +372,13 @@ function generateProjectModule(discovery) {
   imports.push(`import { selectProjectBundles, selectProjectIntegrations } from ${quote(toViteFileImport(derivationModulePath))};`);
   imports.push('import { WSApplication, capturePreferencePaneClass, captureWSWidgetClass, createIntegrationContribution, createWebspring, integrationOwners, isWSApplicationClass, withDiscoveredWebspringItems } from "@syndromatic/syncloudos/webspring";');
 
-  discovery.bundles.forEach((bundle) => {
+  // During production builds, filter bundles at build time so excluded apps (and their multi-MB assets)
+  // never enter Rollup's module graph or dist/assets/.
+  const emittedBundles = isBuild
+    ? selectProjectBundles(discovery.bundles, { applications: discovery.applications, development })
+    : discovery.bundles;
+
+  emittedBundles.forEach((bundle) => {
     const resourceVariables = addUrlImports(bundle.resources.resourceUrls, "url", "resource");
     const baseLocaleEntries = bundle.resources.localeResources.filter(isBaseLocaleEntry);
     const lazyLocaleEntries = bundle.resources.localeResources.filter((entry) => !isBaseLocaleEntry(entry));
@@ -493,7 +502,7 @@ function kindFolders(directory, matches, label, entryName, expected, options) {
   return folders;
 }
 
-function discover(root, options) {
+function discover(root, options, buildOptions = {}) {
   const appsDirectory = resolve(root, options.appsDirectory ?? defaultAppsDirectory);
   if (existsSync(appsDirectory)) assertDirectory(appsDirectory, "the SynWare apps directory");
   const bundles = bundlePaths(root, options.appsDirectory ?? defaultAppsDirectory).map((appRoot) => {
@@ -625,7 +634,7 @@ function discover(root, options) {
     watchRoots: Object.freeze(uniqueWatchRoots),
     watchPaths: Object.freeze(uniqueWatchPaths),
   };
-  return Object.freeze({ ...discovery, code: generateProjectModule(discovery) });
+  return Object.freeze({ ...discovery, code: generateProjectModule(discovery, buildOptions) });
 }
 
 function isWatchedFile(file, watchRoots) {
@@ -937,7 +946,9 @@ export function synCloudOS(options) {
   };
 
   const refresh = () => {
-    discovery = discover(resolvedConfig.root, pluginOptions);
+    const isBuild = resolvedConfig?.command === "build";
+    const development = resolvedConfig?.mode === "development";
+    discovery = discover(resolvedConfig.root, pluginOptions, { isBuild, development });
     const systemThemes = pluginOptions.themesDirectory === false
       ? []
       : discoverThemeBundles(resolve(resolvedConfig.root, pluginOptions.themesDirectory ?? "src/Themes"));

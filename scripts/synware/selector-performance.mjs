@@ -170,16 +170,37 @@ function rewriteSelector(text) {
     }
   }
 
-  // 1. Root twins: `:scope:is(X) …` / `:where(:scope):is(X) …` become `X:scope …`.
+  // 1. Root twins: `:scope:is(X)<rest> …` / `:where(:scope):is(X)<rest> …` become `X:scope<rest> …`.
+  //    Also unwraps nested `:is(:is(A, B))` inside the root twin, and when `arg` ends in a
+  //    pseudo-element (e.g. `:where(:scope):is(X::before)`), moves `::before` outside `:is()`
+  //    (`X:where(:scope)::before`) so LightningCSS never strips it into a dead `:is()`.
   const first = list[0];
-  if (first.parts.length === 2 && isScopeMarker(first.parts[0]) && isPseudo(first.parts[1], "is")) {
-    const args = argumentList(first.parts[1]);
-    const endsInPseudoElement = arg => compounds(arg).at(-1).parts.some(node => rank(node) === 9);
-    if (args && !args.some(endsInPseudoElement)) {
-      const scope = generate(first.parts[0]);
-      const tail = list.length > 1 ? join([{ combinator: null, parts: [] }, ...list.slice(1)]) : "";
-      const padded = padBranches(args.map(arg => generate(arg) + scope + tail), target);
-      if (padded) return padded.flatMap(rewriteSelector);
+  if (first.parts.length >= 2 && isScopeMarker(first.parts[0])) {
+    for (let flat = unwrapNestedList(first.parts[1]); flat; flat = unwrapNestedList(flat)) first.parts[1] = flat;
+    if (isPseudo(first.parts[1], "is")) {
+      const args = argumentList(first.parts[1]);
+      if (args && (list.length === 1 || args.length === 1)) {
+        const scope = generate(first.parts[0]);
+        const restParts = first.parts.slice(2);
+        const restNonPseudo = restParts.filter(node => rank(node) < 9).map(generate).join("");
+        const restPseudo = restParts.filter(node => rank(node) === 9).map(generate).join("");
+        const tail = list.length > 1 ? join([{ combinator: null, parts: [] }, ...list.slice(1)]) : "";
+        const rewriteRootBranch = (arg) => {
+          const argCompounds = compounds(arg);
+          const last = argCompounds.at(-1);
+          const hasPseudo = last.parts.some(node => rank(node) === 9);
+          if (!hasPseudo) return generate(arg) + scope + restNonPseudo + restPseudo + tail;
+          if (argCompounds.length !== 1 || restPseudo) return null;
+          const nonPseudo = last.parts.filter(node => rank(node) < 9).map(generate).join("");
+          const pseudo = last.parts.filter(node => rank(node) === 9).map(generate).join("");
+          return nonPseudo + scope + restNonPseudo + pseudo + tail;
+        };
+        const rewritten = args.map(rewriteRootBranch);
+        if (rewritten.every(Boolean)) {
+          const padded = padBranches(rewritten, target);
+          if (padded) return padded.flatMap(rewriteSelector);
+        }
+      }
     }
   }
 

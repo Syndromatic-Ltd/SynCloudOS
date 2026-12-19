@@ -334,14 +334,14 @@
 
 /* The icon that follows the pointer matches the icon it was lifted from: the Board sets
    --webspring-drag-proxy-icon-size to that icon's measured size. 76px applies to icons it cannot measure. */
-body:has(.webspring-board) > .webspring-drag-proxy {
+.webspring-drag-proxy[data-launcher-kind="board"] {
   --webspring-drag-proxy-icon-size: 76px;
   width: calc(var(--webspring-drag-proxy-icon-size) * 1.3);
   font-family: inherit;
   font-weight: 500;
 }
 
-body:has(.webspring-board) > .webspring-drag-proxy img {
+.webspring-drag-proxy[data-launcher-kind="board"] img {
   width: var(--webspring-drag-proxy-icon-size);
   height: auto;
   aspect-ratio: 1;

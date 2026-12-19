@@ -192,6 +192,14 @@ async function bundle({ entry, packageDirectory, themeNames }) {
                 name: "syncloudos-runtime",
                 test: /[\\/]src[\\/]SynCloudOS[\\/](?:SynCloudOS|Runtime[\\/]createSynCloudOS)\.ts$/u,
               },
+              {
+                name: "nse-font-manager",
+                test: /[\\/]src[\\/]NSE[\\/]Typography[\\/]NSEFontManager\.ts$/u,
+              },
+              {
+                name: "tfx-layout-types",
+                test: /[\\/]src[\\/]FX[\\/]TextFX[\\/]textLayoutTypes\.ts$/u,
+              },
             ],
           },
           chunkFileNames: ({ name }) => {
@@ -446,7 +454,7 @@ async function main() {
   }
   const repositoryManifest = JSON.parse(readFileSync(resolve(repositoryRoot, "package.json"), "utf8"));
   // These libraries occur in emitted public declarations even when runtime code is bundled.
-  const dependencies = Object.fromEntries(["@floating-ui/dom", "@tiptap/pm", "framer-motion", "harfbuzzjs", "oauth4webapi", "pdf-lib", "woff2-encoder"].map((name) => [name, repositoryManifest.dependencies[name]]));
+  const dependencies = Object.fromEntries(["@floating-ui/dom", "@tiptap/pm", "harfbuzzjs", "oauth4webapi", "pdf-lib", "woff2-encoder"].map((name) => [name, repositoryManifest.dependencies[name]]));
   dependencies.typescript = repositoryManifest.devDependencies.typescript;
   dependencies["css-tree"] = repositoryManifest.devDependencies["css-tree"];
   dependencies.saxes = repositoryManifest.devDependencies.saxes;

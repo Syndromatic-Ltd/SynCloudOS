@@ -198,7 +198,6 @@
       "src/SynCloudOS/PlatformAdapters/BrowserWebGPUImageProcessingBackend.ts",
       "src/SynCloudOS/PlatformAdapters/image-processing.worker.ts",
       "src/SynCloudOS/PlatformAdapters/lumina-index.worker.ts",
-      "src/SynCloudOS/PlatformAdapters/video-processing.worker.ts",
       "src/SynCloudOS/Server/Auth/handler.ts",
       "src/SynCloudOS/PlatformAdapters/BrowserDocumentAssetEnvironment.ts"
     ],
@@ -747,6 +746,7 @@
           "src/NSE/Animation/index.ts",
           "src/NSE/public/controls.ts",
           "src/NSE/Typography/index.ts",
+          "src/NSE/Typography/NSEFontManager.ts",
           "src/NSE/applicationHostInterop.ts"
         ],
         "runtime-host-seams": [

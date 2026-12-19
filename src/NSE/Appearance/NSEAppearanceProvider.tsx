@@ -133,33 +133,38 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
     });
   };
 
-  // Phase 0: Warm first-paint tabbar SVGs into HTTP cache via fetch without
-  // forcing Blink to instantiate 24 SVGImage Documents (~11k DOM nodes) on
-  // screens without a tab bar. Promote <link rel="preload"> only when a tab
-  // bar is actually mounted.
+  // Phase 0: Warm first-paint tabbar SVGs only when a tab view is actually
+  // present in this host subtree (never fire 24 eager fetches on screens without
+  // a tab bar). Deduplicate URLs via warmedVectorUrls.
   const hasTabView = Boolean(element.querySelector('[data-nse-control="tab-view"]'));
-  const initialStyle = view.getComputedStyle(element);
-  const firstPaintBatch: Promise<unknown>[] = [];
-  for (const token of ATMO_FIRST_PAINT_VECTOR_TOKENS) {
-    const url = extractCssUrl(initialStyle.getPropertyValue(token));
-    if (!url || url.startsWith("data:")) continue;
-    if (hasTabView) ensureImagePreloadLink(doc, url);
-    if (warmedVectorUrls.has(url)) continue;
-    warmedVectorUrls.add(url);
-    firstPaintBatch.push(view.fetch(url, { credentials: "same-origin" }).catch(() => undefined));
-  }
-  if (webkit && firstPaintBatch.length > 0) {
-    void Promise.all(firstPaintBatch).then(nudgeWebKitRepaint);
+  if (hasTabView) {
+    const initialStyle = view.getComputedStyle(element);
+    const firstPaintBatch: Promise<unknown>[] = [];
+    for (const token of ATMO_FIRST_PAINT_VECTOR_TOKENS) {
+      const url = extractCssUrl(initialStyle.getPropertyValue(token));
+      if (!url || url.startsWith("data:")) continue;
+      ensureImagePreloadLink(doc, url);
+      if (warmedVectorUrls.has(url)) continue;
+      warmedVectorUrls.add(url);
+      firstPaintBatch.push(view.fetch(url, { credentials: "same-origin" }).catch(() => undefined));
+    }
+    if (webkit && firstPaintBatch.length > 0) {
+      void Promise.all(firstPaintBatch).then(nudgeWebKitRepaint);
+    }
   }
 
+  // Phase 1: Defer interactive pressed/selected state vectors until the user
+  // actually interacts (or well after cold boot settles), so initial page load
+  // fires zero speculative SVG fetches.
   const schedule = (fn: () => void) => {
     if (typeof view.requestIdleCallback === "function") {
-      handle = view.requestIdleCallback(fn, { timeout: 3000 });
+      handle = view.requestIdleCallback(fn, { timeout: 6000 });
     } else {
-      handle = setTimeout(fn, webkit ? 60 : 250);
+      handle = setTimeout(fn, webkit ? 250 : 1000);
     }
   };
 
+  let startedInteractive = false;
   const step = () => {
     handle = null;
     if (cancelled || !element.isConnected) return;
@@ -181,9 +186,19 @@ function scheduleAtmoVectorWarm(element: HTMLElement): () => void {
     if (cursor < ATMO_INTERACTIVE_VECTOR_TOKENS.length && !cancelled) schedule(step);
   };
 
-  schedule(step);
+  const beginInteractiveWarm = () => {
+    if (startedInteractive || cancelled) return;
+    startedInteractive = true;
+    doc.removeEventListener("pointerdown", beginInteractiveWarm, true);
+    doc.removeEventListener("keydown", beginInteractiveWarm, true);
+    schedule(step);
+  };
+  doc.addEventListener("pointerdown", beginInteractiveWarm, { capture: true, passive: true, once: true });
+  doc.addEventListener("keydown", beginInteractiveWarm, { capture: true, passive: true, once: true });
   return () => {
     cancelled = true;
+    doc.removeEventListener("pointerdown", beginInteractiveWarm, true);
+    doc.removeEventListener("keydown", beginInteractiveWarm, true);
     if (repaintFrame !== null) view.cancelAnimationFrame(repaintFrame);
     if (handle === null) return;
     if (typeof view.cancelIdleCallback === "function" && typeof handle === "number") view.cancelIdleCallback(handle);
