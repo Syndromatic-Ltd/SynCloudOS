@@ -67,6 +67,8 @@ it("keeps multisampled colour between depth-context passes", () => {
   expect(passes[0]!.resolveTarget).toBeDefined();
   expect(passes[0]!.loadOp).toBe("clear");
   expect(passes[1]!.loadOp).toBe("load");
-  // A discarded multisample buffer loses the wall before the second pass loads it.
-  for (const pass of passes) expect(pass.storeOp).toBe("store");
+  // A discarded multisample buffer on the first pass loses the wall before the second pass loads it;
+  // the final pass resolves directly to swapchain and discards MSAA to save TBDR tile memory bandwidth.
+  expect(passes[0]!.storeOp).toBe("store");
+  expect(passes[1]!.storeOp).toBe("discard");
 });

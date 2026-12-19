@@ -160,18 +160,18 @@ export class VFXPixelBuffer {
             const x0 = cx << 1;
             const hasX1 = x0 + 1 < width;
             let rSum = 0, gSum = 0, bSum = 0, count = 0;
-            const p00 = sRow0 + x0 * 4;
-            rSum += src[p00 + rOff]!; gSum += src[p00 + 1]!; bSum += src[p00 + bOff]!; count += 1;
+            const tl = sRow0 + x0 * 4;
+            rSum += src[tl + rOff]!; gSum += src[tl + 1]!; bSum += src[tl + bOff]!; count += 1;
             if (hasX1) {
-              const p01 = p00 + 4;
-              rSum += src[p01 + rOff]!; gSum += src[p01 + 1]!; bSum += src[p01 + bOff]!; count += 1;
+              const tr = tl + 4;
+              rSum += src[tr + rOff]!; gSum += src[tr + 1]!; bSum += src[tr + bOff]!; count += 1;
             }
             if (hasY1) {
-              const p10 = sRow1 + x0 * 4;
-              rSum += src[p10 + rOff]!; gSum += src[p10 + 1]!; bSum += src[p10 + bOff]!; count += 1;
+              const bl = sRow1 + x0 * 4;
+              rSum += src[bl + rOff]!; gSum += src[bl + 1]!; bSum += src[bl + bOff]!; count += 1;
               if (hasX1) {
-                const p11 = p10 + 4;
-                rSum += src[p11 + rOff]!; gSum += src[p11 + 1]!; bSum += src[p11 + bOff]!; count += 1;
+                const br = bl + 4;
+                rSum += src[br + rOff]!; gSum += src[br + 1]!; bSum += src[br + bOff]!; count += 1;
               }
             }
             const invC = 1 / count;

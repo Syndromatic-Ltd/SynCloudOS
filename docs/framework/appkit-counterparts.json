@@ -51,7 +51,22 @@
     "NSENavigationTransition": "NSViewController.TransitionOptions",
     "NSENavigationTransitionDirection": "NSViewController.TransitionOptions",
     "NSENavigationTransitionSpecOptions": "NSViewController.TransitionOptions",
-    "NSENavigationTransitionSpecs": "NSViewController.TransitionOptions"
+    "NSENavigationTransitionSpecs": "NSViewController.TransitionOptions",
+    "NSEAccessibilityHost": "NSAccessibility",
+    "NSEAccessibilityNodeDescriptor": "NSAccessibilityElement",
+    "NSECoreApplication": "NSApplication",
+    "NSECoreControl": "NSControl",
+    "NSECoreRect": "NSRect",
+    "NSECoreView": "NSView",
+    "NSECoreViewController": "NSViewController",
+    "NSECoreViewOptions": "NSView",
+    "NSECoreWindow": "NSWindow",
+    "NSEJSXChild": { "none": "Zero-VDOM JSX runtime child node for React-free NSECoreView authoring." },
+    "NSEJSXProps": { "none": "Zero-VDOM JSX runtime props for React-free NSECoreView authoring." },
+    "NSEJSXType": { "none": "Zero-VDOM JSX runtime element tag or component type." },
+    "NSEReactHostingView": "NSHostingView",
+    "NSEResponder": "NSResponder",
+    "NSEResponderActionHandler": "NSResponder"
   },
   "members": {
     "SCAuthorization.copyRights": "AuthorizationCopyRights",

@@ -441,9 +441,8 @@ function getCachedStylesheetArtwork(sheet: CSSStyleSheet, fallbackBase: string):
 }
 
 /** The URLs in a CSS value, choosing the one image-set candidate this screen would use. */
-function cssImageUrls(value: string, base: string, into: Set<string>) {
+function cssImageUrls(value: string, base: string, into: Set<string>, dpr: number) {
   if (!value.includes("url(")) return;
-  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
   const sets = value.match(/image-set\((?:[^()]|\([^()]*\))*\)/g) ?? [];
   let rest = value;
   for (const set of sets) {
@@ -498,8 +497,9 @@ function stagedStylesheetArtwork(frame: Element, into: Set<string>) {
         } catch { /* Unsupported selector. */ }
       }
       if (!matched) continue;
+      const dpr = view?.devicePixelRatio || 1;
       for (let v = 0; v < entry.values.length; v += 1) {
-        cssImageUrls(entry.values[v]!, entry.base, into);
+        cssImageUrls(entry.values[v]!, entry.base, into, dpr);
       }
     }
   }
@@ -524,19 +524,20 @@ function decodeArtwork(url: string): Promise<void> {
  * window: its images, the art for its other states, and its fonts. Decoding runs off
  * the main thread.
  */
-async function decodeStagedArtwork(frame: Element) {
+async function decodeStagedArtwork(frame: Element, scheduleTimeout: (callback: () => void, ms: number) => unknown) {
   const urls = new Set<string>();
+  const dpr = frame.ownerDocument.defaultView?.devicePixelRatio || 1;
   for (const image of Array.from(frame.querySelectorAll("img"))) {
     if (image.loading !== "lazy") addUrl(image.currentSrc || image.src, frame.ownerDocument.baseURI, urls);
   }
   for (const element of Array.from(frame.querySelectorAll<HTMLElement>("[style*='url(']"))) {
-    for (const property of IMAGE_PROPERTIES) cssImageUrls(element.style.getPropertyValue(property), frame.ownerDocument.baseURI, urls);
+    for (const property of IMAGE_PROPERTIES) cssImageUrls(element.style.getPropertyValue(property), frame.ownerDocument.baseURI, urls, dpr);
   }
   stagedStylesheetArtwork(frame, urls);
   const fonts = frame.ownerDocument.fonts?.ready.then(() => undefined).catch(() => undefined) ?? Promise.resolve();
   await Promise.race([
     Promise.all([...Array.from(urls, decodeArtwork), fonts]),
-    new Promise<void>((resolve) => { setTimeout(resolve, STAGED_ASSET_LIMIT_MS); }),
+    new Promise<void>((resolve) => { scheduleTimeout(resolve, STAGED_ASSET_LIMIT_MS); }),
   ]);
 }
 
@@ -559,7 +560,7 @@ export function WSStageWindowHost(props: WSStageWindowHostProps) {
         if (cancelled) return;
         const frame = presentationRootRef.current;
         if (!frame) report();
-        else void decodeStagedArtwork(frame).then(report);
+        else void decodeStagedArtwork(frame, (cb, ms) => runtime.environment.setTimeout(cb, ms)).then(report);
       });
     });
     return () => {

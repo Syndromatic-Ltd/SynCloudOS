@@ -306,7 +306,9 @@ export class NSEDateFormatter extends NSEFormatter<Date> {
     }
     const result = resolveCivil(fields, zone);
     if (!result) return null;
-    if (this.dateFormat === undefined) {
+    if (this.dateFormat !== undefined) {
+      if (fields.year < 1 || fields.year > 9999) return null;
+    } else {
       const normalise = (value: string) => value.replace(/[\s\u00a0\u202f]+/gu, " ");
       if (normalise(info.formatter.format(result)) !== normalise(text)) return null;
     }

@@ -49,7 +49,7 @@ describe("folder authoring CLI", () => {
   it("accepts reviewed imports and rejects undeclared packages", () => {
     const target = join(project(), "Dependencies.app"); scaffold(target);
     const entry = join(target, "Contents/index.tsx");
-    writeFileSync(entry, 'import { createPortal } from "react-dom"; import { motion } from "framer-motion"; export default function App() { return null; }');
+    writeFileSync(entry, 'import { createPortal } from "react-dom"; import { useState } from "react"; export default function App() { void createPortal; void useState; return null; }');
     expect(validateSynWareDirectory(target).ok).toBe(true);
     writeFileSync(entry, 'import thing from "not-a-reviewed-runtime-package"; export default function App() { return null; }');
     expect(validateSynWareDirectory(target).error).toMatch(/unsupported package/);

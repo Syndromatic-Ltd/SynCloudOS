@@ -204,7 +204,8 @@ function StackItemPortal({
       return Number.isSafeInteger(index) && index > sourceIndex;
     });
     target.insertBefore(portalHost, following ?? null);
-  }, [portalHost, sourceIndex, target]);
+    if (element.props.preferredSize === undefined) onPlaced();
+  }, [element.props.preferredSize, onPlaced, portalHost, sourceIndex, target]);
 
   const itemKey = `nse-stack-item:${itemId}`;
   return portalHost
