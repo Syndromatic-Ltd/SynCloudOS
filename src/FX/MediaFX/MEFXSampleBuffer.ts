@@ -140,6 +140,7 @@ export class MEFXSampleBuffer {
     readonly attachments: MEFXSampleAttachments;
     readonly ready: Promise<void>;
     readonly #sizes: readonly number[];
+    readonly #offsets: Float64Array | null;
     readonly #timings: readonly MEFXSampleTimingInfo[];
     #payload: MEFXBlockBuffer | null;
     #state: MEFXSampleBufferState;
@@ -183,6 +184,17 @@ export class MEFXSampleBuffer {
         this.format = init.format;
         this.sampleCount = init.sampleCount;
         this.#sizes = sizes;
+        if (sizes.length > 1) {
+            const offsets = new Float64Array(sizes.length);
+            let running = 0;
+            for (let i = 0; i < sizes.length; i += 1) {
+                offsets[i] = running;
+                running += sizes[i]!;
+            }
+            this.#offsets = offsets;
+        } else {
+            this.#offsets = null;
+        }
         this.#timings = timings;
         this.attachments = snapshotAttachments(init.attachments);
         this.#payload = init.payload.slice();
@@ -230,10 +242,7 @@ export class MEFXSampleBuffer {
             const length = this.#sizes[0]!;
             return Object.freeze({ offset: length * sampleIndex, length });
         }
-        let offset = 0;
-        for (let position = 0; position < sampleIndex; position += 1)
-            offset += this.#sizes[position]!;
-        return Object.freeze({ offset, length: this.#sizes[sampleIndex]! });
+        return Object.freeze({ offset: this.#offsets![sampleIndex]!, length: this.#sizes[sampleIndex]! });
     }
 
     timingAt(index: number): MEFXSampleTimingInfo {

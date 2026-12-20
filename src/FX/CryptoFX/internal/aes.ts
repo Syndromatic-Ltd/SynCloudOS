@@ -21,9 +21,18 @@
 import { CRFXSymmetricKey } from "../CRFXSymmetricKey";
 import { CRFXError } from "../CRFXError";
 import { copy, operation, provider, valueBytes } from "./bytes";
-export async function aesKey(key: CRFXSymmetricKey): Promise<CryptoKey> {
-  if (!(key instanceof CRFXSymmetricKey)) throw new CRFXError("invalidParameter", "Expected a symmetric key.");
-  if (![128, 192, 256].includes(key.bitCount)) throw new CRFXError("incorrectKeySize");
+const importedAesKeys = new WeakMap<CRFXSymmetricKey, Promise<CryptoKey>>();
+
+export function aesKey(key: CRFXSymmetricKey): Promise<CryptoKey> {
+  if (!(key instanceof CRFXSymmetricKey)) return Promise.reject(new CRFXError("invalidParameter", "Expected a symmetric key."));
+  if (![128, 192, 256].includes(key.bitCount)) return Promise.reject(new CRFXError("incorrectKeySize"));
+  const cached = importedAesKeys.get(key);
+  if (cached) return cached;
   const bytes = copy(valueBytes(key));
-  return operation(() => provider().subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]));
+  const pending = operation(() => provider().subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"])).catch((error) => {
+    if (importedAesKeys.get(key) === pending) importedAesKeys.delete(key);
+    throw error;
+  });
+  importedAesKeys.set(key, pending);
+  return pending;
 }

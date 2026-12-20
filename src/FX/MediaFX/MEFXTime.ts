@@ -34,11 +34,12 @@ export type MEFXTimeValue =
 
 const maximumTimescale = 2_147_483_647;
 const maximumIntegerDigits = 256;
+const maximumIntegerMagnitude = 10n ** BigInt(maximumIntegerDigits) - 1n;
 
 function assertBigInt(value: unknown, name: string): asserts value is bigint {
     if (typeof value !== "bigint")
         throw new TypeError(`${name} must be a bigint.`);
-    if ((value < 0n ? -value : value).toString().length > maximumIntegerDigits)
+    if (value > maximumIntegerMagnitude || value < -maximumIntegerMagnitude)
         throw new RangeError(`${name} exceeds the 256 digit arithmetic limit.`);
 }
 

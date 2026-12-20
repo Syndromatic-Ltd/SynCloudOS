@@ -125,9 +125,20 @@ function pdfUnicodeHex(text: string): string {
     return result.toUpperCase();
 }
 
+const parsedFontkitCache = new WeakMap<GFXPDFFontSubset, ReturnType<typeof fontkit.create>>();
+
+function parsedFontkit(font: GFXPDFFontSubset): ReturnType<typeof fontkit.create> {
+    let cached = parsedFontkitCache.get(font);
+    if (!cached) {
+        cached = fontkit.create(pdfFontProgram(font));
+        parsedFontkitCache.set(font, cached);
+    }
+    return cached;
+}
+
 function recordSourceUnicode(font: GFXPDFFontSubset, text: string, encoded: Uint8Array, mappings: Map<number, string>): PDFHexString {
     if (encoded.byteLength % 2 !== 0) throw new TypeError("PDF subset text encoding must use 16-bit CIDs.");
-    const layout = fontkit.create(pdfFontProgram(font)).layout(text);
+    const layout = parsedFontkit(font).layout(text);
     if (layout.glyphs.length * 2 !== encoded.byteLength) throw new TypeError("PDF subset encoding diverged from font layout.");
     const source = new Set(Array.from(text, character => character.codePointAt(0)!));
     let retained = "";

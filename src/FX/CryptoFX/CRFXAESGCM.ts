@@ -42,7 +42,7 @@ export class CRFXAESGCM {
     const imported = await aesKey(key);
     return operation(async () => {
       const sealed = new Uint8Array(await provider().subtle.encrypt(parameters, imported, input));
-      return new CRFXAESGCMSealedBox(selectedNonce, NSEData.from(sealed.slice(0, -16)), NSEData.from(sealed.slice(-16)));
+      return new CRFXAESGCMSealedBox(selectedNonce, NSEData.from(sealed.subarray(0, -16)), NSEData.from(sealed.subarray(-16)));
     });
   }
   /** Browser-forced asynchronous open(_:using:authenticating:). */

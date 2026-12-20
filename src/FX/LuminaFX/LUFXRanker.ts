@@ -45,6 +45,13 @@ interface IndexedField {
 interface PreparedItem {
   readonly fields: readonly IndexedField[];
   readonly normalizedTitle: string;
+  readonly termSet: ReadonlySet<string>;
+}
+
+interface FrozenCorpusIndex {
+  readonly prepared: readonly (PreparedItem & { readonly item: LUFXSearchableItem })[];
+  readonly postings: ReadonlyMap<string, readonly number[]>;
+  lexicon?: readonly string[];
 }
 
 const fieldWeights = Object.freeze({ title: 8, alternateNames: 5, keywords: 4, subtitle: 3, body: 1 });
@@ -52,6 +59,7 @@ const fuzzyMinimumLength = 4;
 const maximumFuzzyCandidates = 32;
 const halfYearMilliseconds = 180 * 24 * 60 * 60 * 1_000;
 const preparedItems = new WeakMap<LUFXSearchableItem, Map<string, PreparedItem>>();
+const frozenCorpusIndexes = new WeakMap<readonly LUFXSearchableItem[], Map<string, FrozenCorpusIndex>>();
 
 export function parseLUFXUserText(text: string, locale: string): LUFXParsedQuery {
   const phrases: string[][] = [];
@@ -104,12 +112,48 @@ function prepareItem(item: LUFXSearchableItem, locale: string): PreparedItem {
   }
   const existing = byLocale.get(locale);
   if (existing) return existing;
+  const itemFields = fields(item, locale);
+  const termSet = new Set<string>();
+  for (let i = 0; i < itemFields.length; i += 1) {
+    const tokens = itemFields[i]!.tokens;
+    for (let j = 0; j < tokens.length; j += 1) termSet.add(tokens[j]!.term);
+  }
   const prepared = Object.freeze({
-    fields: fields(item, locale),
+    fields: itemFields,
     normalizedTitle: tokenizeLUFXText(item.title, { locale }).map((token) => token.term).join(" "),
+    termSet,
   });
   byLocale.set(locale, prepared);
   return prepared;
+}
+
+function getFrozenCorpusIndex(items: readonly LUFXSearchableItem[], locale: string): FrozenCorpusIndex | null {
+  if (!Object.isFrozen(items)) return null;
+  let byLocale = frozenCorpusIndexes.get(items);
+  if (!byLocale) {
+    byLocale = new Map();
+    frozenCorpusIndexes.set(items, byLocale);
+  }
+  const existing = byLocale.get(locale);
+  if (existing) return existing;
+  const prepared = new Array<PreparedItem & { readonly item: LUFXSearchableItem }>(items.length);
+  const postings = new Map<string, number[]>();
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]!;
+    const prep = prepareItem(item, locale);
+    prepared[i] = { item, ...prep };
+    for (const term of prep.termSet) {
+      let list = postings.get(term);
+      if (!list) {
+        list = [];
+        postings.set(term, list);
+      }
+      list.push(i);
+    }
+  }
+  const index: FrozenCorpusIndex = { prepared, postings };
+  byLocale.set(locale, index);
+  return index;
 }
 
 /** Prepares immutable lexical field/token caches for a known query locale.
@@ -156,18 +200,22 @@ export function compareLUFXRankedItems(left: LUFXRankedItem, right: LUFXRankedIt
 
 export function rankLUFXItems(items: readonly LUFXSearchableItem[], query: LUFXQuery): readonly LUFXRankedItem[] {
   const parsed = parseLUFXUserText(query.text, query.locale);
-  const indexed = items.map((item) => ({ item, ...prepareItem(item, query.locale) }));
+  const corpusIndex = getFrozenCorpusIndex(items, query.locale);
+  const indexed = corpusIndex ? corpusIndex.prepared : items.map((item) => ({ item, ...prepareItem(item, query.locale) }));
+  const exactOnly = !query.prefix && !query.fuzzy;
   const fuzzyExpansions = new Map<string, ReadonlySet<string>>();
   if (query.fuzzy && parsed.terms.some((term) => term.length >= fuzzyMinimumLength)) {
-    const lexiconSet = new Set<string>();
-    for (let i = 0; i < indexed.length; i++) {
-      const flds = indexed[i]!.fields;
-      for (let j = 0; j < flds.length; j++) {
-        const toks = flds[j]!.tokens;
-        for (let k = 0; k < toks.length; k++) lexiconSet.add(toks[k]!.term);
+    let lexicon: readonly string[];
+    if (corpusIndex) {
+      if (!corpusIndex.lexicon) corpusIndex.lexicon = [...corpusIndex.postings.keys()].sort();
+      lexicon = corpusIndex.lexicon;
+    } else {
+      const lexiconSet = new Set<string>();
+      for (let i = 0; i < indexed.length; i++) {
+        for (const term of indexed[i]!.termSet) lexiconSet.add(term);
       }
+      lexicon = [...lexiconSet].sort();
     }
-    const lexicon = [...lexiconSet].sort();
     for (const term of parsed.terms) {
       if (term.length < fuzzyMinimumLength) continue;
       const expanded: string[] = [];
@@ -183,15 +231,60 @@ export function rankLUFXItems(items: readonly LUFXSearchableItem[], query: LUFXQ
   }
   const documentFrequency = new Map<string, number>();
   for (const term of parsed.terms) {
+    if (exactOnly && corpusIndex) {
+      documentFrequency.set(term, corpusIndex.postings.get(term)?.length ?? 0);
+      continue;
+    }
     let count = 0;
-    for (const candidate of indexed) {
-      if (candidate.fields.some((entry) => entry.tokens.some((token) => tokenMatches(token.term, term, query, fuzzyExpansions)))) count += 1;
+    if (exactOnly) {
+      for (let i = 0; i < indexed.length; i += 1) {
+        if (indexed[i]!.termSet.has(term)) count += 1;
+      }
+    } else {
+      for (const candidate of indexed) {
+        if (candidate.fields.some((entry) => entry.tokens.some((token) => tokenMatches(token.term, term, query, fuzzyExpansions)))) count += 1;
+      }
     }
     documentFrequency.set(term, count);
   }
 
+  let candidates: readonly (PreparedItem & { readonly item: LUFXSearchableItem })[] = indexed;
+  if (exactOnly && corpusIndex && parsed.terms.length > 0) {
+    let smallest: readonly number[] | undefined;
+    for (const term of parsed.terms) {
+      const list = corpusIndex.postings.get(term);
+      if (!list || list.length === 0) return Object.freeze([]);
+      if (!smallest || list.length < smallest.length) smallest = list;
+    }
+    if (smallest) {
+      const narrowed: (PreparedItem & { readonly item: LUFXSearchableItem })[] = [];
+      for (let i = 0; i < smallest.length; i += 1) {
+        const entry = indexed[smallest[i]!]!;
+        let allPresent = true;
+        for (let t = 0; t < parsed.terms.length; t += 1) {
+          if (!entry.termSet.has(parsed.terms[t]!)) {
+            allPresent = false;
+            break;
+          }
+        }
+        if (allPresent) narrowed.push(entry);
+      }
+      candidates = narrowed;
+    }
+  }
+
   const ranked: LUFXRankedItem[] = [];
-  for (const candidate of indexed) {
+  for (const candidate of candidates) {
+    if (exactOnly && parsed.terms.length > 0) {
+      let allPresent = true;
+      for (let t = 0; t < parsed.terms.length; t += 1) {
+        if (!candidate.termSet.has(parsed.terms[t]!)) {
+          allPresent = false;
+          break;
+        }
+      }
+      if (!allPresent) continue;
+    }
     const matched = new Set<string>();
     let score = 0;
     for (const term of parsed.terms) {

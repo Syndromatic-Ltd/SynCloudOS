@@ -209,7 +209,24 @@ function FolderSplit({ folder, stage, anchor, reducedMotion, renderApp, onClose,
       bottom.replaceChildren();
       tab?.replaceChildren();
     };
-  }, [folder.id, stage, stageRect, options.notch]);
+  }, [folder.id, stage, options.notch]);
+
+  // Reposition existing clones on viewport/stage resize without re-cloning DOM + canvases 3×.
+  useLayoutEffect(() => {
+    const start = stage.getBoundingClientRect();
+    const top = `${Math.min(0, start.top)}px`;
+    const left = `${Math.min(0, start.left)}px`;
+    const width = `${start.width}px`;
+    const height = `${start.height}px`;
+    for (const host of [topHostRef.current, bottomHostRef.current, tabHostRef.current]) {
+      const clone = host?.firstElementChild as HTMLElement | null;
+      if (!clone) continue;
+      clone.style.top = top;
+      clone.style.left = left;
+      clone.style.width = width;
+      clone.style.height = height;
+    }
+  }, [stage, stageRect]);
 
   useLayoutEffect(() => {
     const content = contentRef.current;

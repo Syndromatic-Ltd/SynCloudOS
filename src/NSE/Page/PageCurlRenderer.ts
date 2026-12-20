@@ -431,6 +431,7 @@ const SHADOW_LIGHT = Object.freeze({ x: 0, y: -0.06 });
 export class PageCurlRenderer {
   readonly #canvas: HTMLCanvasElement;
   readonly #gl: WebGL2RenderingContext;
+  readonly #maxDim: number;
   readonly #paper: Program;
   readonly #blur: Program;
   readonly #shadow: Program;
@@ -474,6 +475,10 @@ export class PageCurlRenderer {
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, onContextLost?: () => void) {
     this.#canvas = canvas;
     this.#gl = gl;
+    this.#maxDim = Math.max(2048, Math.min(
+      Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 4096,
+      Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096,
+    ));
     this.#onContextLostListener = (event: Event) => {
       event.preventDefault();
       if (!this.#disposed) onContextLost?.();
@@ -628,10 +633,7 @@ export class PageCurlRenderer {
     const cssWidth = size.width + margin.left + margin.right;
     const cssHeight = size.height + margin.top + margin.bottom;
     const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    const maxDim = Math.max(2048, Math.min(
-      Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 4096,
-      Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096,
-    ));
+    const maxDim = this.#maxDim;
     // Phone-sized canvases draw at the screen's own density; large ones stop at 2x.
     const baseRatio = Math.min(dpr, cssWidth * cssHeight > 450_000 ? 2 : 3);
     const limitRatio = Math.min(baseRatio, maxDim / Math.max(1, cssWidth), maxDim / Math.max(1, cssHeight));

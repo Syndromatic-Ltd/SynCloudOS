@@ -12,3 +12,5 @@ export declare function mirrorProps<P>(props: P): P;
 export declare function isMirrorToken(token: string): boolean;
 /** The class selector equal to the attribute selector, or null when the attribute form must stay. */
 export declare function mirrorSelector(name: string, value: string | null): string | null;
+/** Pure element-local derived macro tokens for mirrored hook combinations. */
+export declare function derivedMirrorTokens(read: (name: string) => unknown): readonly string[];

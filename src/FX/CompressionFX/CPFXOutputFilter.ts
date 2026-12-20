@@ -28,10 +28,13 @@ import { filterCapacity, filterCodec, filterDataError } from "./internal/filterC
 export class CPFXOutputFilter {
   readonly #writer: WritableStreamDefaultWriter<BufferSource>;
   readonly #completion: Promise<void>;
+  readonly #completionWaiters = new Set<(error: unknown) => void>();
   #finished = false;
   #finalization?: Promise<void>;
   #sinkFailed = false;
   #sinkError: unknown;
+  #completionFailed = false;
+  #completionError: unknown;
 
   constructor(operation: CPFXFilterOperation, algorithm: CPFXAlgorithm, writingTo: (data: NSEData | null) => void | Promise<void>);
   constructor(operation: CPFXFilterOperation, algorithm: CPFXAlgorithm, bufferCapacity: number, writingTo: (data: NSEData | null) => void | Promise<void>);
@@ -52,8 +55,14 @@ export class CPFXOutputFilter {
       },
       close: () => deliver(null),
     }));
-    // Retain early destination errors for write/finalize without unhandled rejection.
-    void this.#completion.catch(() => undefined);
+    // Retain early destination errors for write/finalize without unhandled rejection
+    // or per-chunk Promise.race reaction accumulation on this long-lived promise.
+    void this.#completion.catch((error) => {
+      this.#completionFailed = true;
+      this.#completionError = error;
+      for (const notify of this.#completionWaiters) notify(error);
+      this.#completionWaiters.clear();
+    });
   }
 
   /** Async for browser codec backpressure. As in Compression, null or empty data finalises the filter. */
@@ -61,8 +70,34 @@ export class CPFXOutputFilter {
     if (data === null || (data instanceof NSEData && data.count === 0)) return this.finalize();
     if (this.#finished) throw new CPFXFilterError("invalidData", "Cannot write non-empty data to a finalised OutputFilter.");
     if (!(data instanceof NSEData)) throw new CPFXFilterError("invalidData", "OutputFilter requires NSEData.");
-    try { await Promise.race([this.#writer.write(data.bytes), this.#completion]); }
+    if (this.#sinkFailed) throw this.#sinkError;
+    if (this.#completionFailed) throw filterDataError(this.#completionError);
+    let onFail: ((error: unknown) => void) | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        onFail = (error: unknown) => {
+          if (settled) return;
+          settled = true;
+          reject(error);
+        };
+        this.#completionWaiters.add(onFail);
+        this.#writer.write(data.bytes).then(
+          () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          },
+          (error) => {
+            if (settled) return;
+            settled = true;
+            reject(error);
+          },
+        );
+      });
+    }
     catch (error) { if (this.#sinkFailed) throw this.#sinkError; throw filterDataError(error); }
+    finally { if (onFail) this.#completionWaiters.delete(onFail); }
   }
 
   /** Async; waits for all encoded data and the final null callback to reach the destination. */
