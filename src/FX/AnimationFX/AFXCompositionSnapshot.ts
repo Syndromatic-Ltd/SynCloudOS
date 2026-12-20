@@ -346,7 +346,13 @@ function renderNode(source: AFXCompositionNode, parentWorld?: AFXTransform3D): R
     ? parentWorld.multiply(localTransform(source.layer))
     : localTransform(source.layer);
   const childParent = world.multiply(source.layer.sublayerTransform);
-  const children = Object.freeze(source.children.map((child) => renderNode(child, childParent)));
+  // Pre-sort children once by zPosition instead of sorting per pixel (up to 4.19M sorts/frame).
+  const children = Object.freeze(
+    source.children
+      .map((child, index) => ({ node: renderNode(child, childParent), index }))
+      .sort((a, b) => a.node.source.layer.zPosition - b.node.source.layer.zPosition || a.index - b.index)
+      .map((entry) => entry.node),
+  );
   const mask = source.mask ? renderNode(source.mask) : null;
   return Object.freeze({ source, world, inverse: inversePlanar(world), children, mask });
 }
@@ -365,11 +371,9 @@ function bodyPixel(node: RenderNode, worldPoint: GFXPoint, local: GFXPoint): Pix
     value = sourceOver(value, contentPixel(snapshot.content, snapshot, local));
   }
   if (!snapshot.clipsToBounds || insideShape) {
-    const ordered = node.children
-      .map((child, index) => ({ child, index }))
-      .sort((a, b) => a.child.source.layer.zPosition - b.child.source.layer.zPosition || a.index - b.index);
-    for (const { child } of ordered)
-      value = sourceOver(value, sampleNode(child, worldPoint));
+    for (let i = 0; i < node.children.length; i += 1) {
+      value = sourceOver(value, sampleNode(node.children[i]!, worldPoint));
+    }
   }
   return value;
 }

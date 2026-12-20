@@ -22,6 +22,29 @@ import { defineSyncUndoAction, type SyncUndoAction } from "../Undo/undoTypes";
 import { immutableDocumentValue } from "./documentTypes";
 import type { DocumentEditOptions, DocumentEditResourceRetention } from "./documentEditTypes";
 
+function estimateValueBytes(value: unknown, seen = new WeakSet<object>()): number {
+  if (value === null || value === undefined) return 4;
+  switch (typeof value) {
+    case "boolean": return 5;
+    case "number": return 8;
+    case "string": return value.length * 2 + 2;
+    case "object": {
+      if (seen.has(value)) return 4;
+      seen.add(value);
+      if (Array.isArray(value)) {
+        let total = 2;
+        for (let i = 0; i < value.length; i += 1) total += estimateValueBytes(value[i], seen) + 1;
+        return total;
+      }
+      if (ArrayBuffer.isView(value)) return value.byteLength;
+      let total = 2;
+      for (const [k, v] of Object.entries(value)) total += k.length + 4 + estimateValueBytes(v, seen);
+      return total;
+    }
+    default: return 8;
+  }
+}
+
 /** Immutable model history belongs to the document, independent of mount leases. */
 export function createDocumentEditHistoryAction<TModel>(input: {
   readonly documentId: string;
@@ -40,7 +63,7 @@ export function createDocumentEditHistoryAction<TModel>(input: {
   return defineSyncUndoAction({
     name: input.options.actionName,
     asyncPolicy: "forbid",
-    estimatedBytes: new TextEncoder().encode(JSON.stringify([input.before, input.after, selection ?? null])).byteLength,
+    estimatedBytes: estimateValueBytes(input.before) + estimateValueBytes(input.after) + (selection ? estimateValueBytes(selection) : 4),
     undo: () => { input.apply(input.before); },
     redo: () => { input.apply(input.after); },
     ...(input.options.restoreSelection && selection ? {

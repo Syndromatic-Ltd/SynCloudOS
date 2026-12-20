@@ -86,7 +86,8 @@ function etagFor(value: unknown, typeId: string): string {
 }
 
 export function cloneDocumentRecord<T>(record: DocumentRecord<T>): DocumentRecord<T> {
-  return structuredClone(immutableDocumentValue(record, record.typeId));
+  // Records stored in adapters are already validated on write; avoid redundant canonicalize+freeze before structuredClone.
+  return structuredClone(Object.isFrozen(record) ? record : immutableDocumentValue(record, record.typeId));
 }
 
 export function assertExpectedDocumentVersion<T>(

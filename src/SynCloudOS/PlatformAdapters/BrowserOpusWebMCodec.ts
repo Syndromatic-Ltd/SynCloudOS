@@ -433,13 +433,18 @@ export async function decodeOpusWebM(bytes: Uint8Array, signal: AbortSignal): Pr
     decoder.configure({ codec: "opus", sampleRate: 48_000, numberOfChannels: track.channelCount });
     for (const packet of parsed.chunks) {
       if (signal.aborted) throw abortError(signal);
+      if (error) throw error;
       const timing = packet.webCodecsTiming();
       decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: timing.timestampMicroseconds,
         ...(timing.durationMicroseconds === null ? {} : { duration: timing.durationMicroseconds }), data: packet.copyData().bytes }));
-      await decoder.flush();
-      if (signal.aborted) throw abortError(signal);
-      if (error) throw error;
+      // Backpressure only when the hardware/software decode queue fills; flush once at EOF instead of per 20ms packet!
+      if (decoder.decodeQueueSize > 32) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      }
     }
+    await decoder.flush();
+    if (signal.aborted) throw abortError(signal);
+    if (error) throw error;
     if (frames <= track.preSkip + endTrimFrames) throw new TypeError("Opus WebM produced no decoded audio after pre-skip and end padding.");
     const output = new AUFXAudioPCMBuffer(new AUFXAudioFormat(48_000, track.channelCount), frames - track.preSkip - endTrimFrames);
     output.frameLength = output.frameCapacity;

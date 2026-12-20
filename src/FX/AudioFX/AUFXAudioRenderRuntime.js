@@ -122,18 +122,42 @@ export class AUFXAudioRenderRuntime {
       return;
     }
     const maxDelay = node.windowFrames, minDelay = Math.max(8, Math.min(64, Math.floor(maxDelay / 8))), sweep = maxDelay - minDelay, phaseStep = Math.abs(1 - ratio) / sweep;
-    const delayFor = phase => ratio > 1 ? maxDelay - phase * sweep : minDelay + phase * sweep;
-    const weightFor = phase => Math.sin(Math.PI * phase) ** 2;
-    const read = (channel, delay) => {
-      const absolute = state.totalWritten - delay, lower = Math.floor(absolute), fraction = absolute - lower;
-      const sample = position => position < 0 || position < state.totalWritten - state.ringLength ? 0 : state.ring[channel][((position % state.ringLength) + state.ringLength) % state.ringLength];
-      const a = sample(lower), b = sample(lower + 1); return a + (b - a) * fraction;
-    };
+    const isUp = ratio > 1;
+    const ring = state.ring;
+    const ringLen = state.ringLength;
+    const chCount = output.length;
+    // Zero-allocation real-time AudioWorklet loop (no per-frame/per-channel closures).
     for (let frame = 0; frame < frames; frame++) {
-      for (let channel = 0; channel < output.length; channel++) { const value = output[channel][frame]; if (!finite(value)) throw new RangeError("AUFX time-pitch input samples must be finite."); state.ring[channel][state.writeIndex] = value; }
-      const phaseA = state.phase, phaseB = (phaseA + 0.5) % 1, weightA = weightFor(phaseA), weightB = weightFor(phaseB), weight = Math.max(Number.EPSILON, weightA + weightB);
-      for (let channel = 0; channel < output.length; channel++) output[channel][frame] = (read(channel, delayFor(phaseA)) * weightA + read(channel, delayFor(phaseB)) * weightB) / weight;
-      state.totalWritten++; state.writeIndex = (state.writeIndex + 1) % state.ringLength; state.phase = (state.phase + phaseStep) % 1;
+      const writeIdx = state.writeIndex;
+      for (let channel = 0; channel < chCount; channel++) {
+        const value = output[channel][frame];
+        if (!finite(value)) throw new RangeError("AUFX time-pitch input samples must be finite.");
+        ring[channel][writeIdx] = value;
+      }
+      const phaseA = state.phase;
+      const phaseB = (phaseA + 0.5) % 1;
+      const sA = Math.sin(Math.PI * phaseA), weightA = sA * sA;
+      const sB = Math.sin(Math.PI * phaseB), weightB = sB * sB;
+      const invWeight = 1 / Math.max(Number.EPSILON, weightA + weightB);
+      const total = state.totalWritten;
+      const minValid = total - ringLen;
+      const delayA = isUp ? maxDelay - phaseA * sweep : minDelay + phaseA * sweep;
+      const delayB = isUp ? maxDelay - phaseB * sweep : minDelay + phaseB * sweep;
+      const absA = total - delayA, lowA = Math.floor(absA), fracA = absA - lowA;
+      const absB = total - delayB, lowB = Math.floor(absB), fracB = absB - lowB;
+      const idxA0 = lowA < 0 || lowA < minValid ? -1 : ((lowA % ringLen) + ringLen) % ringLen;
+      const idxA1 = lowA + 1 < 0 || lowA + 1 < minValid ? -1 : (((lowA + 1) % ringLen) + ringLen) % ringLen;
+      const idxB0 = lowB < 0 || lowB < minValid ? -1 : ((lowB % ringLen) + ringLen) % ringLen;
+      const idxB1 = lowB + 1 < 0 || lowB + 1 < minValid ? -1 : (((lowB + 1) % ringLen) + ringLen) % ringLen;
+      for (let channel = 0; channel < chCount; channel++) {
+        const chRing = ring[channel];
+        const a0 = idxA0 < 0 ? 0 : chRing[idxA0], a1 = idxA1 < 0 ? 0 : chRing[idxA1];
+        const b0 = idxB0 < 0 ? 0 : chRing[idxB0], b1 = idxB1 < 0 ? 0 : chRing[idxB1];
+        output[channel][frame] = ((a0 + (a1 - a0) * fracA) * weightA + (b0 + (b1 - b0) * fracB) * weightB) * invWeight;
+      }
+      state.totalWritten = total + 1;
+      state.writeIndex = (writeIdx + 1) % ringLen;
+      state.phase = (phaseA + phaseStep) % 1;
     }
   }
 }
