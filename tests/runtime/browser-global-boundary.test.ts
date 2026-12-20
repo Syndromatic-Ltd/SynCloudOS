@@ -162,6 +162,8 @@ const synCloudOSPaths = () => {
     resolve(root, "PlatformAdapters", "BrowserVideoDecoder.ts"),
     resolve(root, "PlatformAdapters", "BrowserVideoEncoder.ts"),
     resolve(root, "PlatformAdapters", "BrowserWebGPUImageProcessingBackend.ts"),
+    resolve(root, "PlatformAdapters", "BrowserAFXRenderServer.ts"),
+    resolve(root, "PlatformAdapters", "BrowserAFXWebGPURenderer.ts"),
     resolve(root, "PlatformAdapters", "image-processing.worker.ts"),
     resolve(root, "PlatformAdapters", "lumina-index.worker.ts"),
     resolve(root, "PlatformAdapters", "browserResponsiveness.worker.ts"),

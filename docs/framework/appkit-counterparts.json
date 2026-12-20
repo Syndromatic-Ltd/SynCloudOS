@@ -61,9 +61,15 @@
     "NSECoreViewController": "NSViewController",
     "NSECoreViewOptions": "NSView",
     "NSECoreWindow": "NSWindow",
-    "NSEJSXChild": { "none": "Zero-VDOM JSX runtime child node for React-free NSECoreView authoring." },
-    "NSEJSXProps": { "none": "Zero-VDOM JSX runtime props for React-free NSECoreView authoring." },
-    "NSEJSXType": { "none": "Zero-VDOM JSX runtime element tag or component type." },
+    "NSEJSXChild": "NSView",
+    "NSEJSXProps": "NSView",
+    "NSEJSXType": "NSView",
+    "NSEAppInfoDefinition": "NSBundle.infoDictionary",
+    "NSEApplicationMain": "NSApplicationMain",
+    "NSEBackGestureCoordinator": "NSGestureRecognizer",
+    "NSEBackGestureEntryOptions": "NSGestureRecognizer",
+    "NSEBundle": "NSBundle",
+    "NSEPageControllerCurlStyle": "NSPageController.TransitionStyle",
     "NSEReactHostingView": "NSHostingView",
     "NSEResponder": "NSResponder",
     "NSEResponderActionHandler": "NSResponder",
@@ -900,6 +906,12 @@
     },
     "NSEPickerViewRow": {
       "none": "Row descriptor for NSEPickerView inspired by UIPickerViewDelegate; AppKit has no built-in wheel picker control."
-    }
+    },
+    "NSENavigationTransition": "CATransition",
+    "NSENavigationTransitionDirection": "CATransitionSubtype",
+    "NSENavigationTransitionSpecOptions": "CATransition",
+    "NSENavigationTransitionSpecs": "CATransition",
+    "NSEViewCopy": "NSView",
+    "NSEViewCopyOptions": "NSView"
   }
 }

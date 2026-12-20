@@ -439,7 +439,7 @@ export async function decodeOpusWebM(bytes: Uint8Array, signal: AbortSignal): Pr
         ...(timing.durationMicroseconds === null ? {} : { duration: timing.durationMicroseconds }), data: packet.copyData().bytes }));
       // Backpressure only when the hardware/software decode queue fills; flush once at EOF instead of per 20ms packet!
       if (decoder.decodeQueueSize > 32) {
-        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        await decoder.flush();
       }
     }
     await decoder.flush();
