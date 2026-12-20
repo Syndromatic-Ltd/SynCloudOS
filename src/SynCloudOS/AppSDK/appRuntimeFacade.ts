@@ -1377,6 +1377,16 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
     mountedWindowSnapshot = next;
     return true;
   };
+  const windowListeners = new Set<() => void>();
+  let unsubscribeKernelWindows: (() => void) | null = null;
+  const ensureKernelWindowSubscription = () => {
+    if (unsubscribeKernelWindows || !canRefreshPresentation()) return;
+    unsubscribeKernelWindows = cleanupOnAbort(runtime.windows.subscribe(() => {
+      if (signal.aborted) return;
+      if (!refreshWindowSnapshot()) return;
+      for (const listener of [...windowListeners]) listener();
+    }));
+  };
   const windows: SynWareWindowPort = frozen<SynWareWindowPort>({
     getSnapshot() {
       // A departing tree (mount revocation mid-commit) must keep reading its
@@ -1386,10 +1396,15 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
     },
     subscribe(listener) {
       if (!canRefreshPresentation()) return () => undefined;
-      return cleanupOnAbort(runtime.windows.subscribe(() => {
-        if (signal.aborted) return;
-        if (refreshWindowSnapshot()) listener();
-      }));
+      windowListeners.add(listener);
+      ensureKernelWindowSubscription();
+      return () => {
+        windowListeners.delete(listener);
+        if (windowListeners.size === 0 && unsubscribeKernelWindows) {
+          unsubscribeKernelWindows();
+          unsubscribeKernelWindows = null;
+        }
+      };
     },
     async openDocumentWindow(request) {
       assertLive();

@@ -96,8 +96,11 @@ function sameCommandPresentation(
     a.hidden === b.hidden &&
     a.denied === b.denied &&
     a.stale === b.stale &&
+    a.state === b.state &&
     a.title === b.title &&
+    a.icon === b.icon &&
     a.disabledReason === b.disabledReason &&
+    a.keyBinding === b.keyBinding &&
     a.responderId === b.responderId
   );
 }

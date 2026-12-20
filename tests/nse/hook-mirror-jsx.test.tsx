@@ -29,7 +29,7 @@ describe("contract hooks are mirrored into classes by the JSX runtime", () => {
   it("mirrors hooks spread from the contract helpers", () => {
     const { container } = render(<button {...nseControlHooks({ control: "button", enabled: false, variants: { "bezel-style": "rounded" } })}><span {...nsePartHooks("title")} /></button>);
     const button = container.firstElementChild!;
-    expect(tokens(button)).toEqual(["nse:control", "nse:control=button", "nse:enabled", "nse:enabled=false", "nse:bezel-style", "nse:bezel-style=rounded"]);
+    expect(tokens(button)).toEqual(["nse:control", "nse:control=button", "nse:enabled", "nse:enabled=false", "nse:bezel-style", "nse:bezel-style=rounded", "nse:m=bar-item"]);
     expect(tokens(button.firstElementChild!)).toEqual(["nse:part", "nse:part=title"]);
   });
 

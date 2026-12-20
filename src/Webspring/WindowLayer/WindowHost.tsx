@@ -132,9 +132,10 @@ export const WindowHost = React.memo(function WindowHost({
       const next = controller.record;
       const prev = lastCommittedRef.current;
       // Fast-path imperative WindowServer compositor move: when ONLY x/y or zIndex changed on an open
-      // desktop window (same width/height/state/title/focus/role), mutate the host DOM frame directly!
+      // desktop window (every other window record field is identical), mutate the host DOM frame directly!
       const el = hostRef.current;
-      const canFastMove =
+      let onlyPositionOrZChanged = false;
+      if (
         el !== null &&
         !detached &&
         prev.state === "open" &&
@@ -142,21 +143,29 @@ export const WindowHost = React.memo(function WindowHost({
         prev.role === next.role &&
         next.role !== "popover" &&
         next.role !== "sheet" &&
-        prev.title === next.title &&
-        prev.isKey === next.isKey &&
-        prev.isMain === next.isMain &&
-        prev.fullScreen === next.fullScreen &&
-        prev.style === next.style &&
         prev.bounds.width === next.bounds.width &&
         prev.bounds.height === next.bounds.height &&
-        validGeometry(next.bounds);
-      if (canFastMove) {
+        (prev.bounds.x !== next.bounds.x || prev.bounds.y !== next.bounds.y || prev.zIndex !== next.zIndex) &&
+        validGeometry(next.bounds)
+      ) {
+        onlyPositionOrZChanged = true;
+        const prevRec = prev as unknown as Record<string, unknown>;
+        const nextRec = next as unknown as Record<string, unknown>;
+        for (const key of Object.keys(nextRec)) {
+          if (key === "bounds" || key === "zIndex" || key === "revision" || key === "updatedAt") continue;
+          if (!Object.is(prevRec[key], nextRec[key])) {
+            onlyPositionOrZChanged = false;
+            break;
+          }
+        }
+      }
+      if (onlyPositionOrZChanged) {
         const nextPres = resolveWindowPresentation(next, screen, controller.geometryState);
         if (nextPres.kind === "desktop-window" && validGeometry(nextPres.bounds)) {
           lastCommittedRef.current = next;
-          el.style.left = `${nextPres.bounds.x}px`;
-          el.style.top = `${nextPres.bounds.y}px`;
-          el.style.zIndex = String(next.zIndex);
+          el!.style.left = `${nextPres.bounds.x}px`;
+          el!.style.top = `${nextPres.bounds.y}px`;
+          el!.style.zIndex = String(next.zIndex);
           layout.setBounds(nextPres.bounds);
           return;
         }
