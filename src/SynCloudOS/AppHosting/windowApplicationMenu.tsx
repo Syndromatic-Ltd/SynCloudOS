@@ -46,8 +46,8 @@ export function WindowApplicationMenu({ app, destination, hasApplicationMenuTool
     () => kernel?.store.getSnapshot().loginServices ?? null, () => null);
   const hasSignIn = useSyncExternalStore(kernel?.commands.subscribe ?? noSubscribe,
     () => kernel?.commands.inspect().registrations.some(item => item.commandId === "session.requestSignIn") ?? false, () => false);
-  const current = useSyncExternalStore(runtime?.windows.subscribe ?? noSubscribe,
-    () => runtime?.windows.getSnapshot().current ?? null, () => null);
+  const isKeyWindow = useSyncExternalStore(runtime?.windows.subscribe ?? noSubscribe,
+    () => runtime?.windows.getSnapshot().current?.isKey ?? true, () => true);
   const presentation = useSyncExternalStore(context?.presentation.subscribe ?? noSubscribe,
     () => context?.presentation.getSnapshot() ?? null, () => null);
   const appId = runtime?.app.bundleIdentifier ?? "";
@@ -132,7 +132,7 @@ export function WindowApplicationMenu({ app, destination, hasApplicationMenuTool
     {children}
     {responder ? <ApplicationMenuOverlayHost menuStore={store} model={model} controller={menu}
       overlay={{ id: `window-application-menu:${instance}`, parentResponderId: responder }} anchorTitle={name} /> : null}
-    {destination && composed && (current?.isKey ?? true) && responder ? createPortal(
+    {destination && composed && isKeyWindow && responder ? createPortal(
       <NSEMenuBar menu={composed} overlay={{ parentResponderId: responder }} />, destination) : null}
   </WindowApplicationMenuContext.Provider>;
 }

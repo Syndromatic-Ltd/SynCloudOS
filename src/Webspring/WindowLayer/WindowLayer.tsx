@@ -47,10 +47,22 @@ function runtimeOwnerRoot(layer: HTMLElement, runtimeId: string): HTMLElement {
 }
 
 function hasOwnedAnchor(root: HTMLElement, runtimeId: string, anchorId: string): boolean {
-  return [...root.querySelectorAll<HTMLElement>("[id]")].some((element) => (
-    element.id === anchorId &&
-    element.closest<HTMLElement>("[data-syncloudos-runtime-owner]")?.dataset.syncloudosRuntimeOwner === runtimeId
-  ));
+  const byId = root.ownerDocument.getElementById(anchorId);
+  if (byId && root.contains(byId)) {
+    if (byId.closest<HTMLElement>("[data-syncloudos-runtime-owner]")?.dataset.syncloudosRuntimeOwner === runtimeId) {
+      return true;
+    }
+  }
+  const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(anchorId)
+    : anchorId.replace(/["\\]/gu, "\\$&");
+  const matches = root.querySelectorAll<HTMLElement>(`[id="${escaped}"]`);
+  for (let i = 0; i < matches.length; i += 1) {
+    if (matches[i]!.closest<HTMLElement>("[data-syncloudos-runtime-owner]")?.dataset.syncloudosRuntimeOwner === runtimeId) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function PopoverModalBackdrop({ zIndex }: { readonly zIndex: number }) {
@@ -65,22 +77,41 @@ function PopoverModalBackdrop({ zIndex }: { readonly zIndex: number }) {
 
 export function WindowLayer(props: WindowLayerProps) {
   const runtime = useKernelSynCloudOS();
-  const snapshot = useSyncExternalStore(runtime.windows.subscribe, runtime.windows.snapshot, runtime.windows.snapshot);
+  // Select only detached-surface topology so bounds/drag frames never re-render WindowLayer.
+  const detachedKey = useSyncExternalStore(
+    runtime.windows.subscribe,
+    () => {
+      const ids = runtime.windows.snapshot().windowControllerIds;
+      let key = "";
+      for (let i = 0; i < ids.length; i += 1) {
+        const binding = runtime.windows.detachedSurface(ids[i]!);
+        if (binding) key += `${ids[i]}:${binding.generation}\0`;
+      }
+      return key;
+    },
+    () => "",
+  );
+  const detachedBindings = useMemo(() => {
+    void detachedKey;
+    const ids = runtime.windows.snapshot().windowControllerIds;
+    const list: WindowSurfaceBinding[] = [];
+    for (let i = 0; i < ids.length; i += 1) {
+      const binding = runtime.windows.detachedSurface(ids[i]!);
+      if (binding) list.push(binding);
+    }
+    return list;
+  }, [detachedKey, runtime]);
   const appearance = useNSEAppearanceProjection();
   return <>
     <WindowSurfaceLayer {...props} binding={null} />
-    {snapshot.windowControllerIds.flatMap(id => {
-      const binding = runtime.windows.detachedSurface(id);
-      return binding ? [createPortal(
-        <PresentingDocumentContext.Provider value={binding.element.ownerDocument}>
-          <RubberBandProvider>
-            <div {...appearance} data-syncloudos-runtime-owner={runtime.runtimeId}>
-              <WindowSurfaceLayer {...props} binding={binding} />
-            </div>
-          </RubberBandProvider>
-        </PresentingDocumentContext.Provider>, binding.element, String(binding.generation))]
-        : [];
-    })}
+    {detachedBindings.map(binding => createPortal(
+      <PresentingDocumentContext.Provider value={binding.element.ownerDocument}>
+        <RubberBandProvider>
+          <div {...appearance} data-syncloudos-runtime-owner={runtime.runtimeId}>
+            <WindowSurfaceLayer {...props} binding={binding} />
+          </div>
+        </RubberBandProvider>
+      </PresentingDocumentContext.Provider>, binding.element, String(binding.generation)))}
   </>;
 }
 
@@ -90,11 +121,27 @@ function WindowSurfaceLayer({ contentRegistry, onDiagnostic, binding }: WindowLa
   const layerRef = useRef<HTMLDivElement>(null);
   const clearSuppressedAnchorClickRef = useRef<(() => void) | null>(null);
   useEffect(() => () => { clearSuppressedAnchorClickRef.current?.(); }, []);
-  const managerSnapshot = useSyncExternalStore(
+  // Select only structural window topology (IDs, modal/blocked/dirty state, fullscreen stage visibility, transient anchors).
+  // Drag/resize bounds updates NEVER change this key, eliminating O(W) sibling React re-renders per frame!
+  const topologyKey = useSyncExternalStore(
     runtime.windows.subscribe,
-    runtime.windows.snapshot,
-    runtime.windows.snapshot,
+    () => {
+      const snap = runtime.windows.snapshot();
+      let key = `B:${snap.blockedWindowControllerIds.join(",")}|D:${snap.dirtyWindowControllerIds.join(",")}|W:`;
+      for (let i = 0; i < snap.windowControllerIds.length; i += 1) {
+        const id = snap.windowControllerIds[i]!;
+        if (runtime.windows.presentingSurface(id) !== binding) continue;
+        const { record } = runtime.windows.select(id);
+        const isModalLike = record.state === "open" && (record.role === "modal" || record.role === "sheet" || record.role === "popover");
+        const anchor = record.role === "popover" && !record.pinned && record.anchor ? record.anchor.id : "";
+        key += `${id}:${record.state}:${record.role}:${record.fullScreen}:${isModalLike ? record.zIndex : 0}:${anchor};`;
+      }
+      return key;
+    },
+    () => "",
   );
+  const managerSnapshot = runtime.windows.snapshot();
+  void topologyKey;
   const openerScreen = useSyncExternalStore(
     runtime.screen.subscribe,
     runtime.screen.getSnapshot,
@@ -216,7 +263,7 @@ function WindowSurfaceLayer({ contentRegistry, onDiagnostic, binding }: WindowLa
       ownerRoot.removeEventListener("pointerdown", dismissOutside, true);
       observer?.disconnect();
     };
-  }, [binding, contentRegistry, documentPort, managerSnapshot.generation, runtime, transientAnchors.join("\u0000")]);
+  }, [binding, contentRegistry, documentPort, runtime, transientAnchors.join("\u0000")]);
 
   const modalControllers = windowIds
     .map((id) => runtime.windows.select(id))
@@ -257,7 +304,8 @@ function WindowSurfaceLayer({ contentRegistry, onDiagnostic, binding }: WindowLa
             key={windowControllerId}
             controller={runtime.windows.select(windowControllerId)}
             manager={runtime.windows}
-            managerSnapshot={managerSnapshot}
+            blocked={managerSnapshot.blockedWindowControllerIds.includes(windowControllerId)}
+            dirty={managerSnapshot.dirtyWindowControllerIds.includes(windowControllerId)}
             screen={screen}
             commands={runtime.commands}
             renderers={contentRegistry}

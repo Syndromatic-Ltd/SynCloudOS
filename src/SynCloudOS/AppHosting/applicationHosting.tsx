@@ -278,7 +278,14 @@ export function ViewControllerView({ controller, className }: ViewControllerView
   useLayoutEffect(() => {
     if (controller.isDisposed) return;
     const document = kernel?.environment.browser.getDocument() ?? frameRef.current?.ownerDocument;
-    const update = () => { if (!controller.isDisposed) controller[nseUpdateViewActivity](effectiveActivity()); };
+    let lastActive: boolean | undefined;
+    const update = () => {
+      if (controller.isDisposed) return;
+      const next = effectiveActivity();
+      if (next === lastActive) return;
+      lastActive = next;
+      controller[nseUpdateViewActivity](next);
+    };
     const stopTransition = kernel && appRuntime ? kernel.store.subscribe(update) : undefined;
     const stopWindows = appRuntime?.windows.subscribe(update);
     const stopFrames = frames?.subscribeState?.(update);

@@ -1322,21 +1322,43 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
     }
     return candidate;
   };
-  const projectWindow = (record: ReturnType<typeof runtime.windows.select>["record"]) => Object.freeze({
-    id: record.id,
-    title: record.title,
-    state: record.state as "opening" | "open" | "minimised" | "closing",
-    bounds: Object.freeze({ ...record.bounds }),
-    documentId: record.documentId,
-    documentAssociationRole: record.documentAssociationRole,
-    mobilePolicy: record.mobilePolicy,
-    restorationKey: record.restorationKey,
-    style: record.style,
-    fullScreen: record.fullScreen,
-    collectionBehavior: record.collectionBehavior,
-    isKey: record.isKey,
-    isMain: record.isMain,
-  });
+  const projectedWindowCache = new WeakMap<ReturnType<typeof runtime.windows.select>["record"], Readonly<{
+    id: string;
+    title: string;
+    state: "opening" | "open" | "minimised" | "closing";
+    bounds: Readonly<{ x: number; y: number; width: number; height: number }>;
+    documentId: string | null;
+    documentAssociationRole: ReturnType<typeof runtime.windows.select>["record"]["documentAssociationRole"];
+    mobilePolicy: ReturnType<typeof runtime.windows.select>["record"]["mobilePolicy"];
+    restorationKey: string;
+    style: ReturnType<typeof runtime.windows.select>["record"]["style"];
+    fullScreen: ReturnType<typeof runtime.windows.select>["record"]["fullScreen"];
+    collectionBehavior: ReturnType<typeof runtime.windows.select>["record"]["collectionBehavior"];
+    isKey: boolean;
+    isMain: boolean;
+  }>>();
+  const projectWindow = (record: ReturnType<typeof runtime.windows.select>["record"]) => {
+    let projected = projectedWindowCache.get(record);
+    if (!projected) {
+      projected = Object.freeze({
+        id: record.id,
+        title: record.title,
+        state: record.state as "opening" | "open" | "minimised" | "closing",
+        bounds: Object.freeze({ ...record.bounds }),
+        documentId: record.documentId,
+        documentAssociationRole: record.documentAssociationRole,
+        mobilePolicy: record.mobilePolicy,
+        restorationKey: record.restorationKey,
+        style: record.style,
+        fullScreen: record.fullScreen,
+        collectionBehavior: record.collectionBehavior,
+        isKey: record.isKey,
+        isMain: record.isMain,
+      });
+      projectedWindowCache.set(record, projected);
+    }
+    return projected;
+  };
   let windowSnapshotSource = runtime.windows.snapshot();
   const buildWindowSnapshot = () => {
     const owned = Object.freeze(runtime.windows.list({
@@ -1354,27 +1376,33 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
     return Object.freeze({ current, owned, surface: windowControllerId === undefined ? "application" as const : "window" as const });
   };
   let mountedWindowSnapshot = buildWindowSnapshot();
-  const refreshWindowSnapshot = () => {
+  const refreshWindowSnapshot = (): boolean => {
     const source = runtime.windows.snapshot();
-    if (source !== windowSnapshotSource) {
-      windowSnapshotSource = source;
-      mountedWindowSnapshot = buildWindowSnapshot();
+    if (source === windowSnapshotSource) return false;
+    windowSnapshotSource = source;
+    const next = buildWindowSnapshot();
+    if (
+      next.current === mountedWindowSnapshot.current &&
+      next.owned.length === mountedWindowSnapshot.owned.length &&
+      next.owned.every((item, index) => item === mountedWindowSnapshot.owned[index])
+    ) {
+      return false;
     }
-    return mountedWindowSnapshot;
+    mountedWindowSnapshot = next;
+    return true;
   };
   const windows: SynWareWindowPort = frozen<SynWareWindowPort>({
     getSnapshot() {
       // A departing tree (mount revocation mid-commit) must keep reading its
       // last-issued snapshot instead of throwing from useSyncExternalStore.
-      if (canRefreshPresentation()) return refreshWindowSnapshot();
+      if (canRefreshPresentation()) refreshWindowSnapshot();
       return mountedWindowSnapshot;
     },
     subscribe(listener) {
       if (!canRefreshPresentation()) return () => undefined;
       return cleanupOnAbort(runtime.windows.subscribe(() => {
         if (signal.aborted) return;
-        refreshWindowSnapshot();
-        listener();
+        if (refreshWindowSnapshot()) listener();
       }));
     },
     async openDocumentWindow(request) {

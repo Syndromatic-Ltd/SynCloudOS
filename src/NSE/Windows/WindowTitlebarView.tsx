@@ -62,13 +62,19 @@ export function WindowTitlebarView({ document, isKeyWindow, titleId, material = 
   useLayoutEffect(() => {
     const node = header.current;
     if (!node) return;
+    if (
+      nativeX === undefined || nativeY === undefined || nativeWidth === undefined || nativeHeight === undefined ||
+      !Number.isFinite(nativeX) || !Number.isFinite(nativeY) || !Number.isFinite(nativeWidth) || !Number.isFinite(nativeHeight) ||
+      nativeWidth <= 0 || nativeHeight <= 0
+    ) {
+      setExclusion(previous => previous.left === 0 && previous.right === 0 ? previous : { left: 0, right: 0 });
+      return;
+    }
     const view = node.ownerDocument.defaultView;
     const measure = () => {
       const bounds = node.getBoundingClientRect();
       let left = 0, right = 0;
-      if (nativeX !== undefined && nativeY !== undefined && nativeWidth !== undefined && nativeHeight !== undefined
-        && [nativeX, nativeY, nativeWidth, nativeHeight].every(Number.isFinite) && nativeWidth > 0 && nativeHeight > 0
-        && nativeY < bounds.bottom && nativeY + nativeHeight > bounds.top && nativeX < bounds.right && nativeX + nativeWidth > bounds.left) {
+      if (nativeY < bounds.bottom && nativeY + nativeHeight > bounds.top && nativeX < bounds.right && nativeX + nativeWidth > bounds.left) {
         if (nativeX + nativeWidth / 2 <= bounds.left + bounds.width / 2) left = Math.min(bounds.width, Math.max(0, nativeX + nativeWidth - bounds.left));
         else right = Math.min(bounds.width, Math.max(0, bounds.right - nativeX));
       }

@@ -67,7 +67,9 @@ export interface WindowLayerDiagnostic {
 export interface WindowHostProps {
   readonly controller: WindowController;
   readonly manager: WindowManager;
-  readonly managerSnapshot: WindowManagerSnapshot;
+  readonly managerSnapshot?: WindowManagerSnapshot;
+  readonly blocked?: boolean;
+  readonly dirty?: boolean;
   readonly screen: ScreenSnapshot;
   readonly commands: CommandSystem;
   readonly renderers: WindowContentRendererRegistry;
@@ -104,10 +106,12 @@ function validGeometry(bounds: Readonly<{ x: number; y: number; width: number; h
     bounds.width > 0 && bounds.height > 0;
 }
 
-export function WindowHost({
+export const WindowHost = React.memo(function WindowHost({
   controller,
   manager,
   managerSnapshot,
+  blocked: blockedProp,
+  dirty: dirtyProp,
   screen,
   commands,
   renderers,
@@ -117,7 +121,56 @@ export function WindowHost({
 }: WindowHostProps) {
   const runtime = useKernelSynCloudOS();
   const sharedPresentation = useWindowPresentationContent();
-  const record = useSyncExternalStore(controller.subscribe, () => controller.record, () => controller.record);
+  // Decouple pure drag/z-order frame ticks from React reconciliation: subscribe imperatively
+  // for desktop-window position/zIndex updates so dragging updates the host element directly
+  // via style mutations without re-rendering React chrome or app content!
+  const hostRef = useRef<HTMLDivElement>(null);
+  const layout = useMemo(() => new WindowLayoutModel(), [controller.id]);
+  const lastCommittedRef = useRef(controller.record);
+  const record = useSyncExternalStore(
+    useCallback((onStoreChange: () => void) => controller.subscribe(() => {
+      const next = controller.record;
+      const prev = lastCommittedRef.current;
+      // Fast-path imperative WindowServer compositor move: when ONLY x/y or zIndex changed on an open
+      // desktop window (same width/height/state/title/focus/role), mutate the host DOM frame directly!
+      const el = hostRef.current;
+      const canFastMove =
+        el !== null &&
+        !detached &&
+        prev.state === "open" &&
+        next.state === "open" &&
+        prev.role === next.role &&
+        next.role !== "popover" &&
+        next.role !== "sheet" &&
+        prev.title === next.title &&
+        prev.isKey === next.isKey &&
+        prev.isMain === next.isMain &&
+        prev.fullScreen === next.fullScreen &&
+        prev.style === next.style &&
+        prev.bounds.width === next.bounds.width &&
+        prev.bounds.height === next.bounds.height &&
+        validGeometry(next.bounds);
+      if (canFastMove) {
+        const nextPres = resolveWindowPresentation(next, screen, controller.geometryState);
+        if (nextPres.kind === "desktop-window" && validGeometry(nextPres.bounds)) {
+          lastCommittedRef.current = next;
+          el.style.left = `${nextPres.bounds.x}px`;
+          el.style.top = `${nextPres.bounds.y}px`;
+          el.style.zIndex = String(next.zIndex);
+          layout.setBounds(nextPres.bounds);
+          return;
+        }
+      }
+      lastCommittedRef.current = next;
+      onStoreChange();
+    }), [controller, detached, layout, screen]),
+    () => lastCommittedRef.current,
+    () => controller.record,
+  );
+  // Sync initial/changed controller ref
+  if (lastCommittedRef.current.id !== controller.record.id) {
+    lastCommittedRef.current = controller.record;
+  }
   const contentState = useSyncExternalStore(controller.subscribe, () => controller.contentState, () => controller.contentState);
   useSyncExternalStore(renderers.subscribe, () => renderers.revision, () => renderers.revision);
   const contentRendererAvailable = contentState.status === "loaded" && renderers.has(contentState.mountKey);
@@ -195,15 +248,13 @@ export function WindowHost({
       bounds: invalidBounds,
     });
   }, [controller.id, geometryIsValid, invalidBounds, onDiagnostic]);
-  const hostRef = useRef<HTMLDivElement>(null);
-  const layout = useMemo(() => new WindowLayoutModel(), [controller.id]);
   useNSEDeferredDisposal(layout);
   // A host with invalid geometry is omitted and reported, so it has no bounds to lay out against.
   useLayoutEffect(() => {
     layout.setLogicalScreenInsets(presentation.safeAreaInsets, detached ? undefined : screen.layoutViewport);
     if (geometryIsValid) layout.setBounds(presentation.bounds);
   }, [detached, layout, screen.layoutViewport, presentation.safeAreaInsets, presentation.bounds, geometryIsValid]);
-  const dirty = managerSnapshot.dirtyWindowControllerIds.includes(record.id);
+  const dirty = dirtyProp ?? Boolean(managerSnapshot?.dirtyWindowControllerIds.includes(record.id));
   useLayoutEffect(() => hostRef.current ? layout.connectRoot(hostRef.current) : undefined, [layout, record.state, contentRendererAvailable]);
   useEffect(() => {
     if (!detached || !hostRef.current) return;
@@ -323,7 +374,7 @@ export function WindowHost({
   }
 
   const View = viewByRole[record.role];
-  const blocked = managerSnapshot.blockedWindowControllerIds.includes(record.id);
+  const blocked = blockedProp ?? Boolean(managerSnapshot?.blockedWindowControllerIds.includes(record.id));
   const parentController = record.parentWindowControllerId
     ? manager.select(record.parentWindowControllerId)
     : null;
@@ -456,4 +507,4 @@ export function WindowHost({
     </WindowLayoutContext.Provider>
     </AppearanceBoundary>
   );
-}
+});
