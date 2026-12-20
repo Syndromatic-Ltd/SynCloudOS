@@ -53,12 +53,54 @@ function cachedTokens(name, value) {
 }
 
 /**
+ * Derived element-local macro tokens: pure functions of an element's own `data-nse-*`
+ * attributes (zero ancestor walks) that let `selector-performance.mjs` collapse repeated
+ * 300-420 byte `:is(...)` compound lists into a single indexable class with identical
+ * specificity `[0, 1, 0]` and identical element matching.
+ */
+export function derivedMirrorTokens(getHook) {
+  const control = getHook("control");
+  const part = getHook("part");
+  const out = [];
+  // BAR_ITEM macro: button with bezelStyle != disclosure & buttonType != switch, tab cell, or route-picker-view background.
+  if (
+    (control === "button" && getHook("bezel-style") !== null && getHook("bezel-style") !== "disclosure" && getHook("button-type") !== "switch") ||
+    (part === "cell" && getHook("role") === "tab") ||
+    (control === "route-picker-view" && part === "background")
+  ) {
+    out.push("nse:m=bar-item");
+  }
+  // BAR_HOST element-local branches: toolbar background w/ position, capsule tab-view header, or inline segmented-control content.
+  if (
+    (control === "toolbar" && part === "background" && getHook("position") !== null) ||
+    (control === "tab-view" && part === "header" && getHook("style") === "capsule") ||
+    (control === "segmented-control" && part === "content" && getHook("position") === "inline")
+  ) {
+    out.push("nse:m=bar-host");
+  }
+  // CHROME_BAR: toolbar background, non-icons tab-view header, large header, or positioned segmented-control content.
+  if (
+    (part === "background" && control === "toolbar") ||
+    (part === "header" && ((control === "tab-view" && getHook("style") !== "icons") || getHook("control-size") === "large")) ||
+    (part === "content" && control === "segmented-control" && getHook("position") !== null)
+  ) {
+    out.push("nse:m=chrome-bar");
+  }
+  // GROUPED_BAR: header part or grouped style.
+  if (part === "header" || getHook("style") === "grouped") {
+    out.push("nse:m=grouped-bar");
+  }
+  return out;
+}
+
+/**
  * Props for a host element with mirror tokens appended to `className`, or the same object when the
  * element publishes no mirrored hook. A hook that React would not render (null, undefined, false) has none.
  */
 export function mirrorProps(props) {
   if (props === null || typeof props !== "object") return props;
   let tokens = "";
+  let hasAnyHook = false;
   for (const key in props) {
     // 100 is "d": a cheap reject for the common props before the string comparison.
     if (key.charCodeAt(0) !== 100 || !key.startsWith(attributePrefix)) continue;
@@ -66,7 +108,18 @@ export function mirrorProps(props) {
     if (value === null || value === undefined || value === false) continue;
     const name = key.slice(attributePrefix.length);
     if (!mirroredHookNames.has(name)) continue;
+    hasAnyHook = true;
     tokens += (tokens ? " " : "") + cachedTokens(name, typeof value === "string" ? value : String(value));
+  }
+  if (hasAnyHook) {
+    const derived = derivedMirrorTokens((name) => {
+      const v = props[attributePrefix + name];
+      if (v === null || v === undefined || v === false) return null;
+      return typeof v === "string" ? v : String(v);
+    });
+    for (let i = 0; i < derived.length; i += 1) {
+      tokens += (tokens ? " " : "") + derived[i];
+    }
   }
   const own = typeof props.className === "string" ? withoutMirrorTokens(props.className) : props.className;
   if (!tokens) return own === props.className ? props : { ...props, className: own || undefined };

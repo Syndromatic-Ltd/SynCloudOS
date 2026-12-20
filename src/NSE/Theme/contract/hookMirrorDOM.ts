@@ -1,5 +1,5 @@
 /* SynCloudOS — Copyright © 2026 Syndromatic Ltd. AGPL-3.0-or-later. */
-import { isMirrorToken, mirroredHookName, mirroredHookNames, mirrorTokens } from "./hookMirror.mjs";
+import { derivedMirrorTokens, isMirrorToken, mirroredHookName, mirroredHookNames, mirrorTokens } from "./hookMirror.mjs";
 
 const attributeFilter = [...mirroredHookNames].map(name => `data-nse-${name}`);
 const selector = attributeFilter.map(attribute => `[${attribute}]`).join(",");
@@ -31,6 +31,8 @@ function reconcile(element: Element): void {
       const name = mirroredHookName(attr.name);
       if (name) for (const token of mirrorTokens(name, attr.value)) wanted.add(token);
     }
+    const derived = derivedMirrorTokens((name) => element.getAttribute(`data-nse-${name}`));
+    for (let i = 0; i < derived.length; i += 1) wanted.add(derived[i]!);
   }
   const list = element.classList;
   // Collect first: removing while iterating a live list skips tokens.

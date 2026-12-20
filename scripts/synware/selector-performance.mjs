@@ -146,9 +146,49 @@ function unwrapNestedList(node) {
   return parseSelector(`:${name}(${argumentList(inner[0]).map(generate).join(",")})`).children.first;
 }
 
+/**
+ * Exact, specificity-preserving (`[0, 1, 0]`) macro folds for the two giant Atmo bar-host
+ * and bar-item `:is(...)` compounds that repeat 1,200+ times across Atmo/NSE stylesheets.
+ * Matching tokens (`nse:m=bar-item` and `nse:m=bar-host`) are written by `hookMirror.mjs`
+ * and `hookMirrorDOM.ts` from pure element-local `data-nse-*` attributes.
+ */
+const BAR_ITEM_MIRRORED =
+  ":is(.nse\\:control\\=button:where(:not(.nse\\:bezel-style\\=disclosure)):where(.nse\\:bezel-style):where(:not(.nse\\:button-type\\=switch)),.nse\\:part\\=cell:where(.nse\\:role\\=tab),.nse\\:control\\=route-picker-view:where(.nse\\:part\\=background))";
+const BAR_ITEM_FOLDED = ".nse\\:m\\=bar-item";
+
+const BAR_HOST_MIRRORED =
+  ":is(.nse\\:control\\=toolbar:where(.nse\\:part\\=background):where(.nse\\:position),.nse\\:control\\=tab-view:where(.nse\\:part\\=header):where(.nse\\:style\\=capsule),.nse\\:part\\=header:where(.nse\\:control\\=tab-view.nse\\:style\\=navigation>.nse\\:part\\=viewport>*),.nse\\:control\\=segmented-control:where(.nse\\:part\\=content):where(.nse\\:position\\=inline))";
+const BAR_HOST_FOLDED =
+  ":is(.nse\\:m\\=bar-host,.nse\\:part\\=header:where(.nse\\:control\\=tab-view.nse\\:style\\=navigation>.nse\\:part\\=viewport>*))";
+
+const CHROME_BAR_MIRRORED =
+  ":is(.nse\\:part\\=background:where(.nse\\:control\\=toolbar),.nse\\:part\\=header:where(.nse\\:control\\=tab-view:not(.nse\\:style\\=icons)),.nse\\:part\\=header:where(.nse\\:control-size\\=large),.nse\\:part\\=content:where(.nse\\:control\\=segmented-control.nse\\:position))";
+const CHROME_BAR_FOLDED = ".nse\\:m\\=chrome-bar";
+
+const GROUPED_BAR_MIRRORED = ":is(.nse\\:part\\=header,.nse\\:style\\=grouped)";
+const GROUPED_BAR_FOLDED = ".nse\\:m\\=grouped-bar";
+
+function foldMirroredMacros(selector) {
+  const generated = generate(selector);
+  if (
+    !generated.includes("nse\\:control\\=button:where(:not(.nse\\:bezel-style\\=disclosure))") &&
+    !generated.includes("nse\\:control\\=toolbar:where(.nse\\:part\\=background):where(.nse\\:position)") &&
+    !generated.includes("nse\\:part\\=background:where(.nse\\:control\\=toolbar)") &&
+    !generated.includes(GROUPED_BAR_MIRRORED)
+  ) {
+    return selector;
+  }
+  let next = generated;
+  if (next.includes(BAR_ITEM_MIRRORED)) next = next.replaceAll(BAR_ITEM_MIRRORED, BAR_ITEM_FOLDED);
+  if (next.includes(BAR_HOST_MIRRORED)) next = next.replaceAll(BAR_HOST_MIRRORED, BAR_HOST_FOLDED);
+  if (next.includes(CHROME_BAR_MIRRORED)) next = next.replaceAll(CHROME_BAR_MIRRORED, CHROME_BAR_FOLDED);
+  if (next.includes(GROUPED_BAR_MIRRORED)) next = next.replaceAll(GROUPED_BAR_MIRRORED, GROUPED_BAR_FOLDED);
+  return next === generated ? selector : parseSelector(next);
+}
+
 /** Rewrites one complex selector (text) into one or more selectors with identical meaning. */
 function rewriteSelector(text) {
-  const selector = mirrorHooks(parseSelector(text));
+  const selector = foldMirroredMacros(mirrorHooks(parseSelector(text)));
   const target = specificity(selector);
   let list = compounds(selector);
 
