@@ -189,14 +189,24 @@ export function NSEOutlineView<T, TId extends string | number>({
   const domId = (id: TId) => `nse-outline-${instanceId}-${encodeNSEDataViewKey(id)}`;
   const activeDescendant = activeId === null ? undefined : domId(activeId);
   const allowsInteraction = dataViewAllowsNavigation(state);
-  const rowFor = (id: TId) => rows.find((row) => Object.is(row.id, id));
+  const rowById = useMemo(() => {
+    const map = new Map<TId, NSEOutlineViewRow<T, TId>>();
+    for (let i = 0; i < rows.length; i += 1) map.set(rows[i]!.id, rows[i]!);
+    return map;
+  }, [rows]);
+  const rowIndexById = useMemo(() => {
+    const map = new Map<TId, number>();
+    for (let i = 0; i < rows.length; i += 1) map.set(rows[i]!.id, i);
+    return map;
+  }, [rows]);
+  const rowFor = (id: TId) => rowById.get(id);
   const isDescendant = (candidate: NSEOutlineViewRow<T, TId>, ancestorId: TId) => {
     let parentId = candidate.parentId;
     const visited = new Set<TId>();
     while (parentId !== null && !visited.has(parentId)) {
       if (Object.is(parentId, ancestorId)) return true;
       visited.add(parentId);
-      parentId = rowFor(parentId)?.parentId ?? null;
+      parentId = rowById.get(parentId)?.parentId ?? null;
     }
     return false;
   };
@@ -222,8 +232,8 @@ export function NSEOutlineView<T, TId extends string | number>({
       controller.select(next);
     } else if (mode === "range" && selectionMode === "multiple") {
       const anchor = before.anchorId ?? before.focusId ?? id;
-      const start = rows.findIndex((row) => Object.is(row.id, anchor));
-      const end = rows.findIndex((row) => Object.is(row.id, id));
+      const start = rowIndexById.get(anchor) ?? -1;
+      const end = rowIndexById.get(id) ?? -1;
       controller.select(rows.slice(Math.min(start, end), Math.max(start, end) + 1).map((row) => row.id));
     } else controller.select([id]);
     emitSelection(before, reason);
@@ -253,7 +263,16 @@ export function NSEOutlineView<T, TId extends string | number>({
 
   const collapse = (row: NSEOutlineViewRow<T, TId>) => {
     if (ignoresStaleEvent("collapse") || !allowsInteraction || !row.expanded || delegate?.shouldCollapse?.(row.id, row.item) === false) return;
-    const selectedDescendant = rows.some((candidate) => isDescendant(candidate, row.id) && snapshot.selection.selectedIds.has(candidate.id));
+    // Scan only contiguous descendants immediately following `row` (O(descendants) instead of O(N^2 * depth)).
+    const startIdx = rowIndexById.get(row.id) ?? -1;
+    let selectedDescendant = false;
+    if (startIdx >= 0 && snapshot.selection.selectedIds.size > 0) {
+      for (let i = startIdx + 1; i < rows.length; i += 1) {
+        const candidate = rows[i]!;
+        if (candidate.level <= row.level) break;
+        if (snapshot.selection.selectedIds.has(candidate.id)) { selectedDescendant = true; break; }
+      }
+    }
     const activeDescendantRow = activeId === null ? undefined : rowFor(activeId);
     requests.current.get(row.id)?.abort();
     requests.current.delete(row.id);
@@ -366,11 +385,7 @@ export function NSEOutlineView<T, TId extends string | number>({
     </>
   );
 
-  const rowProps = (row: NSEOutlineViewRow<T, TId>, selected: boolean) => {
-    const sourceIds = selected
-      ? rows.filter(({ id }) => snapshot.selection.selectedIds.has(id)).map(({ id }) => id)
-      : [row.id];
-    return {
+  const rowProps = (row: NSEOutlineViewRow<T, TId>, selected: boolean) => ({
       id: domId(row.id),
       role: "treeitem",
       "aria-level": row.level,
@@ -381,7 +396,12 @@ export function NSEOutlineView<T, TId extends string | number>({
       "data-nse-selected": selected ? "" : undefined, "data-nse-enabled": controllerDisposed ? "false" : undefined,
       "aria-disabled": controllerDisposed || undefined,
       draggable: Boolean(allowsMutation && dragBinding && dragEndpoint),
-      onDragStart: (event: DragEvent<HTMLDivElement>) => dragHost.start(event, sourceIds),
+      onDragStart: (event: DragEvent<HTMLDivElement>) => {
+        const sourceIds = selected
+          ? rows.filter(({ id }) => snapshot.selection.selectedIds.has(id)).map(({ id }) => id)
+          : [row.id];
+        dragHost.start(event, sourceIds);
+      },
       onDragOver: (event: DragEvent<HTMLDivElement>) => dragHost.over(event, row.id, row.row),
       onDrop: (event: DragEvent<HTMLDivElement>) => dragHost.drop(event, row.id, row.row),
       onDragEnd: dragHost.end,
@@ -391,12 +411,11 @@ export function NSEOutlineView<T, TId extends string | number>({
         select(row.id, "pointer", event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "replace");
       },
       onDoubleClick: () => { if (!ignoresStaleEvent("activation") && allowsInteraction) delegate?.didActivate?.(row.id, row.item); },
-    };
-  };
+    });
 
   // A source list draws every loaded item, so a section's rows slide closed
   // rather than vanish; rows inside a collapsed item are built here.
-  const visibleRows = new Map(rows.map((row) => [row.id, row] as const));
+  const visibleRows = rowById;
   const sourceListRow = (node: TreeControllerNodeSnapshot<T, TId>, level: number, positionInSet: number, setSize: number): NSEOutlineViewRow<T, TId> => {
     const visible = visibleRows.get(node.id);
     if (visible) return visible;

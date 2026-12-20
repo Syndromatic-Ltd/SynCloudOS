@@ -84,6 +84,24 @@ function createAbortLease(parent: AbortSignal): AbortLease {
   };
 }
 
+function sameCommandPresentation(
+  a: CommandPresentation | null,
+  b: CommandPresentation | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.commandId === b.commandId &&
+    a.enabled === b.enabled &&
+    a.hidden === b.hidden &&
+    a.denied === b.denied &&
+    a.stale === b.stale &&
+    a.title === b.title &&
+    a.disabledReason === b.disabledReason &&
+    a.responderId === b.responderId
+  );
+}
+
 /**
  * Reads and dispatches the declared command through the active command
  * responder chain. The binding's responderId is descriptive for diagnostics and
@@ -98,6 +116,8 @@ export function useNSEControlCommand<P>(
   const [presentation, setPresentation] = useState<CommandPresentation | null>(null);
   const [validating, setValidating] = useState(false);
   const [failure, setFailure] = useState<ControlCommandFailure | null>(null);
+  const hasPresentationRef = useRef(false);
+  hasPresentationRef.current = presentation !== null;
   const generation = useRef(0);
   const bindingGeneration = useRef(0);
   const validationLease = useRef<AbortLease | null>(null);
@@ -110,15 +130,16 @@ export function useNSEControlCommand<P>(
     generation.current += 1;
     const currentGeneration = generation.current;
     if (!binding || !port || port.signal.aborted) {
-      setPresentation(null);
+      setPresentation((prev) => (prev === null ? prev : null));
       setValidating(false);
       return;
     }
     const lease = createAbortLease(port.signal);
     const authorityGeneration = port.commands.getPresentationGeneration();
     validationLease.current = lease;
-    setFailure(null);
-    setValidating(true);
+    setFailure((prev) => (prev === null ? prev : null));
+    // Avoid flashing validating=true -> false on background focus revalidations when presentation is already live.
+    if (!hasPresentationRef.current) setValidating(true);
     void port.commands.validate(binding.id, binding.payload, {
       signal: lease.signal,
       source: "api",
@@ -128,18 +149,18 @@ export function useNSEControlCommand<P>(
       const currentAuthority = port.commands.getPresentationGeneration();
       if (currentAuthority.registryGeneration !== authorityGeneration.registryGeneration
         || currentAuthority.responderGeneration !== authorityGeneration.responderGeneration) {
-        setPresentation(null);
+        setPresentation((prev) => (prev === null ? prev : null));
         presentationGeneration.current = null;
         refresh();
         return;
       }
       presentationGeneration.current = authorityGeneration;
-      setPresentation(nextPresentation);
+      setPresentation((prev) => (sameCommandPresentation(prev, nextPresentation) ? prev : nextPresentation));
     }).catch(() => {
       // Command diagnostics are captured by the canonical command system. A failed
       // validation must not publish an executable stale presentation.
       if (lease.signal.aborted || currentGeneration !== generation.current) return;
-      setPresentation(null);
+      setPresentation((prev) => (prev === null ? prev : null));
       setFailure({ commandId: binding.id, stage: "validate" });
     }).finally(() => {
       const current = !lease.signal.aborted && currentGeneration === generation.current;

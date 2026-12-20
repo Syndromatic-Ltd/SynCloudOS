@@ -156,11 +156,13 @@ export function useNSEViewSafeArea(ref: RefObject<HTMLElement | null>, additiona
     const element = ref.current;
     if (!element) return;
     const transformed = nseTransformedWithin(element, model?.root, answers);
-    const origin = transformed ? nseLayoutOrigin(element) : null;
-    const rootOrigin = model?.root ? nseLayoutOrigin(model.root) : { x: window.bounds.x, y: window.bounds.y };
-    if (origin && rootOrigin) {
-      const laidOut = Object.freeze({ x: origin.x - rootOrigin.x, y: origin.y - rootOrigin.y, width: element.offsetWidth, height: element.offsetHeight });
-      return nseEqualRects(lastRectRef.current, laidOut) ? undefined : () => commitRect(laidOut);
+    if (transformed) {
+      const origin = nseLayoutOrigin(element);
+      const rootOrigin = model?.root ? nseLayoutOrigin(model.root) : { x: window.bounds.x, y: window.bounds.y };
+      if (origin && rootOrigin) {
+        const laidOut = Object.freeze({ x: origin.x - rootOrigin.x, y: origin.y - rootOrigin.y, width: element.offsetWidth, height: element.offsetHeight });
+        return nseEqualRects(lastRectRef.current, laidOut) ? undefined : () => commitRect(laidOut);
+      }
     }
     const measured = element.getBoundingClientRect();
     const root = model?.root?.getBoundingClientRect();
@@ -169,6 +171,8 @@ export function useNSEViewSafeArea(ref: RefObject<HTMLElement | null>, additiona
     const next = Object.freeze({ x: (measured.x - (root?.x ?? window.bounds.x)) * scaleX, y: (measured.y - (root?.y ?? window.bounds.y)) * scaleY, width: element.offsetWidth || measured.width * scaleX, height: element.offsetHeight || measured.height * scaleY });
     return nseEqualRects(lastRectRef.current, next) ? undefined : () => commitRect(next);
   };
+  const readRef = useRef<MeasureView>(read);
+  readRef.current = read;
   // Re-measure on a committed parent layout as well as on size notifications:
   // sibling chrome can move a view without changing its own size.
   useLayoutEffect(() => {
@@ -179,17 +183,18 @@ export function useNSEViewSafeArea(ref: RefObject<HTMLElement | null>, additiona
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    const onSize = () => { readRef.current()?.(); resizeCallback.current?.(); };
     if (model) {
-      const stop = model.observeElement(element, () => { read()?.(); resizeCallback.current?.(); }, false);
+      const stop = model.observeElement(element, onSize, false);
       const stopContent = contentRef?.current ? model.observeElement(contentRef.current, () => resizeCallback.current?.(), false) : undefined;
       return () => { stop(); stopContent?.(); };
     }
     const Observer = element.ownerDocument.defaultView?.ResizeObserver;
-    const observer = Observer ? new Observer(() => { read()?.(); resizeCallback.current?.(); }) : null;
+    const observer = Observer ? new Observer(onSize) : null;
     observer?.observe(element);
     if (contentRef?.current) observer?.observe(contentRef.current);
     return () => observer?.disconnect();
-  }, [model, ref, contentRef, window.bounds]);
+  }, [model, ref, contentRef]);
   const value = useMemo<ViewSafeArea>(() => {
     const bounds = rect ?? nseEmptyLayoutRect;
     // An edge obstruction cannot overlap a view by more than the obstruction's own inset;

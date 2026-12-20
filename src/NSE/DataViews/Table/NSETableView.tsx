@@ -489,9 +489,6 @@ export function NSETableView<T, TId extends string | number>({
           const entry = view.snapshot.items[virtualItem.index]!;
           const rowProps = view.itemProps(entry.id);
           const selected = view.snapshot.selection.selectedIds.has(entry.id);
-          const sourceIds = selected
-            ? view.snapshot.items.filter(({ id }) => view.snapshot.selection.selectedIds.has(id)).map(({ id }) => id)
-            : [entry.id];
           const rowMenuItems = rowMenu?.(entry.item, entry.id) ?? null;
           const swipeActions = trailingSwipeActions?.(entry.item, entry.id) ?? null;
           const isMenuOpen = openRowMenuId !== null && Object.is(openRowMenuId, entry.id);
@@ -514,6 +511,9 @@ export function NSETableView<T, TId extends string | number>({
                   event.dataTransfer?.setData("text/plain", String(virtualItem.index));
                   return;
                 }
+                const sourceIds = selected
+                  ? view.snapshot.items.filter(({ id }) => view.snapshot.selection.selectedIds.has(id)).map(({ id }) => id)
+                  : [entry.id];
                 dragHost.start(event, sourceIds);
               }}
               onDragOver={entry.disabled ? undefined : (event) => {

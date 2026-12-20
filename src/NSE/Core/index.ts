@@ -21,6 +21,18 @@
 export { NSEObject, NSEResponder, type NSEResponderActionHandler } from "./NSEObject";
 export { NSECoreView, NSECoreControl, type NSECoreRect, type NSECoreViewOptions } from "./NSECoreView";
 export {
+  NSECoreButton,
+  NSECoreSwitch,
+  NSECoreSlider,
+  NSECoreScrollView,
+  NSECoreTabView,
+  type NSECoreButtonOptions,
+  type NSECoreSwitchOptions,
+  type NSECoreSliderOptions,
+  type NSECoreScrollViewOptions,
+  type NSECoreTabItem,
+} from "./NSECoreControls";
+export {
   NSEBundle,
   NSECoreViewController,
   NSECoreWindow,

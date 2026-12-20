@@ -1322,41 +1322,27 @@ export function createMountedSynWareRuntime(options: CreateMountedSynWareRuntime
     }
     return candidate;
   };
-  const projectedWindowCache = new WeakMap<ReturnType<typeof runtime.windows.select>["record"], Readonly<{
-    id: string;
-    title: string;
-    state: "opening" | "open" | "minimised" | "closing";
-    bounds: Readonly<{ x: number; y: number; width: number; height: number }>;
-    documentId: string | null;
-    documentAssociationRole: ReturnType<typeof runtime.windows.select>["record"]["documentAssociationRole"];
-    mobilePolicy: ReturnType<typeof runtime.windows.select>["record"]["mobilePolicy"];
-    restorationKey: string;
-    style: ReturnType<typeof runtime.windows.select>["record"]["style"];
-    fullScreen: ReturnType<typeof runtime.windows.select>["record"]["fullScreen"];
-    collectionBehavior: ReturnType<typeof runtime.windows.select>["record"]["collectionBehavior"];
-    isKey: boolean;
-    isMain: boolean;
-  }>>();
-  const projectWindow = (record: ReturnType<typeof runtime.windows.select>["record"]) => {
-    let projected = projectedWindowCache.get(record);
-    if (!projected) {
-      projected = Object.freeze({
-        id: record.id,
-        title: record.title,
-        state: record.state as "opening" | "open" | "minimised" | "closing",
-        bounds: Object.freeze({ ...record.bounds }),
-        documentId: record.documentId,
-        documentAssociationRole: record.documentAssociationRole,
-        mobilePolicy: record.mobilePolicy,
-        restorationKey: record.restorationKey,
-        style: record.style,
-        fullScreen: record.fullScreen,
-        collectionBehavior: record.collectionBehavior,
-        isKey: record.isKey,
-        isMain: record.isMain,
-      });
-      projectedWindowCache.set(record, projected);
-    }
+  type ProjectedWindow = ReturnType<SynWareWindowPort["getSnapshot"]>["owned"][number];
+  const projectedWindowCache = new WeakMap<ReturnType<typeof runtime.windows.select>["record"], ProjectedWindow>();
+  const projectWindow = (record: ReturnType<typeof runtime.windows.select>["record"]): ProjectedWindow => {
+    const cached = projectedWindowCache.get(record);
+    if (cached) return cached;
+    const projected: ProjectedWindow = Object.freeze({
+      id: record.id,
+      title: record.title,
+      state: record.state as "opening" | "open" | "minimised" | "closing",
+      bounds: Object.freeze({ ...record.bounds }),
+      documentId: record.documentId,
+      documentAssociationRole: record.documentAssociationRole,
+      mobilePolicy: record.mobilePolicy,
+      restorationKey: record.restorationKey,
+      style: record.style,
+      fullScreen: record.fullScreen,
+      collectionBehavior: record.collectionBehavior,
+      isKey: record.isKey,
+      isMain: record.isMain,
+    });
+    projectedWindowCache.set(record, projected);
     return projected;
   };
   let windowSnapshotSource = runtime.windows.snapshot();

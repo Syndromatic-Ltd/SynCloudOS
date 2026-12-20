@@ -20,7 +20,7 @@
 
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import { useNSERubberBandScroll } from "./index";
-import { NSEScroller } from "./NSEScroller";
+import { NSEScroller, type NSEScrollerHandle } from "./NSEScroller";
 import { NSEScrollViewController, type ScrollerPolicy } from "./scrollTypes";
 import { NSEEdgeInsetsZero, type NSEEdgeInsets } from "../Layout/NSEEdgeInsets";
 import { ViewSafeAreaContext, nseEqualInsets, useNSEViewSafeArea } from "../Layout/useNSESafeArea";
@@ -82,11 +82,12 @@ export const NSEScrollView = forwardRef<NSEScrollViewHandle, NSEScrollViewProps>
 }: NSEScrollViewProps, ref) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const horizontalScrollerRef = useRef<NSEScrollerHandle>(null);
+  const verticalScrollerRef = useRef<NSEScrollerHandle>(null);
   const safeArea = useNSEViewSafeArea(scrollRef, undefined, undefined, () => publishGeometry(), contentRef);
   const controller = useRef<NSEScrollViewController | null>(null);
   const callbacks = useRef({ onScrollSnapshot, onGeometryChange });
-  const [geometry, setGeometry] = useState<ScrollViewGeometrySnapshot>(() => ({ viewport: { width: 0, height: 0 }, content: { width: 0, height: 0 }, position: { left: 0, top: 0 }, insets: { top: 0, right: 0, bottom: 0, left: 0 } }));
-  const lastGeometryRef = useRef<ScrollViewGeometrySnapshot>(geometry);
+  const lastGeometryRef = useRef<ScrollViewGeometrySnapshot>({ viewport: { width: 0, height: 0 }, content: { width: 0, height: 0 }, position: { left: 0, top: 0 }, insets: { top: 0, right: 0, bottom: 0, left: 0 } });
   callbacks.current = { onScrollSnapshot, onGeometryChange };
   const insets = automaticallyAdjustsContentInsets ? safeArea.value.safeAreaInsets : contentInsets;
   const trackInsets = {
@@ -118,7 +119,9 @@ export const NSEScrollView = forwardRef<NSEScrollViewHandle, NSEScrollViewProps>
       insets: currentInsets,
     };
     lastGeometryRef.current = next;
-    setGeometry(next);
+    // Drive scroller tracks imperatively: 0 React re-renders per scroll frame!
+    horizontalScrollerRef.current?.update(next.position.left, Math.max(0, next.content.width - next.viewport.width));
+    verticalScrollerRef.current?.update(next.position.top, Math.max(0, next.content.height - next.viewport.height));
     callbacks.current.onGeometryChange?.(next);
   };
   useNSERubberBandScroll(scrollRef, contentRef, { enabled: rubberBand, alwaysBounce, coeff: rubberBandCoeff, axis });
@@ -148,8 +151,9 @@ export const NSEScrollView = forwardRef<NSEScrollViewHandle, NSEScrollViewProps>
   const hostStyle: CSSProperties = { ...safeArea.properties, ...style, overflowX: overflow(horizontalScrollerPolicy, axis !== "y"), overflowY: overflow(verticalScrollerPolicy, axis !== "x") };
   const contentStyle: CSSProperties = { padding: `${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px` };
 
-  const maximumLeft = Math.max(0, geometry.content.width - geometry.viewport.width);
-  const maximumTop = Math.max(0, geometry.content.height - geometry.viewport.height);
+  const initialGeometry = lastGeometryRef.current;
+  const maximumLeft = Math.max(0, initialGeometry.content.width - initialGeometry.viewport.width);
+  const maximumTop = Math.max(0, initialGeometry.content.height - initialGeometry.viewport.height);
   return <ViewSafeAreaContext.Provider value={safeArea.value}><div className="nse-scroll-view-frame" data-nse-control="scroll-view" data-nse-part="background">
   <NSEClipView mode="scroll" {...props} ref={scrollRef} className={["nse-scroll-view", className].filter(Boolean).join(" ")} data-axis={axis} data-horizontal-scroller-policy={horizontalScrollerPolicy} data-vertical-scroller-policy={verticalScrollerPolicy} style={hostStyle} tabIndex={tabIndex ?? 0} onKeyDown={(event) => {
     onKeyDown?.(event);
@@ -167,8 +171,8 @@ export const NSEScrollView = forwardRef<NSEScrollViewHandle, NSEScrollViewProps>
   }}>
     <div ref={contentRef} data-nse-part="content" className="nse-scroll-view-content" style={contentStyle}>{children}</div>
   </NSEClipView>
-  {axis !== "y" ? <NSEScroller orientation="horizontal" style={trackInsets.left || trackInsets.right ? { marginLeft: trackInsets.left, marginRight: trackInsets.right, width: `calc(100% - ${trackInsets.left + trackInsets.right}px)` } : undefined} policy={horizontalScrollerPolicy} value={geometry.position.left} maximum={maximumLeft} onValueChange={(left) => scrollRef.current?.scrollTo({ left, top: scrollRef.current.scrollTop, behavior: "auto" })} /> : null}
-  {axis !== "x" ? <NSEScroller orientation="vertical" style={trackInsets.top || trackInsets.bottom ? { marginTop: trackInsets.top, marginBottom: trackInsets.bottom, height: `calc(100% - ${trackInsets.top + trackInsets.bottom}px)` } : undefined} policy={verticalScrollerPolicy} value={geometry.position.top} maximum={maximumTop} onValueChange={(top) => scrollRef.current?.scrollTo({ left: scrollRef.current.scrollLeft, top, behavior: "auto" })} /> : null}
+  {axis !== "y" ? <NSEScroller ref={horizontalScrollerRef} orientation="horizontal" style={trackInsets.left || trackInsets.right ? { marginLeft: trackInsets.left, marginRight: trackInsets.right, width: `calc(100% - ${trackInsets.left + trackInsets.right}px)` } : undefined} policy={horizontalScrollerPolicy} value={initialGeometry.position.left} maximum={maximumLeft} onValueChange={(left) => scrollRef.current?.scrollTo({ left, top: scrollRef.current.scrollTop, behavior: "auto" })} /> : null}
+  {axis !== "x" ? <NSEScroller ref={verticalScrollerRef} orientation="vertical" style={trackInsets.top || trackInsets.bottom ? { marginTop: trackInsets.top, marginBottom: trackInsets.bottom, height: `calc(100% - ${trackInsets.top + trackInsets.bottom}px)` } : undefined} policy={verticalScrollerPolicy} value={initialGeometry.position.top} maximum={maximumTop} onValueChange={(top) => scrollRef.current?.scrollTo({ left: scrollRef.current.scrollLeft, top, behavior: "auto" })} /> : null}
   {axis === "both" && horizontalScrollerPolicy !== "hidden" && verticalScrollerPolicy !== "hidden" ? <span aria-hidden="true" data-nse-part="scroller-corner" /> : null}
   </div></ViewSafeAreaContext.Provider>;
 });

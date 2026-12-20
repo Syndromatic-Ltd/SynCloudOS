@@ -21,7 +21,8 @@
 import {
   createContext,
   useContext,
-  useSyncExternalStore,
+  useEffect,
+  useRef,
   type CSSProperties,
   type PropsWithChildren,
 } from "react";
@@ -33,8 +34,6 @@ import {
 import "./metal-thumb.css";
 export type NSEThumbMaterial = "standard" | "metal";
 const LightingContext = createContext<MaterialLightingPort | null>(null);
-const subscribeStatic = () => () => {};
-const getStatic = () => staticNSEMaterialLight;
 export function MaterialLightingProvider({
   value,
   children,
@@ -52,19 +51,32 @@ export function MetalThumb({ disabled = false }: { disabled?: boolean }) {
     !disabled &&
     appearance.theme.presentation.materialLighting === "on" &&
     appearance.contrast !== "forced";
-  const light = useSyncExternalStore(
-    active && lighting ? lighting.subscribe : subscribeStatic,
-    active && lighting ? lighting.getSnapshot : getStatic,
-    getStatic,
-  );
+  const thumbRef = useRef<HTMLSpanElement>(null);
+  const initialLight = active && lighting ? lighting.getSnapshot() : staticNSEMaterialLight;
+
+  // Imperatively drive --nse-metal-angle and data-lighting at 60 Hz with ZERO React re-renders!
+  useEffect(() => {
+    const el = thumbRef.current;
+    if (!el) return;
+    const apply = () => {
+      const light = active && lighting ? lighting.getSnapshot() : staticNSEMaterialLight;
+      el.dataset.lighting = light.active ? "reactive" : "static";
+      el.style.setProperty("--nse-metal-angle", `${light.angle}rad`);
+    };
+    apply();
+    if (!active || !lighting) return undefined;
+    return lighting.subscribe(apply);
+  }, [active, lighting]);
+
   return (
     <span
+      ref={thumbRef}
       className="nse-metal-thumb"
       data-nse-part="decoration"
       data-nse-material="metal"
       aria-hidden="true"
-      data-lighting={light.active ? "reactive" : "static"}
-      style={{ "--nse-metal-angle": light.angle + "rad" } as CSSProperties}
+      data-lighting={initialLight.active ? "reactive" : "static"}
+      style={{ "--nse-metal-angle": initialLight.angle + "rad" } as CSSProperties}
     >
       <span data-nse-part="highlight" />
       <span data-nse-part="image" />

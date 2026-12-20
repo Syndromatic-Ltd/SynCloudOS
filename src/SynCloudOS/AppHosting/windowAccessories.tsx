@@ -435,20 +435,30 @@ export function WindowSheetFrame({ reducedMotion, frozen = false, holdsControlle
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;
+    const win = frame.ownerDocument.defaultView;
+    let pendingFrame: number | null = null;
     // A view controller's sheet is copied only while its view is drawn: once the controller is disposed its
-    // frame leaves, possibly in a commit before the sheet's own.
-    const capture = () => {
+    // frame leaves, possibly in a commit before the sheet's own. Coalesce captures to <= 1 per frame and
+    // ignore attribute-only hover/spinner churn.
+    const captureNow = () => {
+      pendingFrame = null;
       if (frozenRef.current || (holdsRef.current && !frame.querySelector("[data-nse-view-controller]"))) return;
       snapshot.current = copySheet(frame);
     };
-    capture();
-    const Observer = frame.ownerDocument.defaultView?.MutationObserver;
-    const observer = Observer ? new Observer(capture) : null;
-    observer?.observe(frame, { subtree: true, childList: true, attributes: true, characterData: true });
-    frame.addEventListener("input", capture, true);
+    const scheduleCapture = () => {
+      if (frozenRef.current || pendingFrame !== null) return;
+      if (win?.requestAnimationFrame) pendingFrame = win.requestAnimationFrame(captureNow);
+      else captureNow();
+    };
+    captureNow();
+    const Observer = win?.MutationObserver;
+    const observer = Observer ? new Observer(scheduleCapture) : null;
+    observer?.observe(frame, { subtree: true, childList: true, characterData: true });
+    frame.addEventListener("input", scheduleCapture, true);
     return () => {
       observer?.disconnect();
-      frame.removeEventListener("input", capture, true);
+      frame.removeEventListener("input", scheduleCapture, true);
+      if (pendingFrame !== null && win?.cancelAnimationFrame) win.cancelAnimationFrame(pendingFrame);
     };
   }, []);
   useLayoutEffect(() => {

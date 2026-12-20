@@ -204,9 +204,6 @@ function GridCollectionView<T, TId extends string | number>({
                 const focused = Object.is(view.snapshot.activeId, entry.id);
                 const selected = view.snapshot.selection.selectedIds.has(entry.id);
                 const editing = Object.is(view.snapshot.editingId, entry.id);
-                const sourceIds = selected
-                  ? view.snapshot.items.filter(({ id }) => view.snapshot.selection.selectedIds.has(id)).map(({ id }) => id)
-                  : [entry.id];
                 return (
                   <div
                     {...itemProps}
@@ -225,7 +222,12 @@ function GridCollectionView<T, TId extends string | number>({
                       if (pointerActivation === "single-click" && event.detail <= 1) view.coordinator.activate(entry.id);
                     }}
                     onDoubleClick={pointerActivation === "single-click" ? undefined : itemProps.onDoubleClick}
-                    onDragStart={entry.disabled ? undefined : (event) => dragHost.start(event, sourceIds)}
+                    onDragStart={entry.disabled ? undefined : (event) => {
+                      const sourceIds = selected
+                        ? view.snapshot.items.filter(({ id }) => view.snapshot.selection.selectedIds.has(id)).map(({ id }) => id)
+                        : [entry.id];
+                      dragHost.start(event, sourceIds);
+                    }}
                     onDragOver={entry.disabled ? undefined : (event) => dragHost.over(event, entry.id, position.index)}
                     onDrop={entry.disabled ? undefined : (event) => dragHost.drop(event, entry.id, position.index)}
                     onDragEnd={dragHost.end}

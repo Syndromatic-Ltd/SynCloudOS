@@ -318,15 +318,28 @@ export function StackSheetSurface({
     if (!preserveContentOnExit || !host) return undefined;
     const body = bodyRef.current;
     if (!body) return undefined;
-    const capture = () => {
+    const win = body.ownerDocument.defaultView;
+    let pendingFrame: number | null = null;
+    const captureNow = () => {
+      pendingFrame = null;
       if (dismissingRef.current || body.childElementCount === 0) return;
       bodySnapshotRef.current = body.firstElementChild?.cloneNode(true) as HTMLElement | null;
     };
-    capture();
-    const Observer = body.ownerDocument.defaultView?.MutationObserver;
-    const observer = Observer ? new Observer(capture) : null;
-    observer?.observe(body, { subtree: true, childList: true, attributes: true, characterData: true });
-    return () => observer?.disconnect();
+    const scheduleCapture = () => {
+      if (dismissingRef.current || body.childElementCount === 0) return;
+      if (pendingFrame !== null) return;
+      if (win?.requestAnimationFrame) pendingFrame = win.requestAnimationFrame(captureNow);
+      else captureNow();
+    };
+    captureNow();
+    const Observer = win?.MutationObserver;
+    // Do not observe attributes (hover/focus/spinner ticks); coalesce child/text updates to <= 1 clone per rAF.
+    const observer = Observer ? new Observer(scheduleCapture) : null;
+    observer?.observe(body, { subtree: true, childList: true, characterData: true });
+    return () => {
+      observer?.disconnect();
+      if (pendingFrame !== null && win?.cancelAnimationFrame) win.cancelAnimationFrame(pendingFrame);
+    };
   }, [host, preserveContentOnExit]);
 
   useLayoutEffect(() => {

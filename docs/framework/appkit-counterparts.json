@@ -66,7 +66,14 @@
     "NSEJSXType": { "none": "Zero-VDOM JSX runtime element tag or component type." },
     "NSEReactHostingView": "NSHostingView",
     "NSEResponder": "NSResponder",
-    "NSEResponderActionHandler": "NSResponder"
+    "NSEResponderActionHandler": "NSResponder",
+    "NSECoreButton": "NSButton",
+    "NSECoreSwitch": "NSSwitch",
+    "NSECoreSlider": "NSSlider",
+    "NSECoreScrollView": "NSScrollView",
+    "NSECoreTabView": "NSTabView",
+    "NSECoreTabItem": "NSTabViewItem",
+    "NSEScrollerHandle": "NSScroller"
   },
   "members": {
     "SCAuthorization.copyRights": "AuthorizationCopyRights",
