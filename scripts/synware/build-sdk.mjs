@@ -200,6 +200,10 @@ async function bundle({ entry, packageDirectory, themeNames }) {
                 name: "tfx-layout-types",
                 test: /[\\/]src[\\/]FX[\\/]TextFX[\\/]textLayoutTypes\.ts$/u,
               },
+              {
+                name: "afx-layer-core",
+                test: /[\\/]src[\\/]FX[\\/]AnimationFX[\\/](?:AFXLayer|AFXTransform3D|AFXTimingFunction|AFXTransaction|AFXAnimation|AFXBasicAnimation|AFXKeyframeAnimation|AFXSpringAnimation|AFXAnimationGroup|interpolation|constants)\.ts$/u,
+              },
             ],
           },
           chunkFileNames: ({ name }) => {

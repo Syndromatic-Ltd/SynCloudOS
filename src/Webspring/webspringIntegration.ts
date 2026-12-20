@@ -24,8 +24,7 @@ import type {
 } from "../SynCloudOS/HostContributions/hostContribution";
 import { createSynCloudOSHostContribution } from "../SynCloudOS/HostContributions/hostContribution";
 import type { SynCloudOSRuntimeEnvironment } from "../SynCloudOS/Runtime/runtimeInstanceTypes";
-import { normalizeBundleIdentifier } from "../SynCloudOS/Identity/bundleIdentifier.mjs";
-import { validateBundleIdentifier } from "../SynCloudOS/AppSDK/manifest/synappManifestValidator.generated.mjs";
+import { normalizeBundleIdentifier, validateBundleIdentifier } from "../SynCloudOS/Identity/bundleIdentifier.mjs";
 
 /** A host contribution a project declares as `src/Integrations/<Name>.integration.ts`. */
 export interface SynWareIntegrationInput extends Omit<SynCloudOSHostContributionPreparation, "initialBundles" | "applicationOwners" | "applicationDocuments"> {
