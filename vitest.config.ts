@@ -54,21 +54,24 @@ export const perfTests = [
   "tests/runtime/selector-performance.test.ts",
 ];
 
-/** CPU-bound source scanners and TS program checks. */
-export const heavyTests = [
+/** Repo-wide static source/AST/boundary audits; run via `npm run test:static` so unit loops stay fast. */
+export const staticAuditTests = [
   "tests/runtime/**/*boundar*.test.ts",
   "tests/runtime/**/*-counterparts.test.ts",
   "tests/runtime/**/*-guard.test.ts",
   "tests/runtime/**/*-hygiene.test.ts",
   "tests/runtime/**/*public-types.test.ts",
-  "tests/runtime/atmo-theme-bundle.test.ts",
   "tests/runtime/error-catalogue.test.ts",
   "tests/runtime/framework-theme-neutrality.test.ts",
   "tests/runtime/heritage-inspector-source.test.ts",
   "tests/runtime/idiom-errors.test.ts",
-  "tests/runtime/nse-page-tear.test.ts",
   "tests/runtime/theme-bundles.test.ts",
+  "tests/runtime/atmo-theme-bundle.test.ts",
+  "tests/runtime/transient-window-surface-naming.test.ts",
 ];
+
+/** Back-compat export alias for staticAuditTests. */
+export const heavyTests = staticAuditTests;
 
 const unitTests = [
   "tests/nse/**/*.test.{ts,tsx}",
@@ -98,12 +101,13 @@ const sharedTest = { clearMocks: true, environment: "node" as const, setupFiles:
 export const heavyWorkers = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 4)));
 export const unitWorkers = Math.max(2, Math.floor(availableParallelism() * 0.75));
 
-export function syncloudosTestConfig(suite: "unit" | "packaging" | "browser" | "perf") {
+export function syncloudosTestConfig(suite: "unit" | "packaging" | "browser" | "perf" | "static") {
   if (suite === "packaging") return defineConfig({ ...shared, test: { ...sharedTest, include: packagingTests, maxWorkers: 4 } });
   if (suite === "browser") return defineConfig({ ...shared, test: { ...sharedTest, include: browserUnitTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 60_000 } });
   if (suite === "perf") return defineConfig({ ...shared, test: { ...sharedTest, include: perfTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 30_000 } });
-  // Projects extend the root, so its plugins and aliases load once. Default `npm test` runs pure unit/jsdom tests with zero browser launches.
-  const excludedFromDefault = [...configDefaults.exclude, ...packagingTests, ...browserUnitTests, ...perfTests];
+  if (suite === "static") return defineConfig({ ...shared, test: { ...sharedTest, include: staticAuditTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 90_000 } });
+  // Default `npm test` runs pure behavioral unit/jsdom tests with zero browser launches, zero perf timers, and zero repo-wide AST scanners.
+  const excludedFromDefault = [...configDefaults.exclude, ...packagingTests, ...browserUnitTests, ...perfTests, ...staticAuditTests];
   return defineConfig({
     ...shared,
     test: {

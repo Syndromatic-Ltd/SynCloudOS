@@ -21,7 +21,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -128,6 +128,52 @@ function removeWhenFinished(root) {
   process.once("exit", remove);
 }
 
+const consumerTemplateWaitMs = 150;
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * Pool the 180 MB `npm install` across every packaging test sharing the same
+ * immutable SDK archive SHA-256. Each consumer still gets its own isolated copy
+ * outside the repository, passing `realpathSync` independence checks.
+ */
+function ensureConsumerTemplate(repository, verified, npm) {
+  const cacheDir = join(tmpdir(), `synware-consumer-cache-${verified.archiveSha256.slice(0, 16)}`);
+  const readyMarker = join(cacheDir, ".ready");
+  const lockDir = `${cacheDir}.lock`;
+  if (existsSync(readyMarker)) return cacheDir;
+  let acquired = false;
+  const deadline = Date.now() + 180_000;
+  while (!existsSync(readyMarker)) {
+    try {
+      mkdirSync(lockDir);
+      acquired = true;
+      break;
+    } catch {
+      if (Date.now() > deadline) throw new Error(`Timed out waiting for packaging consumer cache lock: ${lockDir}`);
+      sleepSync(consumerTemplateWaitMs);
+    }
+  }
+  if (!acquired) return cacheDir;
+  try {
+    if (!existsSync(readyMarker)) {
+      rmSync(cacheDir, { recursive: true, force: true, maxRetries: 3 });
+      mkdirSync(cacheDir, { recursive: true });
+      const frozen = copyVerifiedSdkArchive(repository, cacheDir, { manifestPath: verified.manifestPath });
+      writeFileSync(join(cacheDir, "package.json"), JSON.stringify({ name: "synware-independent-consumer", version: "1.0.0", private: true, type: "module" }, null, 2));
+      writeFileSync(join(cacheDir, ".npmrc"), "audit=false\nfund=false\nignore-scripts=true\n");
+      const dependencies = ["react", "react-dom", "@types/react", "@types/react-dom", "typescript", "vite"]
+        .map((name) => `${name}@${JSON.parse(readFileSync(join(repository, "node_modules", name, "package.json"), "utf8")).version}`);
+      runNode([npm, "install", "--prefer-offline", "--ignore-scripts", "--package-lock=false", frozen.archive, ...dependencies], cacheDir, { log: join(cacheDir, "install.log") });
+      writeFileSync(readyMarker, verified.archiveSha256);
+    }
+    return cacheDir;
+  } finally {
+    rmSync(lockDir, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
 export function createInstalledConsumer(repositoryRoot, label = "synware-installed-", options = {}) {
   const verified = readVerifiedSdkArchive(repositoryRoot, options);
   assertSdkSourceUnchanged(verified.manifest.source, captureSdkSourceFingerprint(repositoryRoot));
@@ -144,12 +190,10 @@ export function createInstalledConsumer(repositoryRoot, label = "synware-install
     const frozen = copyVerifiedSdkArchive(repositoryRoot, root, { manifestPath: verified.manifestPath });
     assert.deepEqual(frozen.manifest, verified.manifest, "SDK manifest changed while preparing the consumer.");
     const npm = process.env.npm_execpath ?? resolve(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js");
-    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "synware-independent-consumer", version: "1.0.0", private: true, type: "module" }, null, 2));
-    writeFileSync(join(root, ".npmrc"), "audit=false\nfund=false\nignore-scripts=true\n");
-    const { archive } = frozen;
-    const dependencies = ["react", "react-dom", "@types/react", "@types/react-dom", "typescript", "vite"]
-      .map((name) => `${name}@${JSON.parse(readFileSync(join(repository, "node_modules", name, "package.json"), "utf8")).version}`);
-    runNode([npm, "install", "--prefer-offline", "--ignore-scripts", "--package-lock=false", archive, ...dependencies], root, { log: join(root, "install.log") });
+    const template = ensureConsumerTemplate(repository, verified, npm);
+    copyFileSync(join(template, "package.json"), join(root, "package.json"));
+    copyFileSync(join(template, ".npmrc"), join(root, ".npmrc"));
+    cpSync(join(template, "node_modules"), join(root, "node_modules"), { recursive: true, force: true });
     const installed = realpathSync.native(join(root, "node_modules/@syndromatic/syncloudos"));
     assert(isWithin(root, installed) && !isWithin(repository, installed), "The SDK must be installed, not linked to the repository.");
     verifyInstalledSdkResources(installed, frozen.manifest);

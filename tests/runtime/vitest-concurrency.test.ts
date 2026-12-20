@@ -19,12 +19,12 @@
  */
 
 import { expect, it } from "vitest";
-import config, { browserUnitTests, packagingTests, perfTests } from "../../vitest.config";
+import config, { browserUnitTests, packagingTests, perfTests, staticAuditTests } from "../../vitest.config";
 
 const testConfig = config.test as { exclude?: string[] };
 
-it("isolates browser-launching and wall-clock perf suites into dedicated configs so unit runs stay fast", () => {
-  expect(testConfig.exclude).toEqual(expect.arrayContaining([...browserUnitTests, ...perfTests]));
+it("isolates browser-launching, wall-clock perf, and repo-wide static suites into dedicated configs so unit runs stay fast", () => {
+  expect(testConfig.exclude).toEqual(expect.arrayContaining([...browserUnitTests, ...perfTests, ...staticAuditTests]));
 });
 
 it("leaves packed-SDK consumers to the packaging run", () => {

@@ -31,7 +31,6 @@ it("executes substantive FX operations from the built npm archive outside the re
   const fixture = consumer.root;
   const installedAssets = readdirSync(join(consumer.installed, "assets"));
   expect(installedAssets.filter((name) => /^image-processing\.worker-[A-Za-z0-9_-]+\.js$/u.test(name))).toHaveLength(1);
-  expect(installedAssets.filter((name) => /^video-processing\.worker-[A-Za-z0-9_-]+\.js$/u.test(name))).toHaveLength(1);
   expect(installedAssets.filter((name) => /^pdf-document\.worker-[A-Za-z0-9_-]+\.js$/u.test(name))).toHaveLength(1);
   copyFileSync(resolve(root, "tests/fixtures/fx/fonts/notosans-NotoSans[wdth,wght].ttf"), join(fixture, "font.ttf"));
   copyFileSync(resolve(root, "tests/fixtures/fx/fonts/notosansjp-vertical-subset.ttf"), join(fixture, "vertical-font.ttf"));

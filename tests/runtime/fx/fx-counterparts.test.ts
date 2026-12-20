@@ -3,16 +3,20 @@ import ts from "typescript";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as Bluetooth from "../../../src/FX/BluetoothFX/public";
 import * as Contacts from "../../../src/FX/ContactsFX/public";
+import * as Dispatch from "../../../src/FX/DispatchFX/public";
 import * as Network from "../../../src/FX/NetworkFX/public";
 import * as NFC from "../../../src/FX/NFCFX/public";
 import * as Pass from "../../../src/FX/PassFX/public";
 import * as Speech from "../../../src/FX/SpeechFX/public";
 import * as XR from "../../../src/FX/XRFX/public";
 import { appkitCounterpartFor } from "../../../scripts/developer-mcp/lookup.mjs";
+import { synWareSdkEntries } from "../../../scripts/synware/sdk-entries.mjs";
+import { assertFxPackageExports, assertReviewedPackageFiles, requiredFxFamilies } from "../../../scripts/synware/sdk-package-manifest.mjs";
 
 const entries = [
   "src/FX/BluetoothFX/public.ts",
   "src/FX/ContactsFX/public.ts",
+  "src/FX/DispatchFX/public.ts",
   "src/FX/NetworkFX/public.ts",
   "src/FX/NFCFX/public.ts",
   "src/FX/PassFX/public.ts",
@@ -121,5 +125,42 @@ describe("FX Apple counterpart mappings (single shared TS program)", () => {
     expect(Object.keys(XR).sort()).toEqual(Object.keys(names).filter(name => !name.endsWith("Delegate")).sort());
     for (const [name, counterpart] of Object.entries(names)) expect(appkitCounterpartFor(name, mapping)).toBe(counterpart);
     expect(exportsOf("src/FX/XRFX/public.ts")).toEqual(Object.keys(names).sort());
+  });
+
+  it("DispatchFX & Authorisation counterparts", () => {
+    const dispatchValues = {
+      DFXTime: "DispatchTime", DFXWallTime: "DispatchWallTime", DFXTimeInterval: "DispatchTimeInterval",
+      DFXTimeoutResult: "DispatchTimeoutResult", DFXQoS: "DispatchQoS", DFXQoSClass: "DispatchQoS.QoSClass",
+      DFXQueueAttributes: "DispatchQueue.Attributes", DFXQueueAutoreleaseFrequency: "DispatchQueue.AutoreleaseFrequency",
+      DFXWorkItemFlags: "DispatchWorkItemFlags", DFXSpecificKey: "DispatchSpecificKey",
+      DFXSourceTimerFlags: "DispatchSource.TimerFlags", DFXSourceMemoryPressureEvent: "DispatchSource.MemoryPressureEvent",
+      DFXObject: "DispatchObject", DFXQueue: "DispatchQueue", DFXPredicate: "DispatchPredicate", dispatchPrecondition: "dispatchPrecondition",
+      DFXWorkItem: "DispatchWorkItem", DFXGroup: "DispatchGroup", DFXSemaphore: "DispatchSemaphore", DFXSource: "DispatchSource",
+    };
+    const dispatchProtocols = {
+      DFXSourceProtocol: "DispatchSourceProtocol", DFXSourceTimer: "DispatchSourceTimer",
+      DFXSourceUserDataAdd: "DispatchSourceUserDataAdd", DFXSourceUserDataOr: "DispatchSourceUserDataOr",
+      DFXSourceUserDataReplace: "DispatchSourceUserDataReplace", DFXSourceMemoryPressure: "DispatchSourceMemoryPressure",
+    };
+    const dispatchAll = { ...dispatchValues, ...dispatchProtocols };
+    expect(Object.keys(Dispatch).sort()).toEqual(Object.keys(dispatchValues).sort());
+    for (const [name, apple] of Object.entries(dispatchAll)) expect(appkitCounterpartFor(name, mapping), name).toBe(apple);
+    expect(exportsOf("src/FX/DispatchFX/public.ts")).toEqual(Object.keys(dispatchAll).sort());
+    expect(synWareSdkEntries["fx/dispatch"]).toBe("src/FX/DispatchFX/public.ts");
+    expect(requiredFxFamilies).toContain("dispatch");
+    const exportsMap = Object.fromEntries(requiredFxFamilies.map(family => [`./fx/${family}`, { types: `./fx/${family}.d.ts`, import: `./fx/${family}.js` }]));
+    exportsMap["./fx/video/webm"] = { types: "./fx/video/webm.d.ts", import: "./fx/video/webm.js" };
+    expect(() => assertFxPackageExports(exportsMap)).not.toThrow();
+    expect(() => assertReviewedPackageFiles(["fx/dispatch.js", "fx/dispatch.js.map", "fx/dispatch.d.ts"])).not.toThrow();
+    for (const file of ["fx/dispatch.css", "fx/dispatch/private.js", "fx/dispatch/systemBinding.js"]) expect(() => assertReviewedPackageFiles([file])).toThrow();
+    for (const name of [
+      "ASAuthorization", "ASAuthorizationController", "ASAuthorizationControllerDelegate", "ASAuthorizationError",
+      "ASAuthorizationPlatformPublicKeyCredentialProvider", "ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest",
+      "ASAuthorizationPlatformPublicKeyCredentialAssertionRequest", "ASAuthorizationPlatformPublicKeyCredentialRegistration",
+      "ASAuthorizationPlatformPublicKeyCredentialAssertion",
+    ]) expect(appkitCounterpartFor(name, mapping)).toBe(name);
+    expect(appkitCounterpartFor("SCAuthorization", mapping)).toBe("Authorization Services");
+    expect(appkitCounterpartFor("PrivacyStore", mapping)).toMatchObject({ none: expect.stringContaining("private") });
+    expect(mapping.members["SCAuthorization.copyRights"]).toBe("AuthorizationCopyRights");
   });
 });
