@@ -18,7 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { assertLuminaEligibilityRestriction, IndexedDBLuminaBackend, luminaRestrictionMatcher } from "../LuminaFX/platformAdapterIndexBackend";
+import { assertLuminaEligibilityRestriction, IndexedDBLuminaBackend, luminaRestrictionIsIncomplete, luminaRestrictionMatcher } from "../LuminaFX/platformAdapterIndexBackend";
 import { LUFXSearchableItem, type LUFXSearchableItemJSON } from "../../FX/LuminaFX/LUFXSearchableItem";
 import { LUFXQueryPlanner } from "../../FX/LuminaFX/LUFXQueryPlanner";
 import { prepareLUFXItems } from "../../FX/LuminaFX/LUFXRanker";
@@ -109,12 +109,14 @@ async function queryBackend(
   signal: AbortSignal,
 ): Promise<LuminaWorkerQueryResultPage> {
   let hydrated = await hydratedSnapshot(ownerBackend, identity, signal, "query");
+  let incomplete = false;
   if (request.restriction !== undefined) {
     // An eligible query plans over the eligible items only, exactly as the
     // main thread would after filtering a snapshot.
     assertLuminaEligibilityRestriction(request.restriction);
     const matches = luminaRestrictionMatcher(request.restriction);
     hydrated = Object.freeze({ ...hydrated, items: Object.freeze(hydrated.items.filter(matches)) });
+    incomplete = luminaRestrictionIsIncomplete(request.restriction, hydrated.items.length);
   }
   const result = new LUFXQueryPlanner().execute(hydrated, request.query, {
     signal,
@@ -130,6 +132,7 @@ async function queryBackend(
       snippet: entry.snippet,
     }))),
     ...(result.nextCursor === undefined ? {} : { nextCursor: result.nextCursor }),
+    ...(incomplete ? { incomplete: true as const } : {}),
   });
 }
 

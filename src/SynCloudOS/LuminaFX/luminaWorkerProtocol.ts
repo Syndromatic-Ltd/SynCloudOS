@@ -38,6 +38,8 @@ export interface LuminaWorkerQueryResultPage {
   readonly rankerVersion: string;
   readonly results: readonly Readonly<{ item: LUFXSearchableItemJSON; score: number; snippet: LUFXSnippet }>[];
   readonly nextCursor?: string;
+  /** Set when the index lacks items the query's restriction names. */
+  readonly incomplete?: true;
 }
 
 export type LuminaWorkerRequest =

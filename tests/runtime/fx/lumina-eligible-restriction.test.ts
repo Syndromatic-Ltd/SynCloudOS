@@ -130,7 +130,8 @@ describe("restricted index queries", () => {
       { ...snapshotOf(items), items: items.filter((value) => registry.bindingFor("com.example.journal", value) !== null) },
       { text: "Asterion", limit: 20 },
     );
-    expect(page).toEqual(expected);
+    // The fixture binds items its index holds at another revision, or not at all.
+    expect(page).toEqual({ ...expected, incomplete: true });
     expect(backend.dispose).toHaveBeenCalledTimes(1);
   });
 

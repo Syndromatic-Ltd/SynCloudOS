@@ -146,11 +146,17 @@ export class LuminaDonationCoordinator<TValue = unknown> {
     };
   }
 
-  reconcile(options: { readonly signal?: AbortSignal } = {}): Promise<LuminaDonationReconcileReceipt> {
+  /**
+   * Brings the index up to the source. The checkpoint alone says what the index
+   * already holds, so an unchanged source never opens it. `verifyIndex` reads
+   * the index too and donates again whatever it turns out not to hold: the two
+   * are stored apart, and a browser may clear either one.
+   */
+  reconcile(options: { readonly signal?: AbortSignal; readonly verifyIndex?: boolean } = {}): Promise<LuminaDonationReconcileReceipt> {
     this.#assertLive();
     const run = this.#tail.then(
-      () => this.#reconcile(options.signal),
-      () => this.#reconcile(options.signal),
+      () => this.#reconcile(options.signal, options.verifyIndex),
+      () => this.#reconcile(options.signal, options.verifyIndex),
     );
     this.#tail = run.then(() => undefined, () => undefined);
     return run;
@@ -170,7 +176,7 @@ export class LuminaDonationCoordinator<TValue = unknown> {
     return this.#ownerErasure;
   }
 
-  async #reconcile(externalSignal?: AbortSignal): Promise<LuminaDonationReconcileReceipt> {
+  async #reconcile(externalSignal?: AbortSignal, verifyIndex = false): Promise<LuminaDonationReconcileReceipt> {
     const signal = externalSignal
       ? AbortSignal.any([this.#lifetime.signal, externalSignal])
       : this.#lifetime.signal;
@@ -189,6 +195,8 @@ export class LuminaDonationCoordinator<TValue = unknown> {
     const indexHolder: { current: ActiveIndex | null } = { current: null };
     const ensureIndex = (): ActiveIndex => (indexHolder.current ??= this.#options.indexes.createIndex(this.#options.ownerAppId, signal));
     try {
+      const held = verifyIndex ? await ensureIndex().snapshot({ signal }) : null;
+      const heldRevisions = held && new Map(held.items.filter((item) => item.domain === this.#options.domain).map((item) => [item.id, item.revision]));
       for (const rawRecord of [...source].sort((left, right) => left.id.localeCompare(right.id))) {
         signal.throwIfAborted();
         const record = Object.freeze({
@@ -213,14 +221,16 @@ export class LuminaDonationCoordinator<TValue = unknown> {
         if (projection.item.id !== record.id) throw new TypeError("Lumina donation projection cannot change stable item identity.");
         if (projection.item.domain !== this.#options.domain) throw new TypeError("Lumina donation projection cannot change its registered domain.");
         if (projection.item.revision !== record.revision) throw new TypeError("Lumina donation projection revision must match the canonical source revision.");
-        if (sameProjection(prior, record, projection)) {
+        if (sameProjection(prior, record, projection) && (!heldRevisions || heldRevisions.get(record.id) === record.revision)) {
           this.#setEligibility(record, projection);
           unchanged += 1;
           continue;
         }
         await ensureIndex().upsert(
           projection.item,
-          mutationId(["upsert", this.#options.ownerAppId, this.#options.domain, record.id, record.sequence, record.revision]),
+          // The content is part of the identity: a source that starts again can reuse a sequence and revision.
+          // A repair also names the index it repairs, or the lost donation's own mutation would answer for it.
+          mutationId(["upsert", this.#options.ownerAppId, this.#options.domain, record.id, record.sequence, record.revision, projection.item.toJSON(), held?.checkpoint.revision ?? null]),
           { signal },
         );
         this.#setEligibility(record, projection);

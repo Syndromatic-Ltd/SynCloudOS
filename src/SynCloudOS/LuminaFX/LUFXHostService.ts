@@ -24,7 +24,7 @@ import { LUFXQueryPlanner, type LUFXQueryExecutionOptions, type LUFXQueryResultE
 import type { LUFXSuggestionOptions, LUFXSuggestionResult } from "../../FX/LuminaFX/LUFXSuggestions";
 import type { LUFXSearchableItem } from "../../FX/LuminaFX/LUFXSearchableItem";
 import type { SynCloudOSPolicySubject } from "../ConfigurationProfiles/policyTypes";
-import type { LuminaIndexService } from "./LuminaIndexService";
+import type { LuminaIndexService, LuminaRestrictedQueryResultPage } from "./LuminaIndexService";
 import {
   LuminaEligibilityRegistry,
   luminaSubjectFingerprint,
@@ -105,6 +105,10 @@ export class LUFXHostService {
   readonly #unsubscribeState: () => void;
   readonly #donationCoordinators = new Map<LuminaDonationCoordinator<unknown>, string>();
   readonly #erasingOwners = new Set<string>();
+  /** Repairs under way, by owner: a query typed while one runs waits for it. */
+  readonly #repairs = new Map<string, Promise<void>>();
+  /** The eligibility generation at which an owner's index stayed incomplete after a repair. */
+  readonly #unrepairable = new Map<string, number>();
   #subjectFingerprint: string;
   #disposed = false;
 
@@ -254,14 +258,46 @@ export class LUFXHostService {
     value: LUFXQuery | LUFXQueryDescriptor,
     options: LUFXQueryExecutionOptions = {},
   ): Promise<LUFXQueryResultPage> {
-    this.#options.eligibility.refreshTemporal();
     const signal = this.#operationSignal(options.signal);
+    let page = await this.#queryOwned(ownerAppId, value, { ...options, signal });
+    // Eligible items missing from the index mean the browser lost it, or part of it, while the donation
+    // checkpoint survived. Donate them again and ask once more. A cursor belongs to the index as it was.
+    const owner = normalizeBundleIdentifier(ownerAppId);
+    if (page.incomplete && options.cursor === undefined && this.#unrepairable.get(owner) !== this.#options.eligibility.generation) {
+      await this.#repairDonations(owner);
+      signal.throwIfAborted();
+      page = await this.#queryOwned(ownerAppId, value, { ...options, signal });
+      if (page.incomplete) this.#unrepairable.set(owner, this.#options.eligibility.generation);
+      else this.#unrepairable.delete(owner);
+    }
+    const { incomplete: _incomplete, ...result } = page;
+    return Object.freeze(result);
+  }
+
+  /** Runs to its end whichever query asked first, so typing on does not cancel it. */
+  #repairDonations(owner: string): Promise<void> {
+    const running = this.#repairs.get(owner);
+    if (running) return running;
+    const coordinators = [...this.#donationCoordinators].filter(([, candidate]) => normalizeBundleIdentifier(candidate) === owner);
+    const repair = Promise.allSettled(coordinators.map(([coordinator]) => coordinator.reconcile({ verifyIndex: true })))
+      .then(() => { this.#repairs.delete(owner); });
+    this.#repairs.set(owner, repair);
+    return repair;
+  }
+
+  async #queryOwned(
+    ownerAppId: string,
+    value: LUFXQuery | LUFXQueryDescriptor,
+    options: LUFXQueryExecutionOptions & { readonly signal: AbortSignal },
+  ): Promise<LuminaRestrictedQueryResultPage> {
+    const { signal } = options;
+    this.#options.eligibility.refreshTemporal();
     const generation = this.#options.eligibility.generation;
     signal.throwIfAborted();
     // The owner's eligibility travels to the index, which filters and plans
     // where it lives: the index itself no longer crosses to this thread.
     const restriction = this.#options.eligibility.restrictionFor(ownerAppId);
-    const page = await this.#options.indexes.queryRestricted(ownerAppId, value, restriction, { ...options, signal });
+    const page = await this.#options.indexes.queryRestricted(ownerAppId, value, restriction, options);
     if (this.#options.eligibility.generation !== generation) throw staleQueryError();
     signal.throwIfAborted();
     return page;

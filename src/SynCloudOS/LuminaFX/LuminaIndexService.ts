@@ -22,7 +22,7 @@ import { LUFXIndex } from "../../FX/LuminaFX/LUFXIndex";
 import type { LUFXIndexBackend } from "../../FX/LuminaFX/LUFXIndexBackend";
 import { LUFXQuery, type LUFXQueryDescriptor } from "../../FX/LuminaFX/LUFXQuery";
 import { LUFXQueryPlanner, type LUFXQueryExecutionOptions, type LUFXQueryResultPage } from "../../FX/LuminaFX/LUFXQueryPlanner";
-import { luminaRestrictionMatcher, type LuminaEligibilityRestriction } from "./luminaEligibilityRestriction";
+import { luminaRestrictionIsIncomplete, luminaRestrictionMatcher, type LuminaEligibilityRestriction } from "./luminaEligibilityRestriction";
 import { normalizeBundleIdentifier } from "../Identity/bundleIdentifier.mjs";
 import {
   LuminaIndexMaintenance,
@@ -33,10 +33,15 @@ export interface LuminaIndexBackendFactory {
   create(ownerKey: string, signal: AbortSignal): LUFXIndexBackend;
 }
 
+/** A restricted query's page. `incomplete` is set when the index lacks items the restriction names. */
+export interface LuminaRestrictedQueryResultPage extends LUFXQueryResultPage {
+  readonly incomplete?: true;
+}
+
 /** A backend that can filter by an eligibility restriction where its index
  * lives (the worker backend). */
 interface LuminaRestrictedQueryBackend {
-  queryRestricted(value: LUFXQueryDescriptor, restriction: LuminaEligibilityRestriction, options?: LUFXQueryExecutionOptions): Promise<LUFXQueryResultPage>;
+  queryRestricted(value: LUFXQueryDescriptor, restriction: LuminaEligibilityRestriction, options?: LUFXQueryExecutionOptions): Promise<LuminaRestrictedQueryResultPage>;
 }
 
 function restrictedQueryBackend(backend: LUFXIndexBackend): LuminaRestrictedQueryBackend | null {
@@ -96,7 +101,7 @@ export class LuminaIndexService {
     value: LUFXQuery | LUFXQueryDescriptor,
     restriction: LuminaEligibilityRestriction,
     options: LUFXQueryExecutionOptions & { readonly signal: AbortSignal },
-  ): Promise<LUFXQueryResultPage> {
+  ): Promise<LuminaRestrictedQueryResultPage> {
     const index = this.createIndex(ownerKey, options.signal);
     try {
       const capable = restrictedQueryBackend(index.backend);
@@ -107,7 +112,8 @@ export class LuminaIndexService {
       const snapshot = await index.snapshot({ signal: options.signal });
       options.signal.throwIfAborted();
       const admitted = Object.freeze(snapshot.items.filter(luminaRestrictionMatcher(restriction)));
-      return new LUFXQueryPlanner().execute(Object.freeze({ ...snapshot, items: admitted }), value, options);
+      const page = new LUFXQueryPlanner().execute(Object.freeze({ ...snapshot, items: admitted }), value, options);
+      return luminaRestrictionIsIncomplete(restriction, admitted.length) ? Object.freeze({ ...page, incomplete: true as const }) : page;
     } finally {
       index.dispose();
     }

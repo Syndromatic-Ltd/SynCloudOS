@@ -23,6 +23,7 @@
 export { IndexedDBLuminaBackend } from "./IndexedDBLuminaBackend";
 export {
   assertLuminaEligibilityRestriction,
+  luminaRestrictionIsIncomplete,
   luminaRestrictionMatcher,
   type LuminaEligibilityRestriction,
 } from "./luminaEligibilityRestriction";

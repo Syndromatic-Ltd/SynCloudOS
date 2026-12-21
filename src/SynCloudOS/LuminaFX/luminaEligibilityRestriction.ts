@@ -45,6 +45,11 @@ export function luminaRestrictionMatcher(restriction: LuminaEligibilityRestricti
     && revisions.get(itemKey(item.domain, item.id)) === item.revision;
 }
 
+/** Whether an index lacks items a restriction names, given how many it admitted. */
+export function luminaRestrictionIsIncomplete(restriction: LuminaEligibilityRestriction, admittedCount: number): boolean {
+  return admittedCount < restriction.items.length;
+}
+
 /** Throws unless a restriction received across a boundary is well formed. */
 export function assertLuminaEligibilityRestriction(value: unknown): asserts value is LuminaEligibilityRestriction {
   const isStringTuple = (entry: unknown, length: number) => Array.isArray(entry)

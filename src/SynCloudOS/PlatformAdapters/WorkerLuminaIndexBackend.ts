@@ -104,7 +104,7 @@ export class WorkerLuminaIndexBackend implements LUFXIndexBackend, LuminaIndexMa
     value: LUFXQueryDescriptor,
     restriction: LuminaEligibilityRestriction,
     options: LUFXQueryExecutionOptions = {},
-  ): Promise<LUFXQueryResultPage> {
+  ): Promise<LUFXQueryResultPage & { readonly incomplete?: true }> {
     return this.#query(value, restriction, options);
   }
 
@@ -112,7 +112,7 @@ export class WorkerLuminaIndexBackend implements LUFXIndexBackend, LuminaIndexMa
     value: LUFXQueryDescriptor,
     restriction: LuminaEligibilityRestriction | undefined,
     options: LUFXQueryExecutionOptions,
-  ): Promise<LUFXQueryResultPage> {
+  ): Promise<LUFXQueryResultPage & { readonly incomplete?: true }> {
     const response = await this.#request<LuminaWorkerQueryResultPage>({
       id: this.#channel.nextId(),
       operation: "query",
@@ -132,6 +132,7 @@ export class WorkerLuminaIndexBackend implements LUFXIndexBackend, LuminaIndexMa
         snippet: entry.snippet,
       }))),
       ...(response.nextCursor === undefined ? {} : { nextCursor: response.nextCursor }),
+      ...(response.incomplete ? { incomplete: true as const } : {}),
     });
   }
 
