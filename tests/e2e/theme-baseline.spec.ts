@@ -4,7 +4,7 @@ test.describe.configure({ mode: "parallel" });
 
 // Browser metadata avoids importing UI/CSS in Node. Each case has its own image.
 for (const scheme of ["light", "dark"] as const) for (let partition = 0; partition < 20; partition++) {
-  test(`${scheme} catalogue partition ${partition + 1}`, async ({ page }, testInfo) => {
+  test(`${scheme} catalogue partition ${partition + 1}`, { tag: "@visual-baseline" }, async ({ page }, testInfo) => {
     test.setTimeout(300_000);
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));

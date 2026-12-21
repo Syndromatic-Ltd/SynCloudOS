@@ -285,7 +285,11 @@ test("audio/media correlation records browser output-clock drift without hiding 
       if (correlation.audioAnchor.hostAnchorSeconds === null) throw new Error("Output host anchor unavailable.");
       const anchorOffset = correlation.mediaAnchor.position.toSeconds() - correlation.audioAnchor.hostAnchorSeconds;
       await new Promise(resolve => setTimeout(resolve, 150));
-      const current = output.observeClock();
+      let current = output.observeClock();
+      for (let attempt = 0; attempt < 25 && (!current?.hostAnchorSeconds || current.samplePosition <= correlation.audioAnchor.samplePosition); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        current = output.observeClock();
+      }
       if (!current?.hostAnchorSeconds) throw new Error("Current output host anchor unavailable.");
       const mapped = bridge.toMediaTime(new AUFXAudioTime(current.samplePosition, format.sampleRate), correlation.generation);
       const currentOffset = mapped.toSeconds() - current.hostAnchorSeconds;

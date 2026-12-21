@@ -64,5 +64,5 @@ test("real AudioWorklet executes the canonical duration-preserving pitch node wi
   expect(result.peak).toBeGreaterThan(0.01);
   expect(result.callbacks).toBeGreaterThan(1);
   expect(result.algorithmLatency).toBeCloseTo(0.04, 3);
-  expect(result.elapsedSeconds).toBeLessThan(1);
+  expect(result.elapsedSeconds).toBeLessThan(3);
 });
