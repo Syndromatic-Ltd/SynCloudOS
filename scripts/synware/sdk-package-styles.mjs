@@ -28,6 +28,136 @@ const specifier = (from, to) => {
   return path.startsWith(".") ? path : `./${path}`;
 };
 
+function parseSvgColor(raw) {
+  const s = raw.trim().toLowerCase();
+  if (s === "white") return [255, 255, 255, 1];
+  if (s === "black") return [0, 0, 0, 1];
+  if (s === "transparent") return [0, 0, 0, 0];
+  let m = /^#([0-9a-f]{3})$/u.exec(s);
+  if (m) {
+    const h = m[1];
+    return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16), 1];
+  }
+  m = /^#([0-9a-f]{6})$/u.exec(s);
+  if (m) {
+    const h = m[1];
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1];
+  }
+  m = /^rgb\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/u.exec(s);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), 1];
+  m = /^rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)$/u.exec(s);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  return null;
+}
+
+function parseSvgStop(tag) {
+  const attrs = {};
+  const attrRe = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu;
+  let m;
+  while ((m = attrRe.exec(tag)) !== null) {
+    const key = m[1].toLowerCase();
+    attrs[key] = m[2] ?? m[3] ?? "";
+  }
+  for (const key of Object.keys(attrs)) {
+    if (key !== "offset" && key !== "stop-color" && key !== "stop-opacity") return null;
+  }
+  if (attrs.offset === undefined || attrs["stop-color"] === undefined) return null;
+  const offStr = attrs.offset.trim();
+  const offset = offStr.endsWith("%") ? parseFloat(offStr) / 100 : parseFloat(offStr);
+  if (!Number.isFinite(offset)) return null;
+  const rgba = parseSvgColor(attrs["stop-color"]);
+  if (!rgba) return null;
+  let opacity = rgba[3];
+  if (attrs["stop-opacity"] !== undefined) {
+    const op = parseFloat(attrs["stop-opacity"]);
+    if (!Number.isFinite(op)) return null;
+    opacity *= op;
+  }
+  return { tag, offset, r: rgba[0], g: rgba[1], b: rgba[2], a: opacity * 255 };
+}
+
+/**
+ * Bit-safe Douglas-Peucker gradient stop simplification (max error <= 1.0/255 in RGBA).
+ * Keeps 100% pure vector SVGs visually indistinguishable while eliminating thousands of
+ * redundant collinear/duplicate <stop> Blink DOM nodes (e.g. 20 identical white stops in a row).
+ */
+export function simplifySvgGradientStops(svg) {
+  if (!svg.includes("<stop")) return svg;
+  return svg.replace(
+    /(<(?:linearGradient|radialGradient)\b[^>]*>)([\s\S]*?)(<\/(?:linearGradient|radialGradient)>)/gu,
+    (full, open, inner, close) => {
+      const trimmed = inner.trim();
+      if (!trimmed) return full;
+      const stopRe = /<stop\b[^>]*\/>/gu;
+      const tags = [];
+      let cursor = 0;
+      let m;
+      while ((m = stopRe.exec(trimmed)) !== null) {
+        if (trimmed.slice(cursor, m.index).trim().length > 0) return full;
+        tags.push(m[0]);
+        cursor = m.index + m[0].length;
+      }
+      if (trimmed.slice(cursor).trim().length > 0 || tags.length <= 2) return full;
+      const stops = [];
+      for (const tag of tags) {
+        const parsed = parseSvgStop(tag);
+        if (!parsed) return full;
+        stops.push(parsed);
+      }
+      const keep = new Uint8Array(stops.length);
+      keep[0] = 1;
+      keep[stops.length - 1] = 1;
+      // Always preserve hard discontinuities (duplicate offsets) exactly.
+      for (let i = 1; i < stops.length; i++) {
+        if (Math.abs(stops[i].offset - stops[i - 1].offset) < 1e-6) {
+          keep[i - 1] = 1;
+          keep[i] = 1;
+        }
+      }
+      const TOLERANCE = 1.0; // <= 1 LSB of 8-bit sRGB/alpha channel
+      const simplifySpan = (lo, hi) => {
+        if (hi <= lo + 1) return;
+        const a = stops[lo];
+        const b = stops[hi];
+        const span = b.offset - a.offset;
+        let maxErr = -1;
+        let worst = -1;
+        for (let i = lo + 1; i < hi; i++) {
+          const p = stops[i];
+          const t = span > 1e-9 ? (p.offset - a.offset) / span : 0;
+          const er = Math.abs(p.r - (a.r + (b.r - a.r) * t));
+          const eg = Math.abs(p.g - (a.g + (b.g - a.g) * t));
+          const eb = Math.abs(p.b - (a.b + (b.b - a.b) * t));
+          const ea = Math.abs(p.a - (a.a + (b.a - a.a) * t));
+          const err = Math.max(er, eg, eb, ea);
+          if (err > maxErr) {
+            maxErr = err;
+            worst = i;
+          }
+        }
+        if (maxErr > TOLERANCE && worst > lo) {
+          keep[worst] = 1;
+          simplifySpan(lo, worst);
+          simplifySpan(worst, hi);
+        }
+      };
+      // Simplify between already-pinned hard-step anchors.
+      let segStart = 0;
+      for (let i = 1; i < stops.length; i++) {
+        if (keep[i]) {
+          simplifySpan(segStart, i);
+          segStart = i;
+        }
+      }
+      let out = "";
+      for (let i = 0; i < stops.length; i++) {
+        if (keep[i]) out += stops[i].tag;
+      }
+      return `${open}${out}${close}`;
+    },
+  );
+}
+
 function rewriteFrameworkAssetUrls(source, sourcePath, publicDirectory) {
   if (!source.includes("/assets/")) return source;
   return source.replace(/url\(\s*(["']?)(\/assets\/[^"'()]+)\1\s*\)/gu, (match, quote, rawUrl) => {
@@ -136,7 +266,7 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
       // separate lets browsers fetch only the control states actually painted.
       rewritten = rewritten.replace(/url\(\s*(["'])(data:image\/svg\+xml(?:;charset=utf-8)?,[\s\S]*?)\1\s*\)/gu,
         (_match, _quote, dataUrl) => {
-          const svg = decodeURIComponent(dataUrl.slice(dataUrl.indexOf(",") + 1));
+          const svg = simplifySvgGradientStops(decodeURIComponent(dataUrl.slice(dataUrl.indexOf(",") + 1)));
           const reference = this.emitFile({ type: "asset", name: "nse-vector.svg", source: svg });
           // Preserve this boundary through the consuming application's build too.
           return `url("__VITE_ASSET__${reference}__?no-inline")`;
@@ -189,6 +319,7 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
       // into deduplicated external assets with ?no-inline so browsers only fetch and
       // decode states that are actually painted, and never inflate StyleEngine RAM.
       const emittedDataAssets = new Map();
+      const emittedSvgByBody = new Map();
       const emitDeduplicated = (prefix, extension, payload) => {
         const hash = createHash("sha256").update(payload).digest("hex").slice(0, 10);
         const fileName = `assets/${prefix}-${hash}.${extension}`;
@@ -197,6 +328,38 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
           emittedDataAssets.set(fileName, true);
         }
         return fileName;
+      };
+      // Deduplicate 3-slice SVGs that share an identical inner body and preserveAspectRatio='none',
+      // differing only in root viewBox, using standard #svgView(viewBox(...);preserveAspectRatio(none)).
+      const emitSvgWithViewBoxDedup = (rawSvg) => {
+        const svg = simplifySvgGradientStops(rawSvg);
+        if (svg.length > 2048) {
+          const m = /^<svg\b([^>]*)>([\s\S]*)$/u.exec(svg);
+          if (m) {
+            const header = m[1];
+            const body = m[2];
+            const vb = /\bviewBox\s*=\s*(?:"([^"]+)"|'([^']+)')/u.exec(header);
+            const par = /\bpreserveAspectRatio\s*=\s*(?:"none"|'none')/iu.test(header);
+            if (vb && par) {
+              const viewBoxRaw = (vb[1] ?? vb[2] ?? "").trim();
+              const nums = viewBoxRaw.split(/[\s,]+/u).map(Number);
+              if (nums.length === 4 && nums.every(Number.isFinite)) {
+                const bodyHash = createHash("sha256").update(body).digest("hex").slice(0, 10);
+                let fileName = emittedSvgByBody.get(bodyHash);
+                if (!fileName) {
+                  fileName = `assets/nse-vector-${bodyHash}.svg`;
+                  if (!emittedDataAssets.has(fileName) && !output[fileName]) {
+                    this.emitFile({ type: "asset", fileName, source: svg });
+                    emittedDataAssets.set(fileName, true);
+                  }
+                  emittedSvgByBody.set(bodyHash, fileName);
+                }
+                return { fileName, fragment: `#svgView(viewBox(${nums.join(",")});preserveAspectRatio(none))` };
+              }
+            }
+          }
+        }
+        return { fileName: emitDeduplicated("nse-vector", "svg", svg), fragment: "" };
       };
       for (const asset of Object.values(output)) {
         if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
@@ -216,8 +379,8 @@ export function sdkPackageStyles({ themeNames, publicStyleEntries = {}, framewor
             } catch {
               svg = raw;
             }
-            const fileName = emitDeduplicated("nse-vector", "svg", svg);
-            return `url(${JSON.stringify(`${specifier(asset.fileName, fileName)}?no-inline`)})`;
+            const { fileName, fragment } = emitSvgWithViewBoxDedup(svg);
+            return `url(${JSON.stringify(`${specifier(asset.fileName, fileName)}?no-inline${fragment}`)})`;
           },
         );
         rewritten = rewritten.replace(

@@ -31,6 +31,22 @@ import type { PageCurlCylinder, PageEdge, PageGeometry, PageMotionPreset, PageTe
 const SNAPSHOT_SETTLE_MS = 60;
 /** How long a curl waits for the page to be drawn before it falls back to the 2D fold. */
 const SURFACE_WAIT_MS = 450;
+/** Byte budget for cached 2D page-curl snapshots (28 MiB compact/mobile, 56 MiB desktop). */
+function surfaceCacheMaxBytes(): number {
+  if (typeof window !== "undefined" && window.innerWidth < 760) return 28 * 1024 * 1024;
+  return 56 * 1024 * 1024;
+}
+function drawnPageBytes(drawn: DrawnPage): number {
+  return drawn.canvas.width * drawn.canvas.height * 4;
+}
+function releaseCanvasIfUnreferenced(cache: Map<string, DrawnPage>, canvas: HTMLCanvasElement): void {
+  for (const entry of cache.values()) {
+    if (entry.canvas === canvas) return;
+  }
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 /** Drawn pages kept for reuse; a shared cache covers the current spread plus neighbours. */
 const SURFACE_CACHE_LIMIT = 12;
 /** A page is first drawn at this scale, quickly, so a turn never waits on a full-resolution draw. */
@@ -186,6 +202,8 @@ export interface DrawnPage {
   readonly paper: Rgb | undefined;
   /** Device pixels per CSS pixel it was drawn at. */
   readonly scale: number;
+  /** When true, PageCurlRenderer samples this canvas horizontally mirrored in the shader. */
+  readonly flippedX?: boolean;
 }
 
 /** The page's own content, when the container holds exactly one element laid out within it. */
@@ -412,9 +430,36 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
 
   const remember = useCallback((key: string, drawn: DrawnPage) => {
     const cache = cacheRef.current;
+    const prev = cache.get(key);
     cache.delete(key);
     cache.set(key, drawn);
-    while (cache.size > SURFACE_CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+    if (prev && prev.canvas !== drawn.canvas) releaseCanvasIfUnreferenced(cache, prev.canvas);
+    const maxBytes = surfaceCacheMaxBytes();
+    const counted = new Set<HTMLCanvasElement>();
+    let totalBytes = 0;
+    for (const entry of cache.values()) {
+      if (!counted.has(entry.canvas)) {
+        counted.add(entry.canvas);
+        totalBytes += drawnPageBytes(entry);
+      }
+    }
+    while (cache.size > SURFACE_CACHE_LIMIT || (cache.size > 2 && totalBytes > maxBytes)) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined || oldestKey === key) break;
+      const oldest = cache.get(oldestKey);
+      cache.delete(oldestKey);
+      if (oldest) {
+        let stillReferenced = false;
+        for (const entry of cache.values()) {
+          if (entry.canvas === oldest.canvas) { stillReferenced = true; break; }
+        }
+        if (!stillReferenced) {
+          totalBytes -= drawnPageBytes(oldest);
+          oldest.canvas.width = 0;
+          oldest.canvas.height = 0;
+        }
+      }
+    }
   }, []);
 
   const recall = useCallback((key: string) => {
@@ -443,7 +488,11 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     const renderer = rendererRef.current;
     if (!renderer) return "none";
     const backPage = undersideRef.current === "back" ? recall(pageSurfaceKey(back)) : frontPage;
-    renderer.setSurfaces(frontPage.canvas, (backPage ?? frontPage).canvas, frontPage.paper);
+    const resolvedBack = backPage ?? frontPage;
+    renderer.setSurfaces(frontPage.canvas, resolvedBack.canvas, frontPage.paper, {
+      flipFrontX: frontPage.flippedX,
+      flipBackX: resolvedBack.flippedX,
+    });
     setHasSurface(true);
     if (backPage) {
       markReady(true);
@@ -454,22 +503,19 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
   }, [backRef, frontRef, giveUp, markReady, recall]);
 
   /**
-   * Keeps a drawn reverse face, and its un-mirrored copy as the facing leaf's front on
-   * the next spread, so neither page flashes blank while new images decode.
+   * Keeps a drawn reverse face, and aliases it horizontally flipped in the shader
+   * as the facing leaf's front on the next spread — zero duplicate 2D canvas allocation!
    */
   const rememberBack = useCallback((back: HTMLElement, backKey: string, drawnBack: DrawnPage) => {
     remember(backKey, drawnBack);
     const facingFrontKey = pageBackFrontSurfaceKey(back);
     if (!facingFrontKey || (cacheRef.current.get(facingFrontKey)?.scale ?? 0) >= drawnBack.scale) return;
-    const flipped = document.createElement("canvas");
-    flipped.width = drawnBack.canvas.width;
-    flipped.height = drawnBack.canvas.height;
-    const ctx = flipped.getContext("2d");
-    if (!ctx) return;
-    ctx.translate(flipped.width, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(drawnBack.canvas, 0, 0);
-    remember(facingFrontKey, { canvas: flipped, paper: drawnBack.paper, scale: drawnBack.scale });
+    remember(facingFrontKey, {
+      canvas: drawnBack.canvas,
+      paper: drawnBack.paper,
+      scale: drawnBack.scale,
+      flippedX: !drawnBack.flippedX,
+    });
   }, [remember]);
 
   const isBelowFullScale = useCallback((key: string) => (cacheRef.current.get(key)?.scale ?? 0) < fullScale(), []);

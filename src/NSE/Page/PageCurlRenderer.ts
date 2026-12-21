@@ -161,6 +161,8 @@ const paperFragmentSource = `#version 300 es
 precision highp float;
 uniform sampler2D uFront;
 uniform sampler2D uBack;
+uniform float uFlipFrontX;
+uniform float uFlipBackX;
 uniform vec2 uSize;
 uniform vec2 uNormal;
 uniform float uRadius;
@@ -254,7 +256,8 @@ void main() {
   vec3 light = normalize(LIGHT);
   float c = cos(vAngle);
   vec3 frontNormal = vNormal;
-  vec4 front = texture(uFront, vUv);
+  vec2 frontUv = uFlipFrontX > 0.5 ? vec2(1.0 - vUv.x, vUv.y) : vUv;
+  vec4 front = texture(uFront, frontUv);
   vec3 ink = front.a > 0.001 ? front.rgb / front.a : vec3(1.0);
   float paperLuma = dot(uPaper, vec3(0.299, 0.587, 0.114));
   float darkFactor = 1.0 - smoothstep(0.25, 0.55, paperLuma);
@@ -288,7 +291,8 @@ void main() {
       paper = uPaper * vec3(0.985, 0.988, 0.995);
       alpha = 1.0;
     } else {
-      vec4 back = texture(uBack, vUv);
+      vec2 backUv = uFlipBackX > 0.5 ? vec2(1.0 - vUv.x, vUv.y) : vUv;
+      vec4 back = texture(uBack, backUv);
       paper = back.a > 0.001 ? back.rgb / back.a : uPaper;
       alpha = back.a;
     }
@@ -451,6 +455,8 @@ export class PageCurlRenderer {
   #paperColour: readonly [number, number, number] = [0.97, 0.96, 0.94];
   #frontSource: TexImageSource | null = null;
   #backSource: TexImageSource | null = null;
+  #flipFrontX = false;
+  #flipBackX = false;
   #disposed = false;
   readonly #onContextLostListener: (event: Event) => void;
 
@@ -486,7 +492,7 @@ export class PageCurlRenderer {
     canvas.addEventListener("webglcontextlost", this.#onContextLostListener);
     this.#paper = link(gl, paperVertexSource, paperFragmentSource, [
       "uSize", "uBend", "uNormal", "uRadius", "uSweep", "uFocal", "uDepthRange", "uCanvas",
-      "uPass", "uLight", "uFront", "uBack", "uPrint", "uPrintThrough", "uPaper",
+      "uPass", "uLight", "uFront", "uBack", "uFlipFrontX", "uFlipBackX", "uPrint", "uPrintThrough", "uPaper",
       "uBands", "uShadow", "uShadowWeights", "uViewport",
       "uStub", "uFlight", "uFlightTurn", "uOpacity", "uTear", "uTearAxis", "uTearOffset", "uTearLine", "uTorn",
     ]);
@@ -517,9 +523,16 @@ export class PageCurlRenderer {
    * The page's printed side and underside, each drawn at the page's size, and
    * the colour of its blank paper for a print-through underside.
    */
-  setSurfaces(front: TexImageSource, back: TexImageSource, paper?: readonly [number, number, number]): void {
+  setSurfaces(
+    front: TexImageSource,
+    back: TexImageSource,
+    paper?: readonly [number, number, number],
+    options?: Readonly<{ flipFrontX?: boolean; flipBackX?: boolean }>,
+  ): void {
     if (this.#disposed) return;
     if (paper) this.#paperColour = paper;
+    this.#flipFrontX = Boolean(options?.flipFrontX);
+    this.#flipBackX = Boolean(options?.flipBackX);
     const gl = this.#gl;
     // Upload only what changed; a print-through underside reads the front.
     const uploads: Array<readonly [WebGLTexture, TexImageSource]> = [];
@@ -695,6 +708,8 @@ export class PageCurlRenderer {
     gl.uniform1f(paper.uPrint!, frame.underside === "print-through" ? 0.3 : 0.12);
     gl.uniform1i(paper.uFront!, 0);
     gl.uniform1i(paper.uBack!, 1);
+    gl.uniform1f(paper.uFlipFrontX!, this.#flipFrontX ? 1 : 0);
+    gl.uniform1f(paper.uFlipBackX!, this.#flipBackX ? 1 : 0);
     gl.uniform1i(paper.uShadow!, 2);
     gl.uniform3f(paper.uBands!, ...bands);
     gl.uniform2f(paper.uViewport!, width, height);

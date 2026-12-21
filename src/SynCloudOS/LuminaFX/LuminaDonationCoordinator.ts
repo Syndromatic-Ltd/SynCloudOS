@@ -185,7 +185,9 @@ export class LuminaDonationCoordinator<TValue = unknown> {
     let deleted = 0;
     let unchanged = 0;
     let stale = 0;
-    const index = this.#options.indexes.createIndex(this.#options.ownerAppId, signal);
+    type ActiveIndex = ReturnType<LuminaDonationCoordinatorOptions<TValue>["indexes"]["createIndex"]>;
+    const indexHolder: { current: ActiveIndex | null } = { current: null };
+    const ensureIndex = (): ActiveIndex => (indexHolder.current ??= this.#options.indexes.createIndex(this.#options.ownerAppId, signal));
     try {
       for (const rawRecord of [...source].sort((left, right) => left.id.localeCompare(right.id))) {
         signal.throwIfAborted();
@@ -216,7 +218,7 @@ export class LuminaDonationCoordinator<TValue = unknown> {
           unchanged += 1;
           continue;
         }
-        await index.upsert(
+        await ensureIndex().upsert(
           projection.item,
           mutationId(["upsert", this.#options.ownerAppId, this.#options.domain, record.id, record.sequence, record.revision]),
           { signal },
@@ -237,7 +239,7 @@ export class LuminaDonationCoordinator<TValue = unknown> {
       for (const [itemId, prior] of Object.entries(items)) {
         if (currentIds.has(itemId) || prior.deleted) continue;
         signal.throwIfAborted();
-        await index.delete(
+        await ensureIndex().delete(
           itemId,
           mutationId(["delete", this.#options.ownerAppId, this.#options.domain, itemId, prior.sequence, prior.revision]),
           { signal },
@@ -254,7 +256,7 @@ export class LuminaDonationCoordinator<TValue = unknown> {
         deleted += 1;
       }
     } finally {
-      index.dispose();
+      indexHolder.current?.dispose();
     }
     this.#options.eligibility.refreshTemporal();
     this.#scheduleBoundary(items);

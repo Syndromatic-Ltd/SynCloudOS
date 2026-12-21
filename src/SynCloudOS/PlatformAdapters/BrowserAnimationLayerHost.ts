@@ -36,9 +36,6 @@ import { registerRenderedCanvasCapture } from "../HostServices/PlatformAdapterRu
 
 const boundElements = new WeakSet<object>();
 export function createBrowserAnimationLayerHost(document: Document, scheduler: AFXFrameScheduler): AnimationLayerHost {
-  // Eagerly warm WebGPU at runtime startup so video-heavy canvases (e.g. AnimationFX) can bind zero-copy
-  // importExternalTexture synchronously: on the render server's thread where it can draw, else here.
-  prewarmAFXRenderServer();
   return Object.freeze({
     createRenderer(target: object, options: Parameters<AnimationLayerHost["createRenderer"]>[1], signal: AbortSignal,
       residency?: Parameters<AnimationLayerHost["createRenderer"]>[3]): AFXRenderer {
@@ -55,18 +52,20 @@ export function createBrowserAnimationLayerHost(document: Document, scheduler: A
       let renderer: ManagedAFXRenderer | null = null;
       try {
         const { layout, backend, ...rendererOptions } = options;
-        // WebGPU is opt-in: it draws image, video and particle quads only, and a
-        // canvas cannot fall back to WebGL once drawn to. Everything else, such as
-        // the Chronosphere vortex with its IFXShader filters, keeps WebGL.
-        // A WebGPU canvas is drawn by the render server's thread where it has a device, else here as before.
-        if (backend === "webgpu" && afxRenderServerAvailable()) {
-          renderer = new BrowserAFXRenderServerTarget(target, { layout }, async () => {
-            const state = await prewarmBrowserAFXWebGPU();
-            if (state) {
-              try { return new BrowserAFXWebGPURenderer(target, state, { layout }); } catch { /* WebGL below. */ }
-            }
-            return new BrowserAFXCanvasRenderer(target, { layout });
-          });
+        // WebGPU is opt-in: warm the render server lazily only when a WebGPU canvas is actually
+        // created, so non-WebGPU pages (Home, About, Portfolio, Journal, Software) never allocate
+        // a dedicated worker V8 isolate or initialize a high-performance WebGPU device in GPU RAM.
+        if (backend === "webgpu") {
+          prewarmAFXRenderServer();
+          if (afxRenderServerAvailable()) {
+            renderer = new BrowserAFXRenderServerTarget(target, { layout }, async () => {
+              const state = await prewarmBrowserAFXWebGPU();
+              if (state) {
+                try { return new BrowserAFXWebGPURenderer(target, state, { layout }); } catch { /* WebGL below. */ }
+              }
+              return new BrowserAFXCanvasRenderer(target, { layout });
+            });
+          }
         }
         const webgpuState = backend === "webgpu" && !renderer ? getReadyBrowserAFXWebGPU() : null;
         if (webgpuState) {

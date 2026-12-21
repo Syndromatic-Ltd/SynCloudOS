@@ -77,5 +77,10 @@
 
 }
 
+:not([data-webspring-capture-rest="true"]) > [data-launch-phase="covered"] .webspring-launch-dim,
+:not([data-webspring-capture-rest="true"]) > [data-nse-presentation="covered"] .webspring-launch-dim {
+  visibility: hidden;
+}
+
 .webspring-reorder-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }

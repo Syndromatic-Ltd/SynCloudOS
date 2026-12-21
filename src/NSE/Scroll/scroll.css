@@ -88,7 +88,6 @@
 .nse-scroll-view-content,
 :where(:scope):is(.nse-scroll-view-content) {
   min-height: 100%;
-  will-change: transform;
 }
 
 }

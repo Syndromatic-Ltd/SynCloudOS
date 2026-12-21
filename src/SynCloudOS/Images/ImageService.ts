@@ -533,7 +533,14 @@ export function createRuntimeImageService(options: {
     resourceKind: "decoded-image",
     maxEntries: 64,
     maxWeight: 32 * 1024 * 1024,
-    weightOf: (entry) => entry.lease?.byteLength ?? 0,
+    // Weight decoded cache entries by actual RGBA pixel memory (w * h * 4) rather than
+    // compressed file size so large decoded images evict under the 32 MiB budget.
+    weightOf: (entry) => {
+      const lease = entry.lease;
+      if (!lease) return 0;
+      const decodedBytes = lease.intrinsicSize.width * lease.intrinsicSize.height * 4;
+      return Math.max(lease.byteLength, Number.isFinite(decodedBytes) ? decodedBytes : 0);
+    },
     onEvict(entry, cacheKey) {
       entry.cacheResident = false;
       if (cacheLookup.get(entry.key) === cacheKey) cacheLookup.delete(entry.key);

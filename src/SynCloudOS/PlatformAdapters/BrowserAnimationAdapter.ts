@@ -860,7 +860,11 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
   readonly #observers = new Set<() => void>();
   #snapshot: AFXLayerSnapshot | null = null;
   readonly #compositorAnimations = new Set<Animation>();
-  readonly #compositorTransforms = new Map<Animation, { from: string; to: string; projectedFrom: string; projectedTo: string; onUnsupported: (() => void) | null }>();
+  readonly #compositorTransforms = new Map<Animation, {
+    keyframes: readonly { offset: number; raw: string; easing?: string }[];
+    projected: string[];
+    onUnsupported: (() => void) | null;
+  }>();
   #mask: BrowserAnimationLayerSurface | null = null;
   #maskRelease: (() => void) | null = null;
   #disposed = false;
@@ -905,12 +909,28 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
   startCompositorAnimation(input: AFXLayerCompositorRequest): AFXLayerCompositorPlayback | null {
     const snapshot = this.#snapshot;
     if (this.#disposed || !snapshot || !this.#element.isConnected || typeof this.#element.animate !== "function") return null;
-    const from = input.property === "transform" ? this.#projectCompositorTransform(snapshot, String(input.from)) : String(input.from);
-    const to = input.property === "transform" ? this.#projectCompositorTransform(snapshot, String(input.to)) : String(input.to);
+    // Reject `linear(...)` easing on browsers that do not support CSS linear() easing so AFXLayer falls back cleanly.
+    if (input.easing.startsWith("linear(")) {
+      const cssObj = this.#element.ownerDocument.defaultView?.CSS;
+      if (typeof cssObj?.supports !== "function" || !cssObj.supports("animation-timing-function", "linear(0, 1)")) {
+        return null;
+      }
+    }
+    const rawFrames: readonly { offset: number; raw: string; easing?: string }[] = input.keyframes && input.keyframes.length >= 2
+      ? input.keyframes.map((k) => ({ offset: k.offset, raw: String(k.value), ...(k.easing ? { easing: k.easing } : {}) }))
+      : [{ offset: 0, raw: String(input.from) }, { offset: 1, raw: String(input.to) }];
+    const projectedValues = rawFrames.map((k) =>
+      input.property === "transform" ? this.#projectCompositorTransform(snapshot, k.raw) : k.raw,
+    );
+    const waapiFrames: Keyframe[] = rawFrames.map((k, idx) => ({
+      offset: k.offset,
+      [input.property]: projectedValues[idx]!,
+      ...(k.easing ? { easing: k.easing } : {}),
+    }));
     let native: Animation;
     try {
       native = this.#element.animate(
-        [{ [input.property]: from }, { [input.property]: to }],
+        waapiFrames,
         { duration: input.duration * 1000, delay: input.delay * 1000, iterations: input.iterations ?? 1, easing: input.easing, fill: input.fill ?? "forwards" },
       );
     } catch {
@@ -918,13 +938,17 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
       // Preserve the layer's frame-sampled path rather than stranding its handle.
       return null;
     }
-    let transformEntry: { from: string; to: string; projectedFrom: string; projectedTo: string; onUnsupported: (() => void) | null } | null = null;
+    let transformEntry: {
+      keyframes: readonly { offset: number; raw: string; easing?: string }[];
+      projected: string[];
+      onUnsupported: (() => void) | null;
+    } | null = null;
     if (input.property === "transform") {
       if (!native.effect || !("setKeyframes" in native.effect)) {
         native.cancel();
         return null;
       }
-      transformEntry = { from: String(input.from), to: String(input.to), projectedFrom: from, projectedTo: to, onUnsupported: null };
+      transformEntry = { keyframes: rawFrames, projected: projectedValues, onUnsupported: null };
       this.#compositorTransforms.set(native, transformEntry);
     }
     this.#compositorAnimations.add(native);
@@ -1040,18 +1064,39 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
     const c13 = b1 * ax + b5 * ay + b9 * az + b13;
     const c14 = b2 * ax + b6 * ay + b10 * az + b14;
     const c15 = b3 * ax + b7 * ay + b11 * az + b15;
-    const transformStr = `matrix3d(${b0},${b1},${b2},${b3},${b4},${b5},${b6},${b7},${b8},${b9},${b10},${b11},${c12},${c13},${c14},${c15})`;
+    const isIdentity =
+      b0 === 1 && b1 === 0 && b2 === 0 && b3 === 0 &&
+      b4 === 0 && b5 === 1 && b6 === 0 && b7 === 0 &&
+      b8 === 0 && b9 === 0 && b10 === 1 && b11 === 0 &&
+      c12 === 0 && c13 === 0 && c14 === 0 && c15 === 1;
+    // On flat CSS-layout elements at exact identity with no active transform animation,
+    // emit `none` instead of `matrix3d(1,0,...,1)` so Chromium does not permanently
+    // promote settled elements (and overlapping siblings) into 3DTransform GPU textures.
+    const transformStr = isIdentity && this.#layout === "css" && this.#compositorTransforms.size === 0
+      ? "none"
+      : `matrix3d(${b0},${b1},${b2},${b3},${b4},${b5},${b6},${b7},${b8},${b9},${b10},${b11},${c12},${c13},${c14},${c15})`;
     if (transformStr !== this.#appliedTransform) {
       this.#appliedTransform = transformStr;
       style.transform = transformStr;
     }
     if (this.#compositorTransforms.size > 0) {
       for (const [native, compTransform] of this.#compositorTransforms) {
-        const from = this.#projectCompositorTransform(snapshot, compTransform.from);
-        const to = this.#projectCompositorTransform(snapshot, compTransform.to);
-        if (from === compTransform.projectedFrom && to === compTransform.projectedTo) continue;
+        const nextProjected = compTransform.keyframes.map((k) => this.#projectCompositorTransform(snapshot, k.raw));
+        let unchanged = nextProjected.length === compTransform.projected.length;
+        if (unchanged) {
+          for (let i = 0; i < nextProjected.length; i++) {
+            if (nextProjected[i] !== compTransform.projected[i]) { unchanged = false; break; }
+          }
+        }
+        if (unchanged) continue;
         try {
-          (native.effect as KeyframeEffect).setKeyframes([{ transform: from }, { transform: to }]);
+          (native.effect as KeyframeEffect).setKeyframes(
+            compTransform.keyframes.map((k, idx) => ({
+              offset: k.offset,
+              transform: nextProjected[idx]!,
+              ...(k.easing ? { easing: k.easing } : {}),
+            })),
+          );
         } catch {
           this.#compositorTransforms.delete(native);
           this.#compositorAnimations.delete(native);
@@ -1059,8 +1104,7 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
           native.cancel();
           continue;
         }
-        compTransform.projectedFrom = from;
-        compTransform.projectedTo = to;
+        compTransform.projected = nextProjected;
       }
     }
     const vis = snapshot.style.hidden ? "hidden" : "visible";

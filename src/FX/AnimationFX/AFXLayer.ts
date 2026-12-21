@@ -49,7 +49,9 @@ import { GFXPath } from "../GraphicsFX/GFXPath";
 import { interpolateAFXValue } from "./interpolation";
 import { AFXBasicAnimation } from "./AFXBasicAnimation";
 import { AFXKeyframeAnimation } from "./AFXKeyframeAnimation";
+import { AFXSpringAnimation } from "./AFXSpringAnimation";
 import { AFXAnimation } from "./AFXAnimation";
+import { sampleSpring } from "./AFXTimingFunction";
 import { afxAnimationDataRecord } from "./animationValues";
 import { captureAFXTransactionAnimationStart, captureAFXTransactionDisplay, currentAFXTransactionActionContext } from "./AFXTransaction";
 import {
@@ -144,10 +146,16 @@ export interface AFXLayerPorts {
   readonly scheduler: AFXFrameScheduler;
   readonly signal?: AbortSignal;
 }
+export interface AFXLayerCompositorKeyframe {
+  readonly offset: number;
+  readonly value: number | string;
+  readonly easing?: string;
+}
 export interface AFXLayerCompositorRequest {
   readonly property: "opacity" | "transform";
   readonly from: number | string;
   readonly to: number | string;
+  readonly keyframes?: readonly AFXLayerCompositorKeyframe[];
   readonly duration: number;
   readonly delay: number;
   readonly easing: string;
@@ -1911,33 +1919,76 @@ export class AFXLayer {
     )
       running.finish("completed");
     else {
-      const basic = animation instanceof AFXBasicAnimation ? animation : null;
-      const definition = basic?.animation;
-      const eligible =
-        !!definition &&
+      const formatTiming = (timing: AFXAnimation["timing"]): string | null =>
+        typeof timing === "string"
+          ? timing
+          : timing.kind === "cubic-bezier"
+            ? `cubic-bezier(${timing.x1},${timing.y1},${timing.x2},${timing.y2})`
+            : null;
+      const canOffloadBase = (definition: AFXAnimation) =>
         (declaredKeyPath === "opacity" || declaredKeyPath === "transform") &&
         definition.speed === 1 &&
         !definition.autoreverses &&
         (definition.fill === "forwards" || definition.fill === "both") &&
-        (typeof definition.timing === "string" || definition.timing.kind === "cubic-bezier") &&
         !this.#running.has("frame");
-      if (eligible) {
-        const timing = definition!.timing;
-        const easing = typeof timing === "string"
-          ? timing
-          : timing.kind === "cubic-bezier"
-            ? `cubic-bezier(${timing.x1},${timing.y1},${timing.x2},${timing.y2})`
-            : "linear";
-        running.compositor = this.#surface.startCompositorAnimation?.({
-          property: declaredKeyPath,
-          from: basic!.from as number | string,
-          to: basic!.to as number | string,
-          duration: definition!.cycleDuration,
-          delay: definition!.delay,
-          iterations: definition!.iterations,
-          fill: definition!.fill as "forwards" | "both",
-          easing,
-        }) ?? null;
+      let compositorRequest: AFXLayerCompositorRequest | null = null;
+      if (animation instanceof AFXBasicAnimation && canOffloadBase(animation.animation)) {
+        const easing = formatTiming(animation.animation.timing);
+        if (easing) {
+          compositorRequest = {
+            property: declaredKeyPath as "opacity" | "transform",
+            from: animation.from as number | string,
+            to: animation.to as number | string,
+            duration: animation.animation.cycleDuration,
+            delay: animation.animation.delay,
+            iterations: animation.animation.iterations,
+            fill: animation.animation.fill as "forwards" | "both",
+            easing,
+          };
+        }
+      } else if (animation instanceof AFXKeyframeAnimation && canOffloadBase(animation.animation) && animation.values.length >= 2) {
+        const segmentEasings = animation.timingFunctions.map((fn) => formatTiming(fn.value));
+        if (segmentEasings.every((e): e is string => e !== null)) {
+          const kf: AFXLayerCompositorKeyframe[] = animation.values.map((val, idx) => ({
+            offset: animation.keyTimes[idx]!,
+            value: val as number | string,
+            ...(idx < segmentEasings.length ? { easing: segmentEasings[idx]! } : {}),
+          }));
+          compositorRequest = {
+            property: declaredKeyPath as "opacity" | "transform",
+            from: animation.values[0] as number | string,
+            to: animation.values[animation.values.length - 1] as number | string,
+            keyframes: kf,
+            duration: animation.animation.cycleDuration,
+            delay: animation.animation.delay,
+            iterations: animation.animation.iterations,
+            fill: animation.animation.fill as "forwards" | "both",
+            easing: "linear",
+          };
+        }
+      } else if (animation instanceof AFXSpringAnimation && canOffloadBase(animation.animation)) {
+        const dur = animation.animation.cycleDuration;
+        if (dur > 0 && Number.isFinite(dur)) {
+          const steps = 60;
+          const parts = new Array<string>(steps + 1);
+          for (let i = 0; i <= steps; i++) {
+            const p = i === steps ? 1 : sampleSpring((i / steps) * dur, animation.mass, animation.stiffness, animation.damping, animation.initialVelocity);
+            parts[i] = i === steps ? "1" : String(Number(p.toFixed(5)));
+          }
+          compositorRequest = {
+            property: declaredKeyPath as "opacity" | "transform",
+            from: animation.from as number | string,
+            to: animation.to as number | string,
+            duration: dur,
+            delay: animation.animation.delay,
+            iterations: animation.animation.iterations,
+            fill: animation.animation.fill as "forwards" | "both",
+            easing: `linear(${parts.join(",")})`,
+          };
+        }
+      }
+      if (compositorRequest) {
+        running.compositor = this.#surface.startCompositorAnimation?.(compositorRequest) ?? null;
       }
       if (running.compositor) {
         const playback = running.compositor;
