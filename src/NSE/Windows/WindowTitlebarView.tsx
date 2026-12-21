@@ -149,7 +149,7 @@ export function WindowTitlebarView({ document, isKeyWindow, titleId, material = 
     const titleHidden = document.titleVisibility === "hidden";
     const bottomSlot = <div ref={setBottom} data-nse-part="titlebar-accessories" className="nse-window-titlebar-view__bottom" data-window-no-drag="">{bottomAccessories}</div>;
     const trackingSeparator = sidebarWidth !== undefined && hasToolbar
-      ? <span aria-hidden="true" data-window-sidebar-tracking-separator="" data-nse-part="separator" />
+      ? <span aria-hidden="true" data-window-sidebar-tracking-separator="" />
       : null;
     const bar = metal
       ? <header data-nse-control="window" data-nse-part="header" data-nse-chrome="metal" data-window-titlebar-bar=""
