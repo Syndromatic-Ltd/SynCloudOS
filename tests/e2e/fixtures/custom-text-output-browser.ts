@@ -79,7 +79,7 @@ async function run() {
   const parserWorkerURL = URL.createObjectURL(new Blob([pdfWorkerSource], { type: "text/javascript" }));
   const parserWorker = new Worker(parserWorkerURL, { type: "module" });
   GlobalWorkerOptions.workerPort = parserWorker;
-  const task = getDocument({ data: exported.bytes.slice(), useSystemFonts: false, disableFontFace: true });
+  const task = getDocument({ data: exported.bytes.bytes.slice(), useSystemFonts: false, disableFontFace: true });
   try {
     const pdf = await task.promise;
     const first = await pdf.getPage(1), second = await pdf.getPage(2);

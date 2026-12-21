@@ -128,7 +128,7 @@ afterEach(() => {
 describe("portable SynWare SDK packages", () => {
   it("keeps the public page entry limited to the controller contract", () => {
     expect(sourceExports(resolve(repositoryRoot, "src/NSE/public/page.ts")).sort()).toEqual([
-      "NSEPageController", "NSEPageControllerOptions", "NSEPageControllerSnapshot",
+      "NSEPageController", "NSEPageControllerCurlStyle", "NSEPageControllerOptions", "NSEPageControllerSnapshot",
       "NSEPageControllerSpineLocation", "NSEPageControllerTransitionStyle",
     ].sort());
   });
@@ -283,7 +283,7 @@ describe("portable SynWare SDK packages", () => {
     ], fixture);
     const installedPackage = join(fixture, "node_modules", "@syndromatic", "syncloudos");
     expect(sourceExports(join(installedPackage, "types", "NSE", "public", "page.d.ts")).sort()).toEqual([
-      "NSEPageController", "NSEPageControllerOptions", "NSEPageControllerSnapshot",
+      "NSEPageController", "NSEPageControllerCurlStyle", "NSEPageControllerOptions", "NSEPageControllerSnapshot",
       "NSEPageControllerSpineLocation", "NSEPageControllerTransitionStyle",
     ].sort());
     const webspringTypes = sourceExports(join(installedPackage, "types", "Webspring", "public.d.ts"));

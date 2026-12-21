@@ -62,7 +62,7 @@ describe("launcher icon presentation", () => {
   });
 
   it("flies out last-first on launch, carries on into the cover, and springs back on return", () => {
-    expect(into(icon("launching", false, 0).enter, "ready")).toMatchObject({ duration: 0.85, delay: 0.09 });
+    expect(into(icon("launching", false, 0).enter, "ready")).toMatchObject({ duration: 0.85, delay: 0.08 });
     expect(into(icon("launching", false, 2).enter, "ready")).toMatchObject({ duration: 0.85 });
     expect(into(icon("launching", false, 2).enter, "ready")).not.toHaveProperty("delay");
     expect(into(icon("covered").enter, "launching")).toBeNull();

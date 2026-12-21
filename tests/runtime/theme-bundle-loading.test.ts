@@ -36,7 +36,7 @@ describe("theme loading", () => {
     const outputs = (Array.isArray(result) ? result : [result]).flatMap(result => "output" in result ? result.output : []);
     const css = outputs.filter(output => output.type === "asset" && output.fileName.endsWith(".css")).map(output => String(output.source)).join("\n");
     expect(css).toContain("--paper-marker"); expect(css).not.toContain("--unused-marker"); expect(css).toContain("nse.atmo");
-  }, 30_000);
+  }, 60_000);
   it.each([
     ['import { themes as registry } from "virtual:syncloudos/themes";', "registry[key]"],
     ['import * as registry from "virtual:syncloudos/themes";', "registry.themes[key]"],

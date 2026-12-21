@@ -73,7 +73,7 @@ test("real WebCodecs Opus export uses the shared WebM container and keeps the so
       const bytes = new Uint8Array(exported.data.bytes);
       const parsed = await new VFXContainerReader({ backend: new VFXWebMContainerBackend() }).read(bytes);
       const audio = document.createElement("audio");
-      const url = URL.createObjectURL(exported.data);
+      const url = URL.createObjectURL(new Blob([bytes], { type: exported.mimeType }));
       try {
         await new Promise<void>((resolve, reject) => {
           const deadline = setTimeout(() => reject(new Error("External WebM audio player timed out.")), 3_000);

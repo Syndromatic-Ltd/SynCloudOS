@@ -37,8 +37,8 @@ function publicExports(path = resolve("src/NSE/sdkPackageEntry.ts")) {
 describe("SynWare NSE public framework boundary", () => {
   it("exposes page curl only through the page controller", () => {
     const controllerNames = [
-      "NSEPageController", "NSEPageControllerOptions", "NSEPageControllerSnapshot",
-      "NSEPageControllerSpineLocation", "NSEPageControllerTransitionStyle",
+      "NSEPageController", "NSEPageControllerCurlStyle", "NSEPageControllerOptions",
+      "NSEPageControllerSnapshot", "NSEPageControllerSpineLocation", "NSEPageControllerTransitionStyle",
     ];
     for (const entry of ["src/NSE/public/page.ts", "src/NSE/Page/index.ts"]) {
       const { declarations, names } = publicExports(resolve(entry));

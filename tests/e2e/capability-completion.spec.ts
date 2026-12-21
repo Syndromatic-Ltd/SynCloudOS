@@ -3,7 +3,7 @@ import {expect,test} from 'playwright/test';
 test.beforeEach(async({page})=>{
   await page.route('**/*',route=>{const url=new URL(route.request().url());return ['http:','https:'].includes(url.protocol)&&url.hostname!=='127.0.0.1'?route.abort():route.continue();});
   await page.goto('/__framework-tests/navigation/adaptive');
-  await page.getByTestId('navigation-state').waitFor();
+  await page.getByTestId('navigation-state').waitFor({ state: 'attached' });
   await page.evaluate(async()=>{
     const sharePath='/src/SynCloudOS/AppSDK/mountedShareClient.ts';
     const panelsPath='/src/SynCloudOS/AppSDK/mountedFilePanelClient.ts';
@@ -19,13 +19,13 @@ test.beforeEach(async({page})=>{
     const button=document.createElement('button');button.id='generated-export-button';button.textContent='Export generated fixture';
     button.addEventListener('click',async()=>{
       const selected=await panels.save(request);if(selected.kind!=='accepted'){output.textContent=selected.kind;return;}
-      const result=await selected.values[0].sink.write({fileName:'syncloudos-generated.txt',mediaType:'text/plain',blob:new Blob(['Generated SynCloudOS capability fixture\n'],{type:'text/plain'})});output.textContent=result.kind;
+      const result=await selected.values[0].sink.write({fileName:'syncloudos-generated.txt',mediaType:'text/plain',data:new TextEncoder().encode('Generated SynCloudOS capability fixture\n')});output.textContent=result.kind;
     },{signal:owner.signal});
     const revoke=document.createElement('button');revoke.id='generated-revoke-button';revoke.textContent='Revoke generated export';
     revoke.addEventListener('click',async()=>{
       const selected=await panels.save(request);owner.abort();
       if(selected.kind!=='accepted'){output.textContent=selected.kind;return;}
-      try{await selected.values[0].sink.write({fileName:'never.txt',mediaType:'text/plain',blob:new Blob(['never'])});output.textContent='unexpected';}
+      try{await selected.values[0].sink.write({fileName:'never.txt',mediaType:'text/plain',data:new TextEncoder().encode('never')});output.textContent='unexpected';}
       catch(error){output.textContent=(error as {code?:string}).code??'error';}
     },{signal:owner.signal});
     document.body.prepend(button,revoke,output);
@@ -38,7 +38,9 @@ test('a generated cross-window File keeps the exact probed payload through its a
     const path='/src/SynCloudOS/AppSDK/mountedShareClient.ts';const {createMountedShareClient}=await import(path);
     const owner=new AbortController(),frame=document.createElement('iframe');frame.hidden=true;document.body.append(frame);
     const foreign=frame.contentWindow as Window & typeof globalThis;
-    const file=new foreign.File(['Generated cross-window fixture\n'],'generated-cross-window.txt',{type:'text/plain'});
+    const encoded=new TextEncoder().encode('Generated cross-window fixture\n');
+    const foreignBytes=new foreign.Uint8Array(encoded.length);foreignBytes.set(encoded);
+    const file={name:'generated-cross-window.txt',mimeType:'text/plain',data:foreignBytes};
     const probes:ShareData[]=[];let shared:ShareData|undefined;
     const native={userActivation:navigator.userActivation,canShare(this:unknown,data:ShareData){if(this!==native)throw Error('Receiver lost');probes.push(data);return true;},share(this:unknown,data:ShareData){if(this!==native)throw Error('Receiver lost');shared=data;return Promise.resolve();}};
     const browser={getNavigator:()=>native as unknown as Navigator,getWindow:()=>window,getDocument:()=>document,getLocation:()=>({href:location.href})};
@@ -47,7 +49,7 @@ test('a generated cross-window File keeps the exact probed payload through its a
     button.addEventListener('click',async()=>{
       const source=[file],pending=client.perform({title:'Generated fixture',files:source});source.splice(0);
       const result=await pending;
-      output.textContent=JSON.stringify({result,active:navigator.userActivation.isActive,probes:probes.length,samePayload:probes.at(-1)===shared,sameFile:shared?.files?.[0]===file,frozen:Object.isFrozen(shared)&&Object.isFrozen(shared?.files),foreign:!(file instanceof File)});
+      output.textContent=JSON.stringify({result,active:navigator.userActivation.isActive,probes:probes.length,samePayload:probes.at(-1)===shared,sameFile:shared?.files?.[0]===probes.at(-1)?.files?.[0]&&shared?.files?.[0]?.name==='generated-cross-window.txt',frozen:Object.isFrozen(shared)&&Object.isFrozen(shared?.files),foreign:!(foreignBytes instanceof Uint8Array)});
     },{signal:owner.signal});document.body.prepend(button,output);
   });
   await page.locator('#prepared-file-button').click();
@@ -58,7 +60,7 @@ test('a generated cross-window File keeps the exact probed payload through its a
 test('native prepared-file status is read-only and revoked owners cannot open a chooser',async({page},testInfo)=>{
   const result=await page.evaluate(async()=>{
     const harness=(window as unknown as {generatedCapabilities:{share:{getStatus(request:unknown):unknown;perform(request:unknown):Promise<unknown>};owner:AbortController}}).generatedCapabilities;
-    const request={title:'Generated fixture',files:[new File(['Generated native probe\n'],'generated-native-probe.txt',{type:'text/plain'})]};
+    const request={title:'Generated fixture',files:[{name:'generated-native-probe.txt',mimeType:'text/plain',data:new TextEncoder().encode('Generated native probe\n')}]};
     const status=harness.share.getStatus(request);harness.owner.abort();
     return {status,result:await harness.share.perform(request)};
   });

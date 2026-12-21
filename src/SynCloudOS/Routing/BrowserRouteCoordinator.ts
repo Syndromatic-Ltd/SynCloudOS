@@ -629,7 +629,13 @@ export function createBrowserRouteCoordinator(
       compensationTargetEntryKey = null;
       return;
     }
-    if (currentHref === lastCommittedBrowserHref && targetEntry?.entryKey && targetEntry.entryKey === lastCommittedEntry?.entryKey) {
+    if (
+      !activeRouteHandle
+      && !activeIntentController
+      && currentHref === lastCommittedBrowserHref
+      && targetEntry?.entryKey
+      && targetEntry.entryKey === lastCommittedEntry?.entryKey
+    ) {
       return;
     }
     initialHref = null;

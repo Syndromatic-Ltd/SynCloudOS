@@ -184,7 +184,7 @@ test("native playback keeps pause, seek, reduced-motion and owner-abort settleme
       subscribeState(listener: () => void) { states.add(listener); return () => states.delete(listener); },
     }, { signal: owner.signal });
     const animation = () => new afx.AFXBasicAnimation({
-      targetId: "lifecycle", keyPath: "opacity", from: 1, to: 0,
+      targetId: "lifecycle", keyPath: "transform", from: "translate3d(0px, 0px, 0px)", to: "translate3d(40px, 0px, 0px)",
       animation: new afx.AFXAnimation({ duration: 2, timing: "linear" }),
     });
     const first = layer.addAnimation(animation());
@@ -200,7 +200,7 @@ test("native playback keeps pause, seek, reduced-motion and owner-abort settleme
     reduced = true;
     for (const listener of states) listener();
     const reducedSettlement = await first.finished;
-    const afterReduced = { model: layer.model.opacity, presentation: layer.presentation.opacity, animations: element.getAnimations().length };
+    const afterReduced = { model: layer.model.transform.values[12], presentation: layer.presentation.transform.values[12], animations: element.getAnimations().length };
     reduced = false;
     const second = layer.addAnimation(animation());
     await Promise.all(element.getAnimations().map(item => item.ready));
@@ -211,7 +211,7 @@ test("native playback keeps pause, seek, reduced-motion and owner-abort settleme
   expect(result.stillPaused).toBeCloseTo(result.paused, 2);
   expect(result.sought).toBeCloseTo(0.5, 2);
   expect(result.reducedSettlement).toMatchObject({ state: "completed", reduced: true });
-  expect(result.afterReduced).toEqual({ model: 0, presentation: 0, animations: 0 });
+  expect(result.afterReduced).toEqual({ model: 40, presentation: 40, animations: 0 });
   expect(result.abortedSettlement.state).toBe("cancelled");
   expect(result.animations).toBe(0);
   expect(result.frames).toBe(0);

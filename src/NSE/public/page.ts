@@ -21,6 +21,7 @@
 /** Supported SynWare SDK page controller surface. The curl engine stays private. */
 export { NSEPageController } from "../Page/NSEPageController";
 export type {
+  NSEPageControllerCurlStyle,
   NSEPageControllerOptions,
   NSEPageControllerSnapshot,
   NSEPageControllerSpineLocation,

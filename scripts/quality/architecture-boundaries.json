@@ -196,6 +196,8 @@
       "src/SynCloudOS/PlatformAdapters/BrowserVideoDecoder.ts",
       "src/SynCloudOS/PlatformAdapters/BrowserVideoEncoder.ts",
       "src/SynCloudOS/PlatformAdapters/BrowserWebGPUImageProcessingBackend.ts",
+      "src/SynCloudOS/PlatformAdapters/BrowserAFXRenderServer.ts",
+      "src/SynCloudOS/PlatformAdapters/BrowserAFXWebGPURenderer.ts",
       "src/SynCloudOS/PlatformAdapters/image-processing.worker.ts",
       "src/SynCloudOS/PlatformAdapters/lumina-index.worker.ts",
       "src/SynCloudOS/Server/Auth/handler.ts",

@@ -57,6 +57,7 @@ export type {
   SynCloudOSStagePoint,
 } from "./AppRegistry/appRegistryTypes";
 export type { WindowSmoothSurfaceConfiguration } from "./AppRegistry/appRegistryTypes";
+export type { AnimationRendererBackend } from "./AnimationFX/AnimationLayerHost";
 export type { SynCloudOSAppAccessPolicy } from "./ConfigurationProfiles/policyTypes";
 export type { SynCloudOSPolicySubject } from "./ConfigurationProfiles/policyTypes";
 export type { SynCloudOSConfigurationProfile, SynCloudOSConfigurationProfileSession, SynCloudOSPolicySubjectGrant } from "./ConfigurationProfiles/policyTypes";

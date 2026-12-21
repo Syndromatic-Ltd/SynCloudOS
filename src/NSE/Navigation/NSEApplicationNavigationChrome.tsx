@@ -192,8 +192,9 @@ export function useNSEApplicationNavigationChrome(state: NSEApplicationNavigatio
 }
 
 /** @internal A default container owns the application boundary; embedded containers keep local chrome. */
-export function ControllerNavigationChromeBoundary({ children }: { readonly children: ReactNode }): ReactNode {
-  return <ControllerNavigationChromeBoundaryContext.Provider value={true}>{children}</ControllerNavigationChromeBoundaryContext.Provider>;
+export function ControllerNavigationChromeBoundary({ children, active = true }: { readonly children: ReactNode; readonly active?: boolean }): ReactNode {
+  const inherited = useContext(ControllerNavigationChromeBoundaryContext);
+  return <ControllerNavigationChromeBoundaryContext.Provider value={inherited || active}>{children}</ControllerNavigationChromeBoundaryContext.Provider>;
 }
 
 /** @internal The default controller renderers need to know whether the stage accepted their claim. */

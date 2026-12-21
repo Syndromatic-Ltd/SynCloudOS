@@ -625,9 +625,9 @@
   clip-path:inset(50%);
 }
 
-:scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"],
-:scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]),
-:where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"] {
+:scope :where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]:where([data-nse-part="track"]),
+:scope:is(:where(:not([data-nse-type="rating"]))[data-nse-control="level-indicator"]:where([data-nse-part="track"])),
+:where(:not([data-nse-type="rating"])):scope[data-nse-control="level-indicator"]:where([data-nse-part="track"]) {
   box-sizing:border-box;
   min-block-size:11px;
   inline-size:160px;

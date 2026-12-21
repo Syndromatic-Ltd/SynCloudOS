@@ -364,6 +364,11 @@
   color: #fff;
 }
 
+[data-nse-control="chronosphere"] [data-nse-part="track"]:where([data-nse-role="timeline"]),
+:where(:scope):is([data-nse-control="chronosphere"]) [data-nse-part="track"]:where([data-nse-role="timeline"]) {
+  background: transparent;
+}
+
 [data-nse-part="tick"]:where([data-nse-role="timeline-filler"]),
 :where(:scope):is([data-nse-part="tick"]:where([data-nse-role="timeline-filler"])) {
   background: rgba(222, 237, 238, 1);

@@ -25,11 +25,12 @@ test("browser image pixels numerically honour a supported source ICC profile", a
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createBrowserImagePlatform } = await import("/src/SynCloudOS/PlatformAdapters/BrowserImagePlatform.ts");
+    const { NSEData } = await import("/src/Foundation/NSEData.ts");
     // Synthetic 1x1 RGB(96) PNG with a linear matrix/TRC ICC v4 profile.
     // Correct sRGB publication is approximately 165, not the encoded 96.
     const encoded = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAnWlDQ1BMaW5lYXIAAHicY2BgtGBgYGBgYWBgyM0rKQpyd1KIiIxSYEACicnFBQx4wbdrDIwg+rIufnVYAVtRRGQUAwPDGQYGBpF0CPsBiJ0EYX8BsYtCgpwZGBg5GBgYBNIhbAkQOwnC1gCxEe7OX8zAYPGNgYF5IkIsaQoDw/ZWBgaJOwgxlYUMDPytDAzbriSXFpVB3cMI8gohPgBrAiXsjHbs9gAAAAlwSFlzAAAD6AAAA+gBtXtSawAAAA1JREFUeJxjSEhI+A8ABGQCIH+fkS4AAAAASUVORK5CYII="), character => character.charCodeAt(0));
     const platform = createBrowserImagePlatform(document, window);
-    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/png", bytes: encoded }, new AbortController().signal);
+    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/png", bytes: NSEData.from(encoded) }, new AbortController().signal);
     try {
       const pixels = await platform.readPixels!(decoded.src, decoded.intrinsicSize, new AbortController().signal);
       const exported = await platform.export!(decoded.src, decoded.intrinsicSize, "image/png", new AbortController().signal);
@@ -59,8 +60,9 @@ test("unsupported source ICC remains metadata without falsely claiming sRGB pixe
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createBrowserImagePlatform } = await import("/src/SynCloudOS/PlatformAdapters/BrowserImagePlatform.ts");
+    const { NSEData } = await import("/src/Foundation/NSEData.ts");
     // Valid 1x1 PNG with a bounded ICC header but no supported transform tags.
-    const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAHWlDQ1BzUkdCAAB4nGNgYGhhIAASk4sLCKmhBAAA3w8CLOyuWtsAAAANSURBVHicY0hISPgPAARkAiB/n5EuAAAAAElFTkSuQmCC"), character => character.charCodeAt(0));
+    const bytes = NSEData.from(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAHWlDQ1BzUkdCAAB4nGNgYGhhIAASk4sLCKmhBAAA3w8CLOyuWtsAAAANSURBVHicY0hISPgPAARkAiB/n5EuAAAAAElFTkSuQmCC"), character => character.charCodeAt(0)));
     const platform = createBrowserImagePlatform(document, window);
     const signal = new AbortController().signal;
     const decoded = await platform.decode({ kind: "bytes", mimeType: "image/png", bytes }, signal);
@@ -80,11 +82,12 @@ test("JPEG, WebP and GIF source ICC pixels and PNG export use one measured conve
   await page.goto("/");
   const result = await page.evaluate(async (fixtures) => {
     const { createBrowserImagePlatform } = await import("/src/SynCloudOS/PlatformAdapters/BrowserImagePlatform.ts");
+    const { NSEData } = await import("/src/Foundation/NSEData.ts");
     const platform = createBrowserImagePlatform(document, window);
     const outputs: Record<string, { pixel: number; exported: number; profileBytes: number | null }> = {};
     for (const [format, base64] of Object.entries({ jpeg: fixtures.jpeg, webp: fixtures.webp, gif: fixtures.gif })) {
       const encoded = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
-      const decoded = await platform.decode({ kind: "bytes", mimeType: `image/${format}`, bytes: encoded }, new AbortController().signal);
+      const decoded = await platform.decode({ kind: "bytes", mimeType: `image/${format}`, bytes: NSEData.from(encoded) }, new AbortController().signal);
       try {
         const pixels = await platform.readPixels!(decoded.src, decoded.intrinsicSize, new AbortController().signal);
         const exported = await platform.export!(decoded.src, decoded.intrinsicSize, "image/png", new AbortController().signal);
@@ -112,6 +115,7 @@ test("browser decode retains an owned GIF89a ICC application profile", async ({ 
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createBrowserImagePlatform } = await import("/src/SynCloudOS/PlatformAdapters/BrowserImagePlatform.ts");
+    const { NSEData } = await import("/src/Foundation/NSEData.ts");
     const base = Uint8Array.from(atob("R0lGODlhAQABAAD/ACwAAAAAAQABAAACAUwAOw=="), character => character.charCodeAt(0));
     const descriptor = base.indexOf(0x2c, 13);
     if (descriptor < 0) throw new Error("GIF fixture omitted image descriptor.");
@@ -124,7 +128,7 @@ test("browser decode retains an owned GIF89a ICC application profile", async ({ 
     gif.set(extension, descriptor);
     gif.set(base.subarray(descriptor), descriptor + extension.length);
     const platform = createBrowserImagePlatform(document, window);
-    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/gif", bytes: gif }, new AbortController().signal);
+    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/gif", bytes: NSEData.from(gif) }, new AbortController().signal);
     try {
       gif.fill(0);
       return { size: decoded.intrinsicSize, profile: decoded.sourceICCProfile ? Array.from(decoded.sourceICCProfile) : null };
@@ -139,6 +143,7 @@ test("browser decode preserves PNG eXIf source orientation from a valid encoded 
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createBrowserImagePlatform } = await import("/src/SynCloudOS/PlatformAdapters/BrowserImagePlatform.ts");
+    const { NSEData } = await import("/src/Foundation/NSEData.ts");
     const canvas = document.createElement("canvas");
     canvas.width = 3; canvas.height = 2;
     const context = canvas.getContext("2d")!;
@@ -189,7 +194,7 @@ test("browser decode preserves PNG eXIf source orientation from a valid encoded 
     png.set(exif, position); position += exif.length;
     png.set(originalChunks.at(-1)!, position);
     const platform = createBrowserImagePlatform(document, window);
-    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/png", bytes: png }, new AbortController().signal);
+    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/png", bytes: NSEData.from(png) }, new AbortController().signal);
     try { return { orientation: decoded.sourceOrientation, profile: decoded.sourceICCProfile ? Array.from(decoded.sourceICCProfile) : null, size: decoded.intrinsicSize }; }
     finally { platform.revokeObjectURL(decoded.src); }
   });
@@ -203,6 +208,7 @@ test("browser decode preserves EXIF source orientation and reads display-oriente
   await page.goto("/");
   const result = await page.evaluate(async (profileFixture) => {
     const { createBrowserImagePlatform } = await import("/src/SynCloudOS/PlatformAdapters/BrowserImagePlatform.ts");
+    const { NSEData } = await import("/src/Foundation/NSEData.ts");
     const canvas = document.createElement("canvas");
     canvas.width = 3;
     canvas.height = 2;
@@ -260,7 +266,7 @@ test("browser decode preserves EXIF source orientation and reads display-oriente
     for (const chunk of iccChunks) { jpeg.set(chunk, position); position += chunk.length; }
     jpeg.set(original.subarray(2), position);
     const platform = createBrowserImagePlatform(document, window);
-    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/jpeg", bytes: jpeg }, new AbortController().signal);
+    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/jpeg", bytes: NSEData.from(jpeg) }, new AbortController().signal);
     try {
       const pixels = await platform.readPixels!(decoded.src, decoded.intrinsicSize, new AbortController().signal);
       return { sourceOrientation: decoded.sourceOrientation, sourceICCProfile: decoded.sourceICCProfile ? Array.from(decoded.sourceICCProfile) : null, size: decoded.intrinsicSize, pixelSize: [pixels.width, pixels.height], topRight: pixels.pixel(1, 0), bottomLeft: pixels.pixel(0, 2) };
@@ -281,6 +287,7 @@ test("browser decode preserves extended WebP EXIF and ICC source metadata", asyn
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const { createBrowserImagePlatform } = await import("/src/SynCloudOS/PlatformAdapters/BrowserImagePlatform.ts");
+    const { NSEData } = await import("/src/Foundation/NSEData.ts");
     const canvas = document.createElement("canvas");
     canvas.width = 3; canvas.height = 2;
     const context = canvas.getContext("2d")!;
@@ -326,7 +333,7 @@ test("browser decode preserves extended WebP EXIF and ICC source metadata", asyn
     let position = 12;
     for (const item of chunks) { webp.set(item, position); position += item.byteLength; }
     const platform = createBrowserImagePlatform(document, window);
-    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/webp", bytes: webp }, new AbortController().signal);
+    const decoded = await platform.decode({ kind: "bytes", mimeType: "image/webp", bytes: NSEData.from(webp) }, new AbortController().signal);
     try {
       return { orientation: decoded.sourceOrientation, profile: decoded.sourceICCProfile ? Array.from(decoded.sourceICCProfile) : null, size: decoded.intrinsicSize };
     } finally { platform.revokeObjectURL(decoded.src); }

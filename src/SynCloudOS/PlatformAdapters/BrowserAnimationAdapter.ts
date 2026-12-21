@@ -908,7 +908,7 @@ export class BrowserAnimationLayerSurface implements AFXLayerSurface {
   }
   startCompositorAnimation(input: AFXLayerCompositorRequest): AFXLayerCompositorPlayback | null {
     const snapshot = this.#snapshot;
-    if (this.#disposed || !snapshot || !this.#element.isConnected || typeof this.#element.animate !== "function") return null;
+    if (this.#disposed || !snapshot || !this.#element.isConnected || typeof this.#element.animate !== "function" || this.#needsReplicatorHistory()) return null;
     // Reject `linear(...)` easing on browsers that do not support CSS linear() easing so AFXLayer falls back cleanly.
     if (input.easing.startsWith("linear(")) {
       const cssObj = this.#element.ownerDocument.defaultView?.CSS;

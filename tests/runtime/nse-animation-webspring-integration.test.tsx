@@ -108,13 +108,17 @@ describe("Webspring owner-local choreography", () => {
     expect(standard.getRadialExitForIcon(2, 8)).toMatchObject({ scale: 2.85, opacity: 0 });
     // The launch dim is an AnimationFX presentation over its model opacity.
     expect(dimStandard).toMatchObject({
-      opacity: 0.78,
-      enter: { duration: 0.56, timing: "linear", tracks: [{ keyPath: "opacity", values: [0, 0.78] }] },
-      exit: { duration: 0.56, timing: "linear", tracks: [{ keyPath: "opacity", values: [0.78, 0] }] },
+      opacity: 0.94,
+      enter: { duration: 0.42, timing: "ease-out", tracks: [{ keyPath: "opacity", values: [0, 0.94] }] },
+      exit: {
+        duration: 0.46,
+        timing: { kind: "cubic-bezier", x1: 0.25, y1: 0, x2: 0.45, y2: 1 },
+        tracks: [{ keyPath: "opacity", values: [0.94, 0] }],
+      },
     });
     expect(dimReduced).toMatchObject({
-      opacity: 0.72,
-      enter: { duration: 0.12, timing: "ease-in-out", tracks: [{ keyPath: "opacity", values: [0, 0.72] }] },
+      opacity: 0.76,
+      enter: { duration: 0.12, timing: "ease-in-out", tracks: [{ keyPath: "opacity", values: [0, 0.76] }] },
     });
     expect(resolveWebspringBoardMotion(false).launchBackdropDim).toBe(dimStandard);
   });
@@ -322,7 +326,7 @@ describe("Webspring owner-local choreography", () => {
     });
 
     const surface = presentations.played.find(({ request }) => (request.target as Element).matches(".webspring-app-view-surface"))!;
-    expect(surface.request).toMatchObject({ duration: 0.68, fill: "backwards" });
+    expect(surface.request).toMatchObject({ duration: 0.52, fill: "backwards" });
     await presentations.finish(".webspring-app-view-surface");
     expect(runtime.presentationSettlements.inspect(settlement.id)).toEqual({ status: "settled" });
     expect(view.container.querySelector(".webspring-app-view-content-card")).toBeNull();

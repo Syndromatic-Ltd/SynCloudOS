@@ -71,7 +71,7 @@ export async function runFX09BrowserSpecimen() {
     writer.addOutline({ title: "Introduction", pageIndex: 0 });
     const bytes = await writer.finish();
 
-    const task = getDocument({ data: bytes.slice(), disableFontFace: true, useSystemFonts: false });
+    const task = getDocument({ data: bytes.bytes.slice(), disableFontFace: true, useSystemFonts: false });
     const pdf = await task.promise;
     const readerPage = await pdf.getPage(1);
     const text = await readerPage.getTextContent();

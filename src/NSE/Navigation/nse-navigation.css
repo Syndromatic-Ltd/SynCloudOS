@@ -552,8 +552,8 @@
   max-inline-size: 100%;
   gap: 6px;
 }
-.nse-tab-bar-safe-area[data-orientation="vertical"] .nse-tab-bar[data-nse-control-size="regular"]>.nse-tab-bar-tab,
-:where(:scope):is(.nse-tab-bar-safe-area[data-orientation="vertical"]) .nse-tab-bar[data-nse-control-size="regular"]>.nse-tab-bar-tab {
+.nse-tab-bar-safe-area[data-orientation="vertical"] .nse-tab-bar>.nse-tab-bar-tab,
+:where(:scope):is(.nse-tab-bar-safe-area[data-orientation="vertical"]) .nse-tab-bar>.nse-tab-bar-tab {
   flex: 0 0 72px;
   block-size: 72px;
   min-block-size: 72px;

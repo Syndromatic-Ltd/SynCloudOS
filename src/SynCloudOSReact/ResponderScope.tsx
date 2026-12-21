@@ -93,7 +93,7 @@ export function ResponderScope({ responderId, kind, parentResponderId, scopeId, 
   const hostProps = {
     "data-syncloudos-runtime-owner": domRuntimeId,
     "data-syncloudos-responder-id": disabled ? undefined : responderId,
-    "data-syncloudos-focus-scope": scopeId,
+    "data-syncloudos-focus-scope": disabled ? undefined : scopeId,
     onFocusCapture: handleFocusCapture,
   };
   let host = <div {...hostProps}>{children}</div>;

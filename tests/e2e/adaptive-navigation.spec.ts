@@ -82,7 +82,8 @@ for (const reducedMotion of ['no-preference','reduce'] as const) {
     await expect(state).toHaveText('rail:Library');
     await page.getByRole('tab',{name:'Search',exact:true}).press('ArrowDown');
     await expect(state).toHaveText('rail:Settings');
-    await page.getByRole('tab',{name:'History',exact:true}).click();
+    await page.getByRole('tab',{name:'More destinations',exact:true}).click();
+    await page.getByRole('region',{name:'More destinations'}).getByRole('button',{name:'History',exact:true}).click();
     await expect(state).toHaveText('rail:History');
     await page.setViewportSize({width:594,height:650});
     await expect(state).toHaveText('tabs:History');
@@ -114,7 +115,8 @@ test('RTL tab keys and shallow rail scrolling retain full targets',async({page})
   const viewport=page.locator('[data-nse-tab-scroll-viewport]');
   const first=page.getByRole('tab',{name:'Editor',exact:true});
   await first.focus();await first.press('End');
-  await expect(page.getByRole('tab',{name:'History',exact:true})).toBeFocused();
+  await expect(page.getByRole('tab',{name:'More destinations',exact:true})).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByRole('region',{name:'More destinations'}).getByRole('button',{name:'Activity',exact:true})).toBeFocused();
   await expect.poll(()=>viewport.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
   await first.click();
   await first.focus();await first.press('Home');
@@ -130,7 +132,7 @@ test('sidebar focus follows the selected peer into the visible shallow rail',asy
   const sharing=page.getByRole('treeitem',{name:'Sharing',exact:true});await sharing.click();
   const draft=page.getByRole('textbox',{name:'Draft Sharing'});await draft.fill('Retain selected peer');
   await page.getByRole('tree',{name:'Workspace'}).focus();await page.setViewportSize({width:594,height:260});
-  const selected=page.getByRole('tab',{name:'Sharing',exact:true});await expect(selected).toBeFocused();
+  const selected=page.getByRole('tab',{name:'More destinations',exact:true});await expect(selected).toBeFocused();
   const viewport=page.locator('[data-nse-tab-scroll-viewport]');
   await expect.poll(()=>viewport.evaluate(element=>element.scrollTop)).toBeGreaterThan(0);
   const target=await selected.boundingBox(),rail=await viewport.boundingBox();

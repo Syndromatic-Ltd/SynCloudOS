@@ -38,6 +38,8 @@ function Editor() {
       void alert.beginSheetModal(window).then(result => setResponse(String(result)));
     }}>Open sheet</button>
     <button type="button" onClick={() => { allowClose = true; }}>Allow close</button>
+    <button type="button" onClick={() => { void window?.performClose(); }}>Close Transfer editor</button>
+    <button type="button" data-window-control="fullScreen" onMouseDown={event => event.preventDefault()} onClick={() => { window?.toggleFullScreen(); }}>Exit Full Screen</button>
     <output aria-label="Last sheet response">{response}</output>
     <output aria-label="Window loads">{windowLoads}</output>
     <output aria-label="Window identity">{window?.id}</output>

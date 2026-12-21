@@ -62,7 +62,7 @@ test("GraphicsFX isolates PDF parsing, scanning and embedding in real browser wo
     writer.endPage();
     const bytes = await writer.finish();
     const document = await graphics.GFXPDFDocument.open(bytes, {
-      maximumEncodedBytes: bytes.length + 1024,
+      maximumEncodedBytes: bytes.count + 1024,
       maximumDecodedBytes: 4 * 1024 * 1024,
       maximumOperationMilliseconds: 10000,
     });
@@ -81,14 +81,14 @@ test("GraphicsFX isolates PDF parsing, scanning and embedding in real browser wo
 
     let malformed: { name: string; code?: string } | null = null;
     try {
-      const unexpected = await graphics.GFXPDFDocument.open(bytes.slice(0, Math.max(8, bytes.length - 128)), { maximumOperationMilliseconds: 10000 });
+      const unexpected = await graphics.GFXPDFDocument.open(bytes.bytes.slice(0, Math.max(8, bytes.count - 128)), { maximumOperationMilliseconds: 10000 });
       unexpected.dispose();
     } catch (error) {
       malformed = { name: error instanceof Error ? error.name : "unknown", code: (error as { code?: string })?.code };
     }
     let bounded: { name: string; code?: string } | null = null;
     try {
-      const unexpected = await graphics.GFXPDFDocument.open(bytes, { maximumEncodedBytes: bytes.length - 1 });
+      const unexpected = await graphics.GFXPDFDocument.open(bytes, { maximumEncodedBytes: bytes.count - 1 });
       unexpected.dispose();
     } catch (error) {
       bounded = { name: error instanceof Error ? error.name : "unknown", code: (error as { code?: string })?.code };
@@ -149,7 +149,7 @@ test("GraphicsFX isolates PDF parsing, scanning and embedding in real browser wo
       permissions: document.permissions.raw,
       objectCount: objects.length,
       firstKind: first?.kind ?? null,
-      embeddedBytes: embeddedBytes.length,
+      embeddedBytes: embeddedBytes.count,
       embeddedGeometry,
       malformed,
       bounded,
