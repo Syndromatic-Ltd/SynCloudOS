@@ -39,6 +39,18 @@ export interface PageCurlFrame {
   readonly underside: "print-through" | "back";
   /** A sheet tearing from its binding: its ragged stub and its flight. */
   readonly tear?: PageTearPose | null;
+  /**
+   * 0–1: how far the leaf has come to rest. Its shading, sheen and shadow ease away
+   * with it, so the last drawn frame is the page that takes over. 0 by default.
+   */
+  readonly settle?: number;
+  /**
+   * 0–1: how near the turning leaf has come to the page it will lie on. Its shadow draws in
+   * and darkens as it comes down, and the bend by the spine falls into shade. 0 by default.
+   */
+  readonly closeness?: number;
+  /** 0–1: how much of the print shows through the paper; 1 by default. */
+  readonly printThrough?: number;
 }
 
 /** How far a curl's canvas reaches past the page on each side, in CSS px. */
@@ -176,6 +188,8 @@ uniform vec3 uShadowWeights;
 uniform vec2 uViewport;
 uniform float uStub;
 uniform float uOpacity;
+uniform float uSettle;
+uniform float uCloseness;
 uniform float uTear;
 uniform vec4 uTearAxis;
 uniform vec2 uTearOffset;
@@ -264,13 +278,23 @@ void main() {
   float lifted = smoothstep(0.0, uBands.x, vHeight);
   vec3 colour;
   float alpha;
+  float backMin = mix(0.62, 0.34, darkFactor);
+  // Only what lies beneath the lifted paper is in its shadow, never its own underside:
+  // that is the topmost sheet, and lying down it would be darkened by itself.
+  float shaded = 1.0 - lifted;
+  // The leaf drops away into the bend, which light reaches less the nearer it is to the spine.
+  float fromBend = max(vAlong - uRadius * 1.5707963, 0.0) / uSize.x;
+  float bendShade = 1.0 - uCloseness * (0.2 * exp(-fromBend / 0.05) + 0.17 * exp(-fromBend / 0.24));
   if (c >= 0.0) {
     // The printed side, falling into shade as it rolls away towards the crest.
     float diffuse = clamp(dot(frontNormal, light) / light.z, 0.0, 1.0);
     float frontMin = mix(0.34, 0.16, darkFactor);
     float frontExp = mix(1.25, 1.45, darkFactor);
     float shade = mix(frontMin, 1.0, pow(diffuse, frontExp));
-    colour = ink * shade;
+    // At the crest the paper is edge on and both sides meet in one tone, so no
+    // sliver of dark print breaks up the roll's outline.
+    float crest = (1.0 - smoothstep(0.0, 0.34, c)) * lifted;
+    colour = mix(ink * mix(shade, 1.0, uSettle), uPaper * mix(backMin, 1.0, uSettle) * bendShade, crest);
     alpha = front.a;
   } else {
     // The underside: thin paper, its own print reading back to front through
@@ -278,7 +302,6 @@ void main() {
     // the reader, with a soft matte-paper sheen across the curved roll.
     vec3 normal = -frontNormal;
     float diffuse = clamp(dot(normal, light) / light.z, 0.0, 1.0);
-    float backMin = mix(0.62, 0.34, darkFactor);
     float backMax = mix(1.0, 1.32, darkFactor);
     float backExp = mix(0.72, 0.85, darkFactor);
     float shade = mix(backMin, backMax, pow(diffuse, backExp));
@@ -304,11 +327,14 @@ void main() {
     vec3 printed = uPrintThrough > 0.5
       ? mix(paper, ink, uPrint * lifted)
       : paper * mix(vec3(1.0), ink, uPrint * lifted);
-    colour = printed * mix(1.0, shade, lifted) + sheen * lifted;
+    float lit = lifted * (1.0 - uSettle);
+    colour = printed * mix(1.0, shade, lit) + sheen * lit;
+    colour *= bendShade;
+    shaded = 0.0;
   }
   // The lifted paper's shadow darkens the paper lying on the page, fading out
   // as the paper itself lifts, so it never meets the roll in a hard line.
-  colour *= 1.0 - clamp(shadowAt(gl_FragCoord.xy), 0.0, 0.95) * (1.0 - lifted);
+  colour *= 1.0 - clamp(shadowAt(gl_FragCoord.xy), 0.0, 0.95) * shaded;
   // The torn edge shows the paper's pale fibres, whatever is printed there.
   colour = mix(colour, min(uPaper * 1.04 + 0.02, vec3(1.0)), rim * 0.85);
   // Soften the paper's cut edges, which the roll turns towards the viewer,
@@ -366,39 +392,64 @@ void main() {
   outColour = vec4(0.0, 0.0, 0.0, clamp(dot(texture(uShadow, vUv).rgb, uShadowWeights), 0.0, 0.94));
 }`;
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
-  const shader = gl.createShader(type);
-  if (!shader) throw new Error("NSEPage curl shader allocation failed.");
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(shader);
-    gl.deleteShader(shader);
-    throw new Error(`NSEPage curl shader failed to compile: ${log ?? "unknown error"}`);
-  }
-  return shader;
-}
-
 interface Program {
   readonly program: WebGLProgram;
   readonly uniforms: Record<string, WebGLUniformLocation | null>;
 }
 
-function link(gl: WebGL2RenderingContext, vertexSource: string, fragmentSource: string, uniforms: readonly string[]): Program {
+/** Starts a program compiling. Its outcome is not asked for here: asking makes the main thread wait for it. */
+function startLink(gl: WebGL2RenderingContext, vertexSource: string, fragmentSource: string): WebGLProgram {
   const program = gl.createProgram();
   if (!program) throw new Error("NSEPage curl program allocation failed.");
-  const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertexSource], [gl.FRAGMENT_SHADER, fragmentSource]] as const) {
+    const shader = gl.createShader(type);
+    if (!shader) throw new Error("NSEPage curl shader allocation failed.");
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    // Deleted with the program it is attached to.
+    gl.deleteShader(shader);
+  }
   gl.bindAttribLocation(program, 0, "aPage");
   gl.linkProgram(program);
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
+  return program;
+}
+
+function finishLink(gl: WebGL2RenderingContext, program: WebGLProgram, uniforms: readonly string[]): Program {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     throw new Error(`NSEPage curl program failed to link: ${gl.getProgramInfoLog(program) ?? "unknown error"}`);
   }
   return { program, uniforms: Object.fromEntries(uniforms.map((name) => [name, gl.getUniformLocation(program, name)])) };
+}
+
+interface CompilingPrograms { readonly paper: WebGLProgram; readonly blur: WebGLProgram; readonly shadow: WebGLProgram }
+const compiling = new WeakMap<WebGL2RenderingContext, CompilingPrograms>();
+function compilePrograms(gl: WebGL2RenderingContext): CompilingPrograms {
+  let programs = compiling.get(gl);
+  if (!programs) {
+    programs = {
+      paper: startLink(gl, paperVertexSource, paperFragmentSource),
+      blur: startLink(gl, screenVertexSource, blurFragmentSource),
+      shadow: startLink(gl, screenVertexSource, shadowFragmentSource),
+    };
+    compiling.set(gl, programs);
+  }
+  return programs;
+}
+
+/** The longest a renderer waits for its programs to compile off the main thread. */
+const COMPILE_WAIT_MS = 1000;
+
+function curlContext(canvas: HTMLCanvasElement): WebGL2RenderingContext | null {
+  if (typeof WebGL2RenderingContext === "undefined") return null;
+  const gl = canvas.getContext("webgl2", {
+    alpha: true,
+    premultipliedAlpha: true,
+    antialias: true,
+    depth: true,
+    powerPreference: "high-performance",
+  });
+  return gl && !gl.isContextLost() ? gl : null;
 }
 
 /** The shadow mask is drawn and blurred at a quarter of the canvas's resolution. */
@@ -410,6 +461,9 @@ const SHADOW_SCALE = 0.25;
  */
 const SHADOW_BANDS = Object.freeze([0.012, 0.06, 0.2] as const);
 const SHADOW_PENUMBRA = 0.17;
+/** How much darker, and how much tighter, the shadow is once the leaf is all but down. */
+const CLOSE_SHADOW_GAIN = 0.45;
+const CLOSE_PENUMBRA_LOSS = 0.35;
 /** How dark each band's shadow falls on the page beneath, the curl lifted from it. */
 const SHADOW_DARKNESS = Object.freeze([0.64, 0.54, 0.4] as const);
 const DARK_SHADOW_DARKNESS = Object.freeze([0.95, 0.88, 0.72] as const);
@@ -446,6 +500,10 @@ export class PageCurlRenderer {
   readonly #front: WebGLTexture;
   readonly #back: WebGLTexture;
   readonly #framebuffer: WebGLFramebuffer;
+  /** The shadow mask is drawn smoothed, then resolved: its few pixels would step along a slanting edge. */
+  readonly #maskFramebuffer: WebGLFramebuffer;
+  readonly #maskBuffer: WebGLRenderbuffer;
+  readonly #maskSamples: number;
   /** Shadow mask, blur scratch and the blurred shadow. */
   readonly #shadowTextures: readonly [WebGLTexture, WebGLTexture, WebGLTexture];
   #shadowSize = { width: 0, height: 0 };
@@ -460,17 +518,22 @@ export class PageCurlRenderer {
   #disposed = false;
   readonly #onContextLostListener: (event: Event) => void;
 
+  /** Compiles the curl's programs off the main thread, where the browser can, so `create` need not wait for them. */
+  static async prepare(canvas: HTMLCanvasElement): Promise<void> {
+    const gl = curlContext(canvas);
+    const parallel = gl?.getExtension("KHR_parallel_shader_compile") as { readonly COMPLETION_STATUS_KHR: number } | null | undefined;
+    if (!gl || !parallel) return;
+    const programs = Object.values(compilePrograms(gl)) as WebGLProgram[];
+    for (let waited = 0; waited < COMPILE_WAIT_MS && !gl.isContextLost(); waited += 16) {
+      if (programs.every((program) => gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) return;
+      await new Promise<void>((done) => { setTimeout(done, 16); });
+    }
+  }
+
   /** Returns null where WebGL 2 is unavailable; the CSS curl then stands in. */
   static create(canvas: HTMLCanvasElement, onContextLost?: () => void): PageCurlRenderer | null {
-    if (typeof WebGL2RenderingContext === "undefined") return null;
-    const gl = canvas.getContext("webgl2", {
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: true,
-      depth: true,
-      powerPreference: "high-performance",
-    });
-    if (!gl || gl.isContextLost()) return null;
+    const gl = curlContext(canvas);
+    if (!gl) return null;
     try {
       return new PageCurlRenderer(canvas, gl, onContextLost);
     } catch {
@@ -490,14 +553,16 @@ export class PageCurlRenderer {
       if (!this.#disposed) onContextLost?.();
     };
     canvas.addEventListener("webglcontextlost", this.#onContextLostListener);
-    this.#paper = link(gl, paperVertexSource, paperFragmentSource, [
+    const programs = compilePrograms(gl);
+    compiling.delete(gl);
+    this.#paper = finishLink(gl, programs.paper, [
       "uSize", "uBend", "uNormal", "uRadius", "uSweep", "uFocal", "uDepthRange", "uCanvas",
       "uPass", "uLight", "uFront", "uBack", "uFlipFrontX", "uFlipBackX", "uPrint", "uPrintThrough", "uPaper",
       "uBands", "uShadow", "uShadowWeights", "uViewport",
-      "uStub", "uFlight", "uFlightTurn", "uOpacity", "uTear", "uTearAxis", "uTearOffset", "uTearLine", "uTorn",
+      "uStub", "uFlight", "uFlightTurn", "uOpacity", "uSettle", "uCloseness", "uTear", "uTearAxis", "uTearOffset", "uTearLine", "uTorn",
     ]);
-    this.#blur = link(gl, screenVertexSource, blurFragmentSource, ["uDepth", "uSource", "uDirection", "uSpacing"]);
-    this.#shadow = link(gl, screenVertexSource, shadowFragmentSource, ["uDepth", "uShadow", "uShadowWeights"]);
+    this.#blur = finishLink(gl, programs.blur, ["uDepth", "uSource", "uDirection", "uSpacing"]);
+    this.#shadow = finishLink(gl, programs.shadow, ["uDepth", "uShadow", "uShadowWeights"]);
     const vao = gl.createVertexArray();
     const screenVao = gl.createVertexArray();
     const vertices = gl.createBuffer();
@@ -505,8 +570,10 @@ export class PageCurlRenderer {
     const front = gl.createTexture();
     const back = gl.createTexture();
     const framebuffer = gl.createFramebuffer();
+    const maskFramebuffer = gl.createFramebuffer();
+    const maskBuffer = gl.createRenderbuffer();
     const shadowTextures = [gl.createTexture(), gl.createTexture(), gl.createTexture()];
-    if (!vao || !screenVao || !vertices || !indices || !front || !back || !framebuffer || shadowTextures.some((texture) => !texture)) {
+    if (!vao || !screenVao || !vertices || !indices || !front || !back || !framebuffer || !maskFramebuffer || !maskBuffer || shadowTextures.some((texture) => !texture)) {
       throw new Error("NSEPage curl buffers could not be allocated.");
     }
     this.#vao = vao;
@@ -516,6 +583,9 @@ export class PageCurlRenderer {
     this.#front = front;
     this.#back = back;
     this.#framebuffer = framebuffer;
+    this.#maskFramebuffer = maskFramebuffer;
+    this.#maskBuffer = maskBuffer;
+    this.#maskSamples = Math.min(4, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0);
     this.#shadowTextures = shadowTextures as unknown as readonly [WebGLTexture, WebGLTexture, WebGLTexture];
   }
 
@@ -561,9 +631,9 @@ export class PageCurlRenderer {
   #ensureMesh(size: PageSize) {
     if (this.#meshSize && this.#meshSize.width === size.width && this.#meshSize.height === size.height) return;
     const gl = this.#gl;
-    // Dense enough that the roll stays round while keeping vertex count fast on mobile GPUs.
-    const columns = Math.max(24, Math.min(84, Math.round(size.width / 9)));
-    const rows = Math.max(24, Math.min(100, Math.round(size.height / 9)));
+    // Dense enough that the roll's outline stays smooth; small beside what a phone's GPU draws.
+    const columns = Math.max(24, Math.min(160, Math.round(size.width / 5)));
+    const rows = Math.max(24, Math.min(120, Math.round(size.height / 8)));
     const vertices = new Float32Array((columns + 1) * (rows + 1) * 2);
     let offset = 0;
     for (let row = 0; row <= rows; row += 1) {
@@ -605,6 +675,10 @@ export class PageCurlRenderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.#maskBuffer);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.#maskSamples, gl.RGBA8, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.#maskFramebuffer);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.#maskBuffer);
     this.#shadowSize = { width, height };
   }
 
@@ -666,11 +740,13 @@ export class PageCurlRenderer {
     const opacity = tear ? Math.max(0, Math.min(1, tear.flight.opacity)) : 1;
     // A torn sheet that has flown out of sight leaves only its stub.
     const sheetShown = opacity > 0.001;
-    const strength = sheetShown ? Math.max(0, Math.min(1, frame.shadowStrength)) : 0;
+    const settle = Math.max(0, Math.min(1, frame.settle ?? 0));
+    const closeness = Math.max(0, Math.min(1, frame.closeness ?? 0));
+    const strength = sheetShown ? Math.max(0, Math.min(1, frame.shadowStrength)) * (1 - settle) : 0;
     const bands = SHADOW_BANDS.map((share) => share * diagonal) as unknown as readonly [number, number, number];
     const paperLuma = 0.299 * this.#paperColour[0] + 0.587 * this.#paperColour[1] + 0.114 * this.#paperColour[2];
     const darkFactor = Math.max(0, Math.min(1, (0.55 - paperLuma) / 0.3));
-    const weights = SHADOW_DARKNESS.map((lightDarkness, index) => (lightDarkness + (DARK_SHADOW_DARKNESS[index]! - lightDarkness) * darkFactor) * strength) as unknown as readonly [number, number, number];
+    const weights = SHADOW_DARKNESS.map((lightDarkness, index) => (lightDarkness + (DARK_SHADOW_DARKNESS[index]! - lightDarkness) * darkFactor) * strength * (1 + CLOSE_SHADOW_GAIN * closeness)) as unknown as readonly [number, number, number];
     const selfWeights = SELF_SHADOW_DARKNESS.map((lightDarkness, index) => (lightDarkness + (DARK_SELF_SHADOW_DARKNESS[index]! - lightDarkness) * darkFactor) * strength) as unknown as readonly [number, number, number];
 
     const paper = this.#paper.uniforms;
@@ -705,7 +781,9 @@ export class PageCurlRenderer {
       gl.uniform3f(paper.uTearLine!, tear.depth, tear.roughness, tear.seed);
       gl.uniform2f(paper.uTorn!, tear.tornFrom, tear.tornTo);
     }
-    gl.uniform1f(paper.uPrint!, frame.underside === "print-through" ? 0.3 : 0.12);
+    gl.uniform1f(paper.uPrint!, (frame.underside === "print-through" ? 0.3 : 0.12) * (frame.printThrough ?? 1));
+    gl.uniform1f(paper.uSettle!, settle);
+    gl.uniform1f(paper.uCloseness!, closeness);
     gl.uniform1i(paper.uFront!, 0);
     gl.uniform1i(paper.uBack!, 1);
     gl.uniform1f(paper.uFlipFrontX!, this.#flipFrontX ? 1 : 0);
@@ -722,7 +800,8 @@ export class PageCurlRenderer {
       // The lifted paper's shadow, cast onto the page, each band blurred by a
       // penumbra in proportion to its height, so the shadow is crisp where
       // the paper nears the page and melts away where it is held high.
-      this.#renderInto(mask);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.#maskFramebuffer);
+      gl.viewport(0, 0, this.#shadowSize.width, this.#shadowSize.height);
       gl.disable(gl.DEPTH_TEST);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -734,9 +813,13 @@ export class PageCurlRenderer {
       gl.drawElements(gl.TRIANGLES, this.#indexCount, gl.UNSIGNED_INT, 0);
       gl.blendEquation(gl.FUNC_ADD);
       gl.disable(gl.BLEND);
+      this.#renderInto(mask);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.#maskFramebuffer);
+      gl.blitFramebuffer(0, 0, this.#shadowSize.width, this.#shadowSize.height, 0, 0, this.#shadowSize.width, this.#shadowSize.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
       gl.bindVertexArray(this.#screenVao);
       const toMask = ratio * SHADOW_SCALE;
-      const sigmas = bands.map((height) => Math.max(1, (1 + height * SHADOW_PENUMBRA) * toMask)) as unknown as readonly [number, number, number];
+      const sigmas = bands.map((height) => Math.max(1, (1 + height * SHADOW_PENUMBRA * (1 - CLOSE_PENUMBRA_LOSS * closeness)) * toMask)) as unknown as readonly [number, number, number];
       this.#blurInto(mask, shadowTexture, sigmas);
     }
 
@@ -803,9 +886,15 @@ export class PageCurlRenderer {
     gl.deleteTexture(this.#back);
     for (const texture of this.#shadowTextures) gl.deleteTexture(texture);
     gl.deleteFramebuffer(this.#framebuffer);
+    gl.deleteFramebuffer(this.#maskFramebuffer);
+    gl.deleteRenderbuffer(this.#maskBuffer);
     this.#canvas.removeEventListener("webglcontextlost", this.#onContextLostListener);
-    const allowRestore = (event: Event) => event.preventDefault();
-    this.#canvas.addEventListener("webglcontextlost", allowRestore, { once: true });
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    // A canvas has one context for life, so once lost no later renderer could
+    // draw on it. React disposes and remakes a leaf's renderer while its canvas
+    // stays on the page (StrictMode's effect replay, a view hidden and shown
+    // again); only a canvas that has really left the page gives its context up.
+    setTimeout(() => {
+      if (!this.#canvas.isConnected) gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }, 0);
   }
 }

@@ -127,6 +127,43 @@ function abortBetweenStages(signal: AbortSignal) {
   return { name: "nse-abort", afterClone: check, beforeRender: check, afterRender: check, beforeExport: check };
 }
 
+/**
+ * The live element a drawing's clone stands for, found by its place in the tree. Parts the
+ * drawing adds (pseudo-elements) or leaves out (canvases) don't count; null where the two differ.
+ */
+function sourceOfClone(node: Element, cloneRoot: Element, sourceRoot: Element): Element | null {
+  const path: number[] = [];
+  const counted = (parent: Element) => Array.from(parent.children).filter((child) => !(child as HTMLElement).dataset?.snapdomPseudo);
+  for (let at = node; at !== cloneRoot;) {
+    const parent = at.parentElement;
+    if (!parent) return null;
+    path.push(counted(parent).indexOf(at));
+    at = parent;
+  }
+  let source = sourceRoot;
+  for (const index of path.reverse()) {
+    const next = Array.from(source.children).filter((child) => child.tagName !== "CANVAS")[index];
+    if (!next) return null;
+    source = next;
+  }
+  return source.tagName === node.tagName ? source : null;
+}
+
+/**
+ * SnapDOM draws a pseudo-element that has a background even where `content: none` means the browser
+ * draws none at all, tinting the picture. Takes those out of the clone again.
+ */
+function dropUndrawnPseudos(clone: Element, source: Element) {
+  const view = source.ownerDocument.defaultView;
+  if (!view) return;
+  for (const drawn of clone.querySelectorAll<HTMLElement>('[data-snapdom-pseudo="::before"], [data-snapdom-pseudo="::after"]')) {
+    const owner = drawn.parentElement && sourceOfClone(drawn.parentElement, clone, source);
+    if (!owner) continue;
+    const { content } = view.getComputedStyle(owner, drawn.dataset.snapdomPseudo);
+    if (content === "none" || content === "normal") drawn.remove();
+  }
+}
+
 /** Draws a view as {@link snapshotNSEView} does, returning the canvas instead of a PNG. */
 export async function renderNSEViewSnapshot(element: Element, options: NSEViewSnapshotOptions = {}): Promise<ViewSnapshotRender> {
   const { signal } = options;
@@ -162,6 +199,7 @@ export async function renderNSEViewSnapshot(element: Element, options: NSEViewSn
     name: "nse-view-source-box",
     beforeRender({ clone }) {
       if (!clone) return;
+      dropUndrawnPseudos(clone, element);
       // Change only the detached root. In particular, keep the scaled page inside a card.
       const properties: Record<string, string> = {
         zoom: "1", transform: "none", translate: "none", rotate: "none", scale: "none",

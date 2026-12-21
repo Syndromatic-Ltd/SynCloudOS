@@ -7,6 +7,14 @@ export interface PageCurlConnection {
   progress(progress: number, event: PageEvent): void;
   end(event: PageEvent): void;
   layFlat(): void;
+  /** Called once the leaves show the pages asked for: starts a turn waiting on them. */
+  shown(): void;
+  /** The page a turn that way lands on: the next one, or the distant one a direct turn is for. */
+  target(direction: "forward" | "backward"): number;
+  /** Whether a leaf is turning by itself, rather than peeking or under a finger. */
+  turning(): boolean;
+  /** Makes the page at `index`, so it can be printed ahead of time. */
+  prepare(index: number): void;
   reset(): void;
 }
 const connections = new WeakMap<NSEPageController<unknown>, PageCurlConnection>();

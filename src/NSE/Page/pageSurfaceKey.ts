@@ -17,7 +17,8 @@ function appearanceSignature(element: Element): string {
 }
 
 export function pageSurfaceKey(container: HTMLElement): string {
-  if (container.classList.contains("nse-page__inside") || container.classList.contains("nse-page__face--front")) {
+  if (container.classList.contains("nse-page__inside") || container.classList.contains("nse-page__face--front")
+    || container.classList.contains("nse-page-controller__press")) {
     const page = container.querySelector(".nse-page-controller__page");
     const source = page ? printSources.get(page) ?? page : null;
     const view = source?.querySelector("[data-nse-view-controller]");
@@ -35,4 +36,14 @@ export function pageBackFrontSurfaceKey(back: HTMLElement): string | null {
   const source = page ? printSources.get(page) ?? page : null;
   const view = source?.querySelector("[data-nse-view-controller]");
   return view ? `controller-print:${appearanceSignature(view)}:${view.innerHTML}` : null;
+}
+
+/**
+ * Draws a page known by `key`. Drawing takes several frames, and the page may come to show
+ * something else meanwhile: then the drawing is of neither page, and null is returned.
+ */
+export async function drawnAs<Drawing>(key: string, currentKey: () => string, draw: () => Promise<Drawing>): Promise<Drawing | null> {
+  if (currentKey() !== key) return null;
+  const drawing = await draw();
+  return currentKey() === key ? drawing : null;
 }

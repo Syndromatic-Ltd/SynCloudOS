@@ -7,6 +7,7 @@ import { NSEViewController, nseUpdateTraits } from "../../src/NSE/Application/NS
 import { NSEWindowController } from "../../src/NSE/Application/NSEWindowController";
 import { useObserve } from "../../src/NSE/Objects/useObserve";
 import { NSEPageController } from "../../src/NSE/Page";
+import { connectPageTurnPace } from "../../src/NSE/Page/pageTurnPace";
 import { pageCurlConnection } from "../../src/NSE/Page/pageCurlConnection";
 import { pageSurfaceKey } from "../../src/NSE/Page/pageSurfaceKey";
 import type { PageEvent, PageHandle } from "../../src/NSE/Page/pageTypes";
@@ -140,6 +141,107 @@ it("turns spreads in both directions, gates overlapping commands, and cancels on
   book.dispose();
 });
 
+/** A book whose leaves only record what they are asked to do. */
+function recordedBook(pages: number, spineLocation: "min" | "mid") {
+  const book = new Book();
+  book.arrangedObjects = Array.from({ length: pages }, (_, index) => ({ kind: "note", name: `Page ${index + 1}` }));
+  book.spineLocation = spineLocation;
+  const engine = pageCurlConnection(book);
+  const turns: { direction: string; durationMs: number }[] = [];
+  const paces: number[] = [];
+  let phase: "turning" | "dragging" = "turning";
+  for (const direction of ["forward", "backward"] as const) {
+    const leaf = {
+      reset() {}, setProgress() {}, getSnapshot: () => curlEvent(0, direction, phase).snapshot,
+      turnTo(_progress, options) { turns.push({ direction, durationMs: options!.durationMs! }); },
+    } as PageHandle;
+    connectPageTurnPace(leaf, (rate) => { paces.push(rate); });
+    engine.attach(direction, leaf);
+  }
+  /** The leaf in flight lands and the view shows its page. */
+  const land = (direction: "forward" | "backward" = "forward") => { engine.end(curlEvent(1, direction, "idle")); engine.shown(); };
+  return { book, engine, turns, paces, land, hold: () => { phase = "dragging"; } };
+}
+
+it("turns once for every command given while a leaf is turning, hurrying to catch up", () => {
+  const { book, turns, paces, land } = recordedBook(12, "mid");
+  book.navigateForward(); book.navigateForward(); book.navigateForward();
+  expect(turns).toHaveLength(1);
+  expect(paces.at(-1)).toBeGreaterThan(1);
+  land();
+  expect(book.selectedIndex).toBe(2);
+  expect(turns).toHaveLength(2);
+  expect(turns[1]!.durationMs).toBeLessThan(turns[0]!.durationMs);
+  land(); land();
+  expect(book.selectedIndex).toBe(6);
+  expect(turns).toHaveLength(3);
+  book.dispose();
+});
+
+it("counts a command back against the turns still waiting, and never past the last page", () => {
+  const { book, turns, paces, land } = recordedBook(5, "min");
+  book.navigateForward(); book.navigateForward(); book.navigateBack();
+  expect(paces.at(-1)).toBe(1);
+  land();
+  expect(book.selectedIndex).toBe(1);
+  expect(turns).toHaveLength(1);
+  for (let press = 0; press < 9; press++) book.navigateForward();
+  for (let leaf = 0; leaf < 9; leaf++) land();
+  expect(book.selectedIndex).toBe(4);
+  book.dispose();
+});
+
+it("turns one leaf straight to a distant page, either way, once the leaf shows it", () => {
+  const { book, engine, turns, land } = recordedBook(20, "mid");
+  book.setSelectedIndex(13, true);
+  expect(engine.target("forward")).toBe(12);
+  expect(book.viewControllerAt(12)).toBeDefined();
+  expect(book.viewControllerAt(13)).toBeDefined();
+  expect(turns).toEqual([]);
+  engine.shown();
+  expect(turns).toHaveLength(1);
+  land();
+  expect(book.selectedIndex).toBe(13);
+  expect(book.transitions).toEqual(["Page 14"]);
+  expect(engine.target("forward")).toBe(14);
+  book.setSelectedIndex(2, true); engine.shown();
+  expect(engine.target("backward")).toBe(2);
+  expect(turns.at(-1)!.direction).toBe("backward");
+  land("backward");
+  expect(book.selectedIndex).toBe(2);
+  book.dispose();
+});
+
+it("lands the turn under way before a direct one, and forgets both when the leaf is taken in hand", () => {
+  const { book, engine, turns, land, hold } = recordedBook(20, "mid");
+  book.navigateForward(); book.setSelectedIndex(10, true);
+  land();
+  expect(engine.target("forward")).toBe(10);
+  engine.shown(); land();
+  expect(book.selectedIndex).toBe(10);
+  expect(turns).toHaveLength(2);
+  book.navigateForward(); book.navigateForward();
+  engine.end(curlEvent(0, "forward", "idle"));
+  engine.shown();
+  expect(book.selectedIndex).toBe(10);
+  expect(turns).toHaveLength(3);
+  book.navigateForward(); hold(); book.setSelectedIndex(0, true);
+  land();
+  expect(book.selectedIndex).toBe(12);
+  expect(turns).toHaveLength(4);
+  book.dispose();
+});
+
+it("sets the index without a turn when not animated, or within the open spread", () => {
+  const { book, engine, turns } = recordedBook(8, "mid");
+  book.setSelectedIndex(5, false);
+  expect(book.selectedIndex).toBe(5);
+  book.setSelectedIndex(4, true); engine.shown();
+  expect(book.selectedIndex).toBe(4);
+  expect(turns).toEqual([]);
+  book.dispose();
+});
+
 it("allows navigation to take over a cosmetic dog-ear peek", () => {
   const book = new Book();
   const engine = pageCurlConnection(book);
@@ -156,13 +258,23 @@ it("allows navigation to take over a cosmetic dog-ear peek", () => {
 let history!: History;
 let days!: Days;
 let liveBook!: Book;
+let livePad!: Pad;
+class Pad extends NSEPageController<Entry> {
+  constructor() {
+    super({ transitionStyle: "pageCurl", curlStyle: "notepad", title: "Pad" });
+    this.arrangedObjects = Array.from({ length: 3 }, (_, index) => ({ kind: "note", name: `Sheet ${index + 1}` }));
+  }
+  override identifierForObject(entry: Entry) { return entry.kind; }
+  override viewControllerForIdentifier(identifier: string) { return this.addChild(EntryPage, identifier); }
+}
 class Content extends NSEViewController {
   readonly history = this.addChild(History);
   readonly days = this.addChild(Days);
   readonly book = this.addChild(Book);
-  constructor() { super(); history = this.history; days = this.days; liveBook = this.book; this.book.title = "Book"; }
+  readonly pad = this.addChild(Pad);
+  constructor() { super(); history = this.history; days = this.days; liveBook = this.book; livePad = this.pad; this.book.title = "Book"; }
   static override view = function ContentView({ controller }: { readonly controller: Content }) {
-    return <><controller.history.view /><controller.days.view /><controller.book.view /></>;
+    return <><controller.history.view /><controller.days.view /><controller.book.view /><controller.pad.view /></>;
   };
 }
 class MainWindow extends NSEWindowController {
@@ -213,6 +325,15 @@ it("renders one live child per printed page and completes real reduced-motion bu
     fireEvent.pointerUp(view, { pointerId: 11, button: 0, clientX: 300, clientY: 102 });
   });
   expect(liveBook.selectedIndex).toBe(0);
+});
+
+it("keeps a notepad's previous sheet, waiting unseen to be laid back, out of reach", async () => {
+  await launch();
+  await act(async () => { livePad.selectedIndex = 1; });
+  const pages = [...screen.getByLabelText("Pad").querySelectorAll<HTMLElement>(".nse-page-controller__page")];
+  const page = (name: string) => pages.find(candidate => candidate.textContent === `note: ${name}`)!;
+  expect(page("Sheet 2").hasAttribute("inert")).toBe(false);
+  expect(page("Sheet 1").hasAttribute("inert")).toBe(true);
 });
 
 it("lays the new print flat after normal-motion button turns so every click navigates", async () => {

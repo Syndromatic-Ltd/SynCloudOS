@@ -22,22 +22,19 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { flushSync } from "react-dom";
 import { renderNSEViewSnapshot } from "../Graphics/snapshotNSEView";
 import { PageCurlRenderer, type PageCurlFrame, type PageCurlMargin } from "./PageCurlRenderer";
-import { getPageTearMargin } from "./pageGeometry";
+import { getPageNotepadMargin, getPageTearMargin, smoothPageProgress } from "./pageGeometry";
 import { presentationSettled } from "./presentationSettled";
-import { pageBackFrontSurfaceKey, pageSurfaceKey } from "./pageSurfaceKey";
+import { drawnAs, pageBackFrontSurfaceKey, pageSurfaceKey } from "./pageSurfaceKey";
 import type { PageCurlCylinder, PageEdge, PageGeometry, PageMotionPreset, PageTearPose } from "./pageTypes";
 
 /** How long the page's content must hold still before it is redrawn for the curl. */
 const SNAPSHOT_SETTLE_MS = 60;
 /** How long a curl waits for the page to be drawn before it falls back to the 2D fold. */
 const SURFACE_WAIT_MS = 450;
-/** Byte budget for cached 2D page-curl snapshots (28 MiB compact/mobile, 56 MiB desktop). */
+const isCompact = () => typeof window !== "undefined" && window.innerWidth < 760;
+/** Byte budget for cached 2D page-curl snapshots (56 MiB compact/mobile, 72 MiB desktop). */
 function surfaceCacheMaxBytes(): number {
-  if (typeof window !== "undefined" && window.innerWidth < 760) return 28 * 1024 * 1024;
-  return 56 * 1024 * 1024;
-}
-function drawnPageBytes(drawn: DrawnPage): number {
-  return drawn.canvas.width * drawn.canvas.height * 4;
+  return (isCompact() ? 56 : 72) * 1024 * 1024;
 }
 function releaseCanvasIfUnreferenced(cache: Map<string, DrawnPage>, canvas: HTMLCanvasElement): void {
   for (const entry of cache.values()) {
@@ -47,14 +44,65 @@ function releaseCanvasIfUnreferenced(cache: Map<string, DrawnPage>, canvas: HTML
   canvas.height = 0;
 }
 
-/** Drawn pages kept for reuse; a shared cache covers the current spread plus neighbours. */
-const SURFACE_CACHE_LIMIT = 12;
+/** Drawn pages kept for reuse; a shared cache covers the current spread, its neighbours and the pages printed ahead. */
+const SURFACE_CACHE_LIMIT = 28;
+
+const cacheFits = new WeakMap<Map<string, DrawnPage>, string>();
+/** Empties the cache when the pages it holds were drawn at another size, or for another kind of underside. */
+export function fitSurfaceCache(cache: Map<string, DrawnPage>, page: HTMLElement, underside: string): void {
+  const fit = `${page.offsetWidth}x${page.offsetHeight} ${underside}`;
+  if (cacheFits.get(cache) === fit) return;
+  cacheFits.set(cache, fit);
+  cache.clear();
+}
+
+const nearSurfaces = new WeakMap<Map<string, DrawnPage>, ReadonlySet<string>>();
+/** Names the pages near the open ones, which make way for others only once nothing else can. */
+export function keepSurfacesNear(cache: Map<string, DrawnPage>, near: ReadonlySet<string>): void { nearSurfaces.set(cache, near); }
+
+/**
+ * Keeps a drawn page as the most recently used, dropping others past the budget: first those
+ * far from the open pages, least recently used first. A `spare` page is dropped itself, and
+ * false returned, rather than have a near one make way for it.
+ */
+export function rememberSurface(cache: Map<string, DrawnPage>, key: string, drawn: DrawnPage, spare = false): boolean {
+  const previous = cache.get(key);
+  cache.delete(key);
+  cache.set(key, drawn);
+  if (previous && previous.canvas !== drawn.canvas) releaseCanvasIfUnreferenced(cache, previous.canvas);
+  const maxBytes = surfaceCacheMaxBytes();
+  const over = () => {
+    if (cache.size <= 2) return false;
+    let bytes = 0;
+    for (const canvas of new Set(Array.from(cache.values(), (entry) => entry.canvas))) bytes += canvas.width * canvas.height * 4;
+    return cache.size > SURFACE_CACHE_LIMIT || bytes > maxBytes;
+  };
+  const near = nearSurfaces.get(cache);
+  const dropWhile = (droppable: (other: string) => boolean) => {
+    for (const [other, entry] of [...cache]) {
+      if (!over()) return;
+      if (other === key || !droppable(other)) continue;
+      cache.delete(other);
+      releaseCanvasIfUnreferenced(cache, entry.canvas);
+    }
+  };
+  dropWhile((other) => !near?.has(other));
+  if (!spare) dropWhile(() => true);
+  if (!spare || !over()) return true;
+  cache.delete(key);
+  releaseCanvasIfUnreferenced(cache, drawn.canvas);
+  return false;
+}
 /** A page is first drawn at this scale, quickly, so a turn never waits on a full-resolution draw. */
 const PREVIEW_SCALE = 1;
 /** The scale a page is redrawn at once the browser is idle: the screen's own, up to 3x. */
 function fullScale(): number {
   const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
   return Math.max(PREVIEW_SCALE, Math.min(3, dpr));
+}
+/** The scale a page is printed at ahead of time: near enough the screen's that a turn never shows the change. */
+export function pressScale(): number {
+  return Math.min(fullScale(), isCompact() ? 1.5 : 2);
 }
 /** The longest the canvas covers a newly shown page while its images decode. */
 const HOLD_LIMIT_MS = 800;
@@ -246,7 +294,7 @@ function markCurl(phase: "draw-start" | "draw-end" | "fallback", detail: Record<
   if (typeof performance !== "undefined" && typeof performance.mark === "function") performance.mark(`syncloudos:page-curl:${phase}`, { detail });
 }
 
-async function drawPage(...args: Parameters<typeof drawPageNow>): ReturnType<typeof drawPageNow> {
+export async function drawPage(...args: Parameters<typeof drawPageNow>): ReturnType<typeof drawPageNow> {
   const scale = args[2]?.scale ?? null;
   markCurl("draw-start", { scale });
   try { return await drawPageNow(...args); }
@@ -285,13 +333,31 @@ async function drawPageNow(
   return { canvas: page, paper: blank, scale };
 }
 
+/** What a leaf's reverse is known by: the page on it, where it carries one. */
+const backSurfaceKey = (back: HTMLElement) => pageBackFrontSurfaceKey(back) ?? pageSurfaceKey(back);
+
+/**
+ * How a book leaf is lit on its way over. Its print-through goes as it nears the facing
+ * page. Its shadow and the shade in its bend deepen all the way down, and only as it
+ * touches do they give way to the spine's own shading, so it lands as the page it becomes.
+ */
+export function bookLeafLight(progress: number): Required<Pick<PageCurlFrame, "settle" | "closeness" | "printThrough">> {
+  return {
+    settle: smoothPageProgress((progress - 0.92) / 0.08),
+    closeness: smoothPageProgress((progress - 0.2) / 0.55) * (1 - smoothPageProgress((progress - 0.93) / 0.07)),
+    printThrough: 1 - smoothPageProgress((progress - 0.45) / 0.4),
+  };
+}
+
 function frameFor(
   geometry: PageGeometry,
   motion: PageMotionPreset,
   margin: PageCurlFrame["margin"],
   underside: PageCurlFrame["underside"]
 ): PageCurlFrame {
+  const book = motion.curlPath === "book" && geometry.curlCylinder !== null;
   return {
+    ...(book ? bookLeafLight(geometry.progress) : undefined),
     // Before the leaf lifts, and after it lands, the page simply lies flat.
     cylinder: geometry.curlCylinder ?? FLAT,
     size: geometry.size,
@@ -352,12 +418,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     [geometry.corner, geometry.edge, motion.perspective, pageHeight, pageWidth, tearing]
   );
   const nextMargin = motion.curlPath === "notepad"
-    ? {
-        left: Math.round(Math.max(120, pageWidth * 0.4)),
-        top: Math.round(Math.max(140, pageHeight * 0.28)),
-        right: 24,
-        bottom: 24,
-      }
+    ? getPageNotepadMargin({ width: pageWidth, height: pageHeight }, typeof window === "undefined" ? 0 : window.innerWidth)
     : geometry.projection === "spread"
       ? underside === "print-through"
         ? {
@@ -428,44 +489,30 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     }
   }, []);
 
-  const remember = useCallback((key: string, drawn: DrawnPage) => {
-    const cache = cacheRef.current;
-    const prev = cache.get(key);
-    cache.delete(key);
-    cache.set(key, drawn);
-    if (prev && prev.canvas !== drawn.canvas) releaseCanvasIfUnreferenced(cache, prev.canvas);
-    const maxBytes = surfaceCacheMaxBytes();
-    const counted = new Set<HTMLCanvasElement>();
-    let totalBytes = 0;
-    for (const entry of cache.values()) {
-      if (!counted.has(entry.canvas)) {
-        counted.add(entry.canvas);
-        totalBytes += drawnPageBytes(entry);
-      }
-    }
-    while (cache.size > SURFACE_CACHE_LIMIT || (cache.size > 2 && totalBytes > maxBytes)) {
-      const oldestKey = cache.keys().next().value;
-      if (oldestKey === undefined || oldestKey === key) break;
-      const oldest = cache.get(oldestKey);
-      cache.delete(oldestKey);
-      if (oldest) {
-        let stillReferenced = false;
-        for (const entry of cache.values()) {
-          if (entry.canvas === oldest.canvas) { stillReferenced = true; break; }
-        }
-        if (!stillReferenced) {
-          totalBytes -= drawnPageBytes(oldest);
-          oldest.canvas.width = 0;
-          oldest.canvas.height = 0;
-        }
-      }
-    }
-  }, []);
+  const remember = useCallback((key: string, drawn: DrawnPage) => { rememberSurface(cacheRef.current, key, drawn); }, []);
 
   const recall = useCallback((key: string) => {
     const drawn = cacheRef.current.get(key);
     if (drawn) remember(key, drawn);
     return drawn;
+  }, [remember]);
+
+  /**
+   * The page on a leaf's reverse, as the renderer wants it: mirrored. A page is drawn once,
+   * wherever it shows; the reverse face samples that same drawing flipped.
+   */
+  const recallBack = useCallback((back: HTMLElement): DrawnPage | undefined => {
+    const facing = pageBackFrontSurfaceKey(back);
+    if (!facing) return recall(pageSurfaceKey(back));
+    const drawn = recall(facing);
+    return drawn && { ...drawn, flippedX: !drawn.flippedX };
+  }, [recall]);
+
+  /** Keeps a drawn reverse face, unmirrored under its page's own key where it has one. */
+  const rememberBack = useCallback((back: HTMLElement, drawn: DrawnPage) => {
+    const facing = pageBackFrontSurfaceKey(back);
+    if (facing) remember(facing, { ...drawn, flippedX: !drawn.flippedX });
+    else remember(pageSurfaceKey(back), drawn);
   }, [remember]);
 
   /**
@@ -487,7 +534,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     }
     const renderer = rendererRef.current;
     if (!renderer) return "none";
-    const backPage = undersideRef.current === "back" ? recall(pageSurfaceKey(back)) : frontPage;
+    const backPage = undersideRef.current === "back" ? recallBack(back) : frontPage;
     const resolvedBack = backPage ?? frontPage;
     renderer.setSurfaces(frontPage.canvas, resolvedBack.canvas, frontPage.paper, {
       flipFrontX: frontPage.flippedX,
@@ -500,24 +547,10 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     }
     markReady(false);
     return "front";
-  }, [backRef, frontRef, giveUp, markReady, recall]);
+  }, [backRef, frontRef, giveUp, markReady, recall, recallBack]);
 
-  /**
-   * Keeps a drawn reverse face, and aliases it horizontally flipped in the shader
-   * as the facing leaf's front on the next spread — zero duplicate 2D canvas allocation!
-   */
-  const rememberBack = useCallback((back: HTMLElement, backKey: string, drawnBack: DrawnPage) => {
-    remember(backKey, drawnBack);
-    const facingFrontKey = pageBackFrontSurfaceKey(back);
-    if (!facingFrontKey || (cacheRef.current.get(facingFrontKey)?.scale ?? 0) >= drawnBack.scale) return;
-    remember(facingFrontKey, {
-      canvas: drawnBack.canvas,
-      paper: drawnBack.paper,
-      scale: drawnBack.scale,
-      flippedX: !drawnBack.flippedX,
-    });
-  }, [remember]);
-
+  // On a phone, whose full-scale pages are large, the page behind waits at the press's scale until it opens.
+  const behind = geometry.direction === "backward";
   const isBelowFullScale = useCallback((key: string) => (cacheRef.current.get(key)?.scale ?? 0) < fullScale(), []);
 
   // Draws the page beneath ahead of time, so turning onto it is instant: a quick
@@ -536,14 +569,21 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
       // Pre-decode images in the revealed layer so freshly mounted turns never blink blank.
       for (const img of inside.querySelectorAll("img")) void img.decode().catch(() => undefined);
       const key = pageSurfaceKey(inside);
-      if (!isBelowFullScale(key)) return;
+      const scale = behind && isCompact() ? pressScale() : fullScale();
+      const isDrawn = () => (cacheRef.current.get(key)?.scale ?? 0) >= scale;
+      if (isDrawn()) return;
       prefetchAbortRef.current?.abort();
       const abort = new AbortController();
       prefetchAbortRef.current = abort;
       void (async () => {
         await presentationSettled(inside.ownerDocument, abort.signal);
-        if (!cacheRef.current.has(key)) remember(key, await drawPage(inside, paper, { signal: abort.signal, scale: PREVIEW_SCALE }));
-        if (isBelowFullScale(key)) remember(key, await drawPage(inside, paper, { signal: abort.signal, idle: true }));
+        const print = async (options: { idle?: boolean; scale: number }) => {
+          const drawn = await drawnAs(key, () => pageSurfaceKey(inside), () => drawPage(inside, paper, { ...options, signal: abort.signal }));
+          if (drawn) remember(key, drawn);
+          return drawn;
+        };
+        if (!cacheRef.current.has(key) && !await print({ scale: PREVIEW_SCALE })) return;
+        if (!isDrawn()) await print({ idle: true, scale });
       })().catch(() => undefined).finally(() => {
         if (prefetchAbortRef.current === abort) prefetchAbortRef.current = null;
       });
@@ -551,7 +591,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     prefetchRef.current = typeof requestIdleCallback === "function"
       ? requestIdleCallback(task, { timeout: 250 })
       : setTimeout(task, 60);
-  }, [insideRef, isBelowFullScale, remember]);
+  }, [behind, insideRef, remember]);
 
   // Redraws the resting page's preview faces at full resolution once the browser is
   // idle, and hands them to the renderer if the page is still resting on them.
@@ -559,7 +599,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     const front = frontRef.current, back = backRef.current;
     if (!front || !back || !front.isConnected) return;
     const withBack = undersideRef.current === "back";
-    const frontKey = pageSurfaceKey(front), backKey = pageSurfaceKey(back);
+    const frontKey = pageSurfaceKey(front), backKey = backSurfaceKey(back);
     if (!isBelowFullScale(frontKey) && (!withBack || !isBelowFullScale(backKey))) return;
     upgradeAbortRef.current?.abort();
     const abort = new AbortController();
@@ -567,9 +607,16 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     const generation = generationRef.current;
     void (async () => {
       await presentationSettled(front.ownerDocument, abort.signal);
-      if (isBelowFullScale(frontKey)) remember(frontKey, await drawPage(front, paper, { signal: abort.signal, idle: true }));
+      if (isBelowFullScale(frontKey)) {
+        const drawn = await drawnAs(frontKey, () => pageSurfaceKey(front), () => drawPage(front, paper, { signal: abort.signal, idle: true }));
+        if (!drawn) return;
+        remember(frontKey, drawn);
+      }
       if (withBack && isBelowFullScale(backKey)) {
-        rememberBack(back, backKey, await drawPage(back, paper, { exclude: [CURL_GHOST], signal: abort.signal, idle: true }));
+        const drawn = await drawnAs(backKey, () => backSurfaceKey(back), () =>
+          drawPage(back, paper, { exclude: [CURL_GHOST], signal: abort.signal, idle: true }));
+        if (!drawn) return;
+        rememberBack(back, drawn);
       }
       if (generation !== generationRef.current || phaseRef.current !== "idle" || !rendererRef.current) return;
       adoptDrawn();
@@ -584,33 +631,47 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     if (!front || !back || !canvas || !front.isConnected) return;
     // Pages are drawn only while they rest, so the drawing shows settled content.
     if (phaseRef.current !== "idle") return;
-    if (!rendererRef.current) {
-      rendererRef.current = PageCurlRenderer.create(canvas, () => {
-        rendererRef.current = null;
-        giveUp();
-      });
-      if (!rendererRef.current) {
-        giveUp();
-        return;
-      }
-    }
     const generation = generationRef.current;
     const paper = getComputedStyle(front).backgroundColor;
-    const frontKey = pageSurfaceKey(front), backKey = pageSurfaceKey(back);
+    const frontKey = pageSurfaceKey(front);
     const withBack = undersideRef.current === "back";
     void (async () => {
       // A launch zoom or a cover swing keeps its frames; the page is drawn after.
-      await presentationSettled(front.ownerDocument);
-      if (generation !== generationRef.current || !rendererRef.current) return;
+      // A turn already waiting on it goes first.
+      if (!waitRef.current) await presentationSettled(front.ownerDocument);
+      if (generation !== generationRef.current) return;
+      if (!rendererRef.current) {
+        await PageCurlRenderer.prepare(canvas);
+        if (generation !== generationRef.current || canvasElementRef.current !== canvas) return;
+        rendererRef.current ??= PageCurlRenderer.create(canvas, () => {
+          rendererRef.current = null;
+          giveUp();
+        });
+        if (!rendererRef.current) {
+          giveUp();
+          return;
+        }
+      }
       if (phaseRef.current !== "idle") {
         staleRef.current = true;
         return;
       }
-      remember(frontKey, recall(frontKey) ?? await drawPage(front, paper, { scale: PREVIEW_SCALE }));
-      if (withBack) {
-        rememberBack(back, backKey, recall(backKey) ?? await drawPage(back, paper, { exclude: [CURL_GHOST], scale: PREVIEW_SCALE }));
+      const frontPage = recall(frontKey)
+        ?? await drawnAs(frontKey, () => pageSurfaceKey(front), () => drawPage(front, paper, { scale: PREVIEW_SCALE }));
+      if (frontPage) remember(frontKey, frontPage);
+      let backDrawn = true;
+      if (frontPage && withBack && !recallBack(back)) {
+        const backPage = await drawnAs(backSurfaceKey(back), () => backSurfaceKey(back), () =>
+          drawPage(back, paper, { exclude: [CURL_GHOST], scale: PREVIEW_SCALE }));
+        if (backPage) rememberBack(back, backPage);
+        backDrawn = backPage !== null;
       }
       if (generation !== generationRef.current || !rendererRef.current) return;
+      if (!frontPage || !backDrawn) {
+        // The page changed under the drawing: draw what it shows now.
+        timerRef.current ??= setTimeout(draw, SNAPSHOT_SETTLE_MS);
+        return;
+      }
       // A turn that began meanwhile keeps the surface it started with; the
       // page is drawn again once it rests.
       if (phaseRef.current !== "idle") {
@@ -624,7 +685,7 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
       // An unreadable page (a cross-origin image, say) can't be drawn for the curl.
       if (generation === generationRef.current) giveUp();
     });
-  }, [adoptDrawn, backRef, frontRef, giveUp, recall, remember, rememberBack, scheduleUpgrade, schedulePrefetch]);
+  }, [adoptDrawn, backRef, frontRef, giveUp, recall, recallBack, remember, rememberBack, scheduleUpgrade, schedulePrefetch]);
 
   const latestHoldFrameRef = useRef<PageCurlFrame | null>(null);
   latestHoldFrameRef.current = frameFor(
@@ -753,13 +814,14 @@ export function usePageCurlSurface({ enabled, geometry, motion, frontRef, backRe
     };
   }, [backRef, enabled, frontRef, invalidate]);
 
-  // A resize or a different underside makes every drawing stale.
+  // A resize or a different underside makes every drawing stale. A leaf that has only
+  // just appeared changes neither: the drawings its neighbour made are still good.
   const { width, height } = geometry.size;
   useEffect(() => {
     if (!enabled || typeof WebGL2RenderingContext === "undefined") return;
-    cacheRef.current.clear();
+    if (frontRef.current) fitSurfaceCache(cacheRef.current, frontRef.current, underside);
     invalidate();
-  }, [enabled, height, invalidate, underside, width]);
+  }, [enabled, frontRef, height, invalidate, underside, width]);
   useEffect(() => {
     if (!enabled || moving || typeof WebGL2RenderingContext === "undefined") return;
     // A wait that ran out applied to that motion only.

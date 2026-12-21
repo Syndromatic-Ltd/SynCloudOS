@@ -34,6 +34,7 @@ import { PageTurnController } from "./pageTurnController";
 import {
   clampPageProgress,
   easeInNotepadProgress,
+  easeBookPageProgress,
   easeInOutPageProgress,
   easeOutNotepadProgress,
   easeOutPageProgress,
@@ -51,6 +52,7 @@ import {
   resolvePageGeometry
 } from "./pageGeometry";
 import { getPagePreset } from "./pagePresets";
+import { connectPageTurnPace } from "./pageTurnPace";
 import type {
   PageCompletionReason,
   PageTurnSnapshot,
@@ -207,6 +209,9 @@ function newTearSeed() {
  * once instead. Kept rather than removed while the 3D path is proven on phones.
  */
 const PAGE_CSS_FOLD_ENABLED = false;
+
+/** How quickly a hurried turn picks up its new pace. */
+const PACE_EASE_MS = 50;
 
 export function usePage(options: UsePageOptions = {}): UsePageResult {
   const feedback = useNSEFeedback();
@@ -390,6 +395,8 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
     if (endedActiveTurn) callbacksRef.current.onTurnEnd?.(restingEvent);
   }, [clearAnimation, controller, emit, restProgress]);
 
+  /** How fast the turn under way runs, as a multiple of its own speed. */
+  const paceRef = useRef(1);
   const startTurn = useCallback((targetProgress: number, turnOptions: PageTurnOptions = {}) => {
     cancelActiveTurn();
     const target = clampPageProgress(targetProgress);
@@ -454,10 +461,16 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
         ? (t: number) => easeReleasedPageProgress(t, releaseSlope)
         : preset.motion.curlPath === "notepad"
           ? target < from ? easeOutNotepadProgress : easeInNotepadProgress
-          : easeInOutPageProgress;
-    const startedAt = getNow();
+          : preset.motion.curlPath === "book" ? easeBookPageProgress : easeInOutPageProgress;
+    let startedAt = getNow(), lastFrameAt = startedAt, pace = 1;
+    paceRef.current = 1;
     const step = (now: number) => {
       if (activeTurnRef.current !== turnToken) return;
+      // A hurried turn runs its clock faster, easing into the change of pace.
+      const passed = Math.max(0, now - lastFrameAt);
+      lastFrameAt = now;
+      if (pace !== paceRef.current) pace += (paceRef.current - pace) * (1 - Math.exp(-passed / PACE_EASE_MS));
+      if (pace !== 1) startedAt -= passed * (pace - 1);
       const elapsed = now - startedAt;
       const t = clampPageProgress(elapsed / travelDuration);
       const eased = ease(t);
@@ -813,6 +826,8 @@ export function usePage(options: UsePageOptions = {}): UsePageResult {
       emit("reset", nextSnapshot);
     }
   }), [animateTo, cancelActiveTurn, cancelToRest, commitProgress, controller, emit, options.direction, options.edge, options.mode, preset.direction, preset.edge, preset.interaction.openProgress, preset.mode, restProgress]);
+
+  useLayoutEffect(() => { connectPageTurnPace(handle, (rate) => { paceRef.current = rate; }); }, [handle]);
 
   const dogEarHandlers = useMemo<PageDogEarHandlers>(() => {
     const peekDelta = preset.motion.peekDelta ?? 0.045;

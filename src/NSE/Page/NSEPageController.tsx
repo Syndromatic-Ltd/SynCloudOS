@@ -27,9 +27,14 @@ import { ControllerNavigationChromeBoundary, useNSEControllerNavigationChrome } 
 import { PageCurlView } from "./PageCurlView";
 import type { PageEvent, PageHandle } from "./pageTypes";
 import { connectPageCurl } from "./pageCurlConnection";
+import { setPageTurnPace } from "./pageTurnPace";
 
 /** How far a horizontal swipe travels before it turns the page, in CSS pixels. */
 const SWIPE_DISTANCE = 48;
+/** How much faster a leaf finishes once another turn is waiting on it. */
+const HURRIED_PACE = 2.4;
+/** How long a turn takes when the reader is flipping: quicker the more turns still wait. */
+const FLIP_MS = [320, 230, 180] as const;
 
 /**
  * NSPageController.TransitionStyle. `stackHistory` shows one page at a time and keeps the pages
@@ -80,6 +85,12 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
   #turnProgress = 0;
   #turnDirection: "forward" | "backward" | null = null;
   #pendingIndex: number | null = null;
+  /** Where the reader has asked to go beyond the turn under way: leaf by leaf, or `direct` in one turn. */
+  #queued: { readonly index: number; readonly direct: boolean } | null = null;
+  /** The distant page a leaf is showing for a direct turn, in place of its neighbour. */
+  #distant: { readonly direction: "forward" | "backward"; readonly index: number } | null = null;
+  /** A direct turn waiting for its leaf to show the distant page. */
+  #unshown: { readonly direction: "forward" | "backward"; readonly durationMs: number } | null = null;
   readonly #leaves: Partial<Record<"forward" | "backward", PageHandle>> = {};
   // Printed pages coexist. A history may reuse one controller for a kind of
   // object; a curl instead retains one child for each represented object.
@@ -147,6 +158,22 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     this.#update();
   }
 
+  /**
+   * `selectedIndex` set through NSPageController's `animator()`: goes to `index` with the transition
+   * between. A page curl turns one leaf straight to a distant page, whichever way it lies, without
+   * passing through the pages between, and a turn already under way lands first. As with a navigate
+   * method, `didTransitionToObject` follows. Not animated, it only sets `selectedIndex`.
+   */
+  setSelectedIndex(index: number, animated: boolean): void {
+    const next = this.#clamp(index);
+    if (!animated) { this.selectedIndex = next; return; }
+    if (this.#transitionStyle === "pageCurl") { this.#curlTo(next, true); return; }
+    if (next === this.#selectedIndex) return;
+    this.#selectedIndex = next;
+    this.#update();
+    this.didTransitionToObject(this.#objects[next] as T);
+  }
+
   /** NSPageController.selectedViewController: the view controller showing the selected object. */
   get selectedViewController(): NSEViewController<unknown> | undefined {
     return this.viewControllerAt(this.#selectedIndex);
@@ -168,8 +195,8 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
   navigateForwardToObject(object: T): void {
     if (this.#transitionStyle === "pageCurl") {
       const next = this.#objects.indexOf(object);
-      if (next === this.#targetIndex(1)) this.#beginCurl(next);
-      else if (next !== this.#selectedIndex) throw new RangeError("A page curl navigates to the next arranged object; use selectedIndex to select a distant page.");
+      if (next === this.#targetIndex(1)) this.#curlTo(next, false);
+      else if (next !== this.#selectedIndex) throw new RangeError("A page curl navigates to the next arranged object; use setSelectedIndex to turn to a distant page.");
       return;
     }
     const kept = this.#objects.length ? this.#objects.slice(0, this.#selectedIndex + 1) : [];
@@ -216,9 +243,12 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
   turn(direction: -1 | 1): void { this.#turn(direction); }
 
   #turn(direction: -1 | 1): void {
-    const next = this.#targetIndex(direction);
+    // While a leaf turns, a command counts on from where the reader is already heading.
+    const from = this.#transitionStyle === "pageCurl" && this.#curlState() === "turning"
+      ? this.#queued?.index ?? this.#pendingIndex ?? this.#selectedIndex : this.#selectedIndex;
+    const next = this.#targetIndex(direction, from);
     if (next < 0 || next >= this.#objects.length) return;
-    if (this.#transitionStyle === "pageCurl") { this.#beginCurl(next); return; }
+    if (this.#transitionStyle === "pageCurl") { this.#curlTo(next, false); return; }
     this.#selectedIndex = next;
     this.#update();
     this.didTransitionToObject(this.#objects[next] as T);
@@ -232,19 +262,58 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     if (location !== "min" && location !== "mid") throw new TypeError(`Unknown spine location "${String(location)}".`);
   }
 
-  #targetIndex(direction: -1 | 1): number {
-    const spread = this.#transitionStyle === "pageCurl" && this.#spineLocation === "mid";
-    return spread ? this.#selectedIndex - this.#selectedIndex % 2 + direction * 2 : this.#selectedIndex + direction;
+  /** The first page showing when `index` is open: the left-hand one of its spread. */
+  #baseOf(index: number): number {
+    return this.#transitionStyle === "pageCurl" && this.#spineLocation === "mid" ? index - index % 2 : index;
   }
 
-  #beginCurl(index: number): void {
-    if (index === this.#selectedIndex) return;
-    if (this.#turnDirection) {
-      const active = this.#leaves[this.#turnDirection]?.getSnapshot();
-      // A command may take over a cosmetic corner peek. A real drag, turn
-      // or pending surface wait still owns the navigation until it ends.
-      if (!active || active.phase !== "turning" || active.targetProgress > 0.1) return;
+  #targetIndex(direction: -1 | 1, from = this.#selectedIndex): number {
+    const spread = this.#transitionStyle === "pageCurl" && this.#spineLocation === "mid";
+    return this.#baseOf(from) + direction * (spread ? 2 : 1);
+  }
+
+  /** `held`: under a finger. A cosmetic corner peek counts as `resting`: any command takes over from it. */
+  #curlState(): "resting" | "held" | "turning" {
+    if (!this.#turnDirection) return "resting";
+    const active = this.#leaves[this.#turnDirection]?.getSnapshot();
+    if (active?.phase === "dragging") return "held";
+    return active?.phase === "turning" && active.targetProgress <= 0.1 && !this.#reverseUncurl(this.#turnDirection) ? "resting" : "turning";
+  }
+
+  /** A notepad's previous sheet is laid back by running its peel in reverse. */
+  #reverseUncurl(direction: "forward" | "backward"): boolean {
+    return this.#curlStyle === "notepad" && this.#spineLocation === "min" && direction === "backward";
+  }
+
+  /** Turns to `index`, or goes on to it once the leaf already turning has landed. */
+  #curlTo(index: number, direct: boolean): void {
+    const state = this.#curlState();
+    if (state === "held") return;
+    if (state === "turning") {
+      const landing = this.#pendingIndex ?? this.#selectedIndex;
+      this.#queued = this.#baseOf(index) === this.#baseOf(landing) ? null : { index, direct };
+      setPageTurnPace(this.#leaves[this.#turnDirection!], this.#queued ? HURRIED_PACE : 1);
+      return;
     }
+    this.#queued = null;
+    if (this.#baseOf(index) !== this.#baseOf(this.#selectedIndex)) this.#beginCurl(index);
+    else if (index !== this.#selectedIndex) { this.#selectedIndex = index; this.#update(); }
+  }
+
+  /** The turn under way has landed and its page shows: go on to where the reader asked for since. */
+  #continueCurl(): void {
+    const queued = this.#queued;
+    if (!queued || this.#turnDirection) return;
+    this.#queued = null;
+    const step = this.#spineLocation === "mid" ? 2 : 1;
+    const leaves = Math.abs(this.#baseOf(queued.index) - this.#baseOf(this.#selectedIndex)) / step;
+    if (!leaves) return;
+    if (queued.direct || leaves === 1) { this.#beginCurl(queued.index, queued.direct ? undefined : FLIP_MS[0]); return; }
+    this.#queued = queued;
+    this.#beginCurl(this.#targetIndex(queued.index > this.#selectedIndex ? 1 : -1), FLIP_MS[Math.min(leaves, FLIP_MS.length) - 1]);
+  }
+
+  #beginCurl(index: number, durationMs: number = this.#curlStyle === "notepad" ? 760 : 560): void {
     const direction = index > this.#selectedIndex ? "forward" : "backward";
     const leaf = this.#leaves[direction];
     if (!leaf) {
@@ -258,16 +327,29 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     this.#pendingIndex = index;
     this.#turnDirection = direction;
     this.#turnProgress = 0;
-    this.notifyObservers();
-    const reverseUncurl = this.#curlStyle === "notepad" && this.#spineLocation === "min" && direction === "backward";
-    if (reverseUncurl) {
-      leaf.turnTo(0, { progress: 1, durationMs: 760, direction: "backward", edge: "right" });
-    } else {
-      leaf.turnTo(1, { durationMs: this.#curlStyle === "notepad" ? 760 : 560, direction, edge: direction === "forward" ? "right" : "left" });
+    if (this.#baseOf(index) !== this.#targetIndex(direction === "forward" ? 1 : -1)) {
+      // The leaf must first carry the distant page; it turns once the view shows it.
+      this.#distant = { direction, index: this.#baseOf(index) };
+      this.#unshown = { direction, durationMs };
+      this.#prepare(this.#baseOf(index));
+      if (this.#spineLocation === "mid" && this.#baseOf(index) + 1 < this.#objects.length) this.#prepare(this.#baseOf(index) + 1);
+      this.notifyObservers();
+      return;
     }
+    this.notifyObservers();
+    this.#turnLeaf(direction, durationMs);
+  }
+
+  #turnLeaf(direction: "forward" | "backward", durationMs: number): void {
+    const leaf = this.#leaves[direction];
+    if (this.#reverseUncurl(direction)) leaf?.turnTo(0, { progress: 1, durationMs, direction: "backward", edge: "right" });
+    else leaf?.turnTo(1, { durationMs, direction, edge: direction === "forward" ? "right" : "left" });
   }
 
   #resetCurl(): void {
+    this.#queued = null;
+    this.#distant = null;
+    this.#unshown = null;
     this.#pendingIndex = null;
     this.#turnDirection = null;
     this.#turnProgress = 0;
@@ -285,6 +367,8 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
       const { phase, direction } = event.snapshot;
       if (phase === "idle") {
         if (event.reason === "cancel") {
+          this.#queued = null;
+          this.#distant = null;
           this.#pendingIndex = null;
           this.#turnProgress = 0;
           this.#turnDirection = null;
@@ -292,7 +376,7 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
         }
         return;
       }
-      const reverseUncurl = this.#curlStyle === "notepad" && this.#spineLocation === "min" && direction === "backward";
+      const reverseUncurl = this.#reverseUncurl(direction);
       if (!reverseUncurl && progress <= 0 && !this.#turnDirection && phase !== "dragging" && event.snapshot.targetProgress <= 0.1) return;
       if (this.#turnDirection && direction !== this.#turnDirection) return;
       const next = this.#targetIndex(direction === "forward" ? 1 : -1);
@@ -305,11 +389,14 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
     end: (event: PageEvent): void => {
       if (event.reason === "superseded" || event.reason === "reset") return;
       const next = this.#pendingIndex;
-      const reverseUncurl = this.#curlStyle === "notepad" && this.#spineLocation === "min" && event.snapshot.direction === "backward";
+      const reverseUncurl = this.#reverseUncurl(event.snapshot.direction);
       const completed = (reverseUncurl ? event.snapshot.progress <= 0.001 : event.snapshot.progress >= 0.999) && next != null;
       this.#pendingIndex = null;
+      this.#distant = null;
+      this.#unshown = null;
       this.#turnDirection = null;
       this.#turnProgress = 0;
+      if (!completed) this.#queued = null;
       if (completed) {
         this.#selectedIndex = this.#clamp(next);
         this.#update();
@@ -317,6 +404,16 @@ export class NSEPageController<T = unknown> extends NSEViewController<NSEPageCon
       } else this.notifyObservers();
     },
     layFlat: (): void => { for (const leaf of Object.values(this.#leaves)) leaf.setProgress(0, "reset"); },
+    shown: (): void => {
+      const turn = this.#unshown;
+      if (!turn) { this.#continueCurl(); return; }
+      this.#unshown = null;
+      this.#turnLeaf(turn.direction, turn.durationMs);
+    },
+    target: (direction: "forward" | "backward"): number =>
+      this.#distant?.direction === direction ? this.#distant.index : this.#targetIndex(direction === "forward" ? 1 : -1),
+    turning: (): boolean => this.#curlState() === "turning",
+    prepare: (index: number): void => { this.#prepare(index); },
     reset: (): void => { this.#resetCurl(); this.notifyObservers(); },
   };
 

@@ -63,6 +63,12 @@ export function easeInOutPageProgress(progress: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+/** A commanded book turn: the leaf lifts at once, crosses at an even pace and glides down to land. */
+export function easeBookPageProgress(progress: number) {
+  const t = clampPageProgress(progress);
+  return (1 - Math.cos(Math.PI * Math.pow(t, 0.88))) / 2;
+}
+
 export function easeOutPageProgress(progress: number) {
   const t = clampPageProgress(progress);
   return 1 - Math.pow(1 - t, 3);
@@ -1406,6 +1412,21 @@ export function isPageTearGrab(point: PagePoint, corner: PageCorner, size: PageS
   const across = Math.abs(point.x - held.x), down = Math.abs(point.y - held.y);
   if (point.x < -reach || point.y < -reach || point.x > size.width + reach || point.y > size.height + reach) return false;
   return (across <= reach && down <= size.height / 2) || (down <= reach && across <= size.width / 2);
+}
+
+/**
+ * The space a notepad curl draws in around its page. The sheet folds out to its left by up to nine tenths
+ * of its width; only as much of that as the window has room to show beside the page is drawn.
+ */
+export function getPageNotepadMargin(size: PageSize, viewportWidth: number) {
+  const { width, height } = size;
+  const beside = Math.min(width * 0.9, Math.max(0, viewportWidth - width));
+  return {
+    left: Math.round(Math.max(120, width * 0.4, beside)),
+    top: Math.round(Math.max(140, height * 0.28)),
+    right: 24,
+    bottom: 24,
+  };
 }
 
 /**

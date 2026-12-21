@@ -255,7 +255,7 @@ For simple settings, `useSCOS().persistence` (or the `@preference` decorator) ne
 
 ### Page controller
 
-Import `NSEPageController` and its options, snapshot, transition-style and spine-location types from `@syndromatic/syncloudos/nse/page`. Place it with `<pages.view />`. The controller owns `arrangedObjects`, `selectedIndex`, `navigateForwardToObject`, `navigateBack` and `navigateForward`.
+Import `NSEPageController` and its options, snapshot, transition-style and spine-location types from `@syndromatic/syncloudos/nse/page`. Place it with `<pages.view />`. The controller owns `arrangedObjects`, `selectedIndex`, `setSelectedIndex`, `navigateForwardToObject`, `navigateBack` and `navigateForward`.
 
 `transitionStyle` is `"stackHistory"` (the default), `"horizontalStrip"` or `"pageCurl"`. `stackHistory` keeps a drill-in history: navigating forward to an object drops the history after the selected page and appends the object. `horizontalStrip` slides between adjacent pages. `pageCurl` prints the selected child controller's view on a turning sheet and reveals the next or previous page underneath; a drag from the leading or trailing edge, a horizontal swipe, or `navigateForward` and `navigateBack` turn the page.
 
@@ -265,7 +265,7 @@ Override `identifierForObject`, `viewControllerForIdentifier` and `prepareViewCo
 
 The observable snapshot has `selectedIndex`, `count`, `turnProgress` (`0..1`) and `turnDirection` (`"forward"`, `"backward"` or `null`). An app can observe progress to drive its own scene, such as a book opening and closing around the pages. In `pageCurl`, `didTransitionToObject(object)` runs only after a curl completes. A cancelled turn leaves the selected page unchanged and doesn't call it.
 
-Set `selectedIndex` to jump to a distant page without a turn. In curl style, `navigateForwardToObject` accepts only the next arranged page (or spread) and rejects a distant or unarranged object. Navigation before the view loads completes immediately, since there's no sheet to animate.
+Set `selectedIndex` to jump to a distant page without a turn, or call `setSelectedIndex(index, true)` to go there with the transition: in curl style one leaf turns straight to that page, past none of the pages between. Commands given while a leaf is turning aren't dropped: the leaf hurries, and the turns that follow run in order. In curl style, `navigateForwardToObject` accepts only the next arranged page (or spread) and rejects a distant or unarranged object. Navigation before the view loads completes immediately, since there's no sheet to animate.
 
 The curl renderer, its hook, geometry, presets and leaf types are internal, and the standalone `NSEPage` component and `NSE.Page` facade have been removed. The controller draws the curl with WebGL, falls back to CSS, and crossfades under reduced motion. See the [page implementation notes](../../src/NSE/Page/README.md) for the rendering model.
 

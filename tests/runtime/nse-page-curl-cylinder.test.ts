@@ -19,9 +19,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { getPageCurlProfile, projectPageCurlPoint, resolvePageGeometry } from "../../src/NSE/Page/pageGeometry";
+import { getPageCurlProfile, getPageNotepadMargin, projectPageCurlPoint, resolvePageGeometry } from "../../src/NSE/Page/pageGeometry";
 import { getPagePreset } from "../../src/NSE/Page/pagePresets";
 import type { PageCurlCylinder } from "../../src/NSE/Page/pageTypes";
+import { bookLeafLight } from "../../src/NSE/Page/usePageCurlSurface";
 
 function curlGeometry(preset: "settingsPeel" | "bookCurl", progress: number, pointer?: { x: number; y: number }) {
   const resolved = getPagePreset(preset);
@@ -37,6 +38,35 @@ function curlGeometry(preset: "settingsPeel" | "bookCurl", progress: number, poi
     pointer,
   });
 }
+
+describe("NSEPage notepad curl", () => {
+  /** How far left of its page the turning sheet is ever seen, where it is not already above the drawn space. */
+  function reach(size: { width: number; height: number }, top: number) {
+    const { motion: book, material } = getPagePreset("bookCurl"), motion = { ...book, curlPath: "notepad" as const };
+    const focal = Math.max(motion.perspective ?? 1600, Math.max(size.width, size.height) * 2.6);
+    let furthest = 0;
+    for (let step = 1; step <= 100; step++) {
+      const { curlCylinder } = resolvePageGeometry({ progress: step / 100, mode: "curl", edge: "right", corner: "bottom-right", direction: "forward", phase: "turning", motion, material, size });
+      if (!curlCylinder) continue;
+      for (let u = 0; u <= 20; u++) for (let v = 0; v <= 20; v++) {
+        const point = projectPageCurlPoint({ x: size.width * u / 20, y: size.height * v / 20 }, curlCylinder);
+        const near = focal / Math.max(1, focal - point.z);
+        const x = size.width / 2 + (point.x - size.width / 2) * near, y = size.height / 2 + (point.y - size.height / 2) * near;
+        if (y > -top) furthest = Math.max(furthest, -x);
+      }
+    }
+    return furthest;
+  }
+
+  it.each([[835, 774, 1280], [1475, 950, 1920], [555, 614, 1000]])("draws the whole of a %i×%i sheet that a %ipx window shows beside its page", (width, height, viewport) => {
+    const margin = getPageNotepadMargin({ width, height }, viewport);
+    expect(margin.left).toBeGreaterThanOrEqual(Math.min(viewport - width, Math.floor(reach({ width, height }, margin.top))));
+  });
+
+  it("draws no further on a phone, whose page fills the window", () => {
+    expect(getPageNotepadMargin({ width: 390, height: 790 }, 390)).toEqual({ left: 156, top: 221, right: 24, bottom: 24 });
+  });
+});
 
 describe("NSEPage curl cylinder", () => {
   const roll = (radius: number, sweep = Math.PI): PageCurlCylinder => ({
@@ -187,5 +217,20 @@ describe("NSEPage curl cylinder", () => {
       motion: resolved.motion, material: resolved.material, size: { width: 400, height: 600 },
     });
     expect(geometry.curlCylinder).toBeNull();
+  });
+});
+
+describe("NSEPage book leaf light", () => {
+  it("deepens a leaf's shadow and bend all the way down, once its print has gone", () => {
+    const depths = [0.2, 0.35, 0.5, 0.65, 0.75, 0.9].map((progress) => bookLeafLight(progress).closeness);
+    expect(depths).toEqual([...depths].sort((a, b) => a - b));
+    expect(depths[0]).toBe(0);
+    expect(depths.at(-1)).toBe(1);
+    expect(bookLeafLight(0.9)).toEqual({ settle: 0, closeness: 1, printThrough: 0 });
+  });
+
+  it("starts and lands as the flat page it stands in for", () => {
+    expect(bookLeafLight(0)).toEqual({ settle: 0, closeness: 0, printThrough: 1 });
+    expect(bookLeafLight(1)).toEqual({ settle: 1, closeness: 0, printThrough: 0 });
   });
 });

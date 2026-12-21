@@ -145,3 +145,25 @@ it("captures a translated reflection card without blank padding while retaining 
     expect(corners).toEqual([[0, 255, 0, 255], [0, 255, 0, 255], [255, 0, 0, 255]]);
   } finally { await page.close(); }
 });
+
+it("leaves out a pseudo-element the page turns off, and keeps the ones it draws", async () => {
+  const page = await fixture();
+  try {
+    const pixels = await page.evaluate(async () => {
+      const style = document.createElement("style");
+      style.textContent = `
+        #page::after { content: none; position: absolute; inset: 0; background: linear-gradient(rgb(0,0,0), rgb(0,0,0)); opacity: .5; }
+        #drawn { position: absolute; left: 300px; top: 300px; width: 40px; height: 40px; }
+        #drawn::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(0,255,0), rgb(0,255,0)); }`;
+      document.head.append(style);
+      const drawn = document.createElement("div"); drawn.id = "drawn";
+      document.querySelector("#page")!.append(document.createElement("canvas"), drawn);
+      const scope = window as typeof window & { SnapshotView: typeof import("../../src/NSE/Graphics/snapshotNSEView") };
+      const image = new Image(); image.src = await scope.SnapshotView.snapshotNSEView(document.querySelector("#page")!, { scale: 1 });
+      await image.decode(); const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext("2d")!; context.drawImage(image, 0, 0);
+      return [[500, 500], [320, 320]].map(([x, y]) => [...context.getImageData(x!, y!, 1, 1).data]);
+    });
+    expect(pixels).toEqual([[255, 255, 255, 255], [0, 255, 0, 255]]);
+  } finally { await page.close(); }
+});
