@@ -282,7 +282,7 @@ test("audio/media correlation records browser output-clock drift without hiding 
     try {
       await output.start(format, source, () => undefined, new AbortController().signal);
       // The first output timestamp can precede the browser's initial output buffer.
-      for (let attempt = 0; attempt < 50 && (output.observeClock()?.hostAnchorSeconds == null || context.getOutputTimestamp().contextTime < 0.1); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+      for (let attempt = 0; attempt < 50 && (output.observeClock()?.hostAnchorSeconds == null || Math.max(context.currentTime, context.getOutputTimestamp().contextTime) < 0.1); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
       const correlation = bridge.reanchor();
       if (correlation.audioAnchor.hostAnchorSeconds === null) throw new Error("Output host anchor unavailable.");
       const anchorOffset = correlation.mediaAnchor.position.toSeconds() - correlation.audioAnchor.hostAnchorSeconds;

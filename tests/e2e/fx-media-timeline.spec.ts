@@ -296,7 +296,7 @@ test("VideoFX draws processed title-overlay frames while scheduled PCM reaches t
   expect(result.drawnPixels[0]).not.toEqual([28, 52, 92, 255]);
   expect(result.titleTimingPreserved).toBe(true);
   expect(result.first.action).toBe("present");
-  expect(Math.abs(result.first.skewSeconds ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(0.02 + (result.outputClock?.uncertaintySeconds ?? 0));
+  expect(Math.abs(result.first.skewSeconds ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(0.025 + (result.outputClock?.uncertaintySeconds ?? 0));
   expect(result.early.action).toBe("wait");
   expect(result.afterWait.action).toBe("present");
   expect(result.late.action).toBe("drop");

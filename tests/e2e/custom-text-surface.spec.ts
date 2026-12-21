@@ -194,6 +194,7 @@ test("one stable native reading source owns marked text and commits once", async
     element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "café" }));
     element.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertFromComposition", data: "café" }));
   });
+  await expect.poll(() => page.evaluate(() => window.customTextSurface!.getSnapshot().revision)).toBe(before.revision + 1);
   const after = await page.evaluate(() => window.customTextSurface!.getSnapshot());
   expect(after.revision).toBe(before.revision + 1);
   expect(after.bodyText).toContain("café engines");

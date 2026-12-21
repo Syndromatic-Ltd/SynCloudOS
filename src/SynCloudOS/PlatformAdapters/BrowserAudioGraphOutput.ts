@@ -71,8 +71,10 @@ export class BrowserAudioGraphOutput implements AUFXAudioGraphOutput {
         sampleRate: format.sampleRate, domain: "output", hostAnchorSeconds: null,
         uncertaintySeconds: Math.max(0.05, 128 / format.sampleRate), discontinuityGeneration: this.#clockGeneration });
     const timestampContextTime = outputTimestamp?.contextTime, timestampPerformanceTime = outputTimestamp?.performanceTime;
-    const contextTime = typeof timestampContextTime === "number" && Number.isFinite(timestampContextTime) ? timestampContextTime : context.currentTime;
-    const performanceTime = typeof timestampPerformanceTime === "number" && Number.isFinite(timestampPerformanceTime) && timestampPerformanceTime > 0
+    const hasHardwarePair = typeof timestampContextTime === "number" && Number.isFinite(timestampContextTime) && timestampContextTime >= 0
+      && typeof timestampPerformanceTime === "number" && Number.isFinite(timestampPerformanceTime) && timestampPerformanceTime > 0;
+    const contextTime = hasHardwarePair ? timestampContextTime : context.currentTime;
+    const performanceTime = hasHardwarePair
       ? timestampPerformanceTime / 1000
       : typeof performance !== "undefined" && Number.isFinite(performance.now()) ? performance.now() / 1000 : null;
     if (!Number.isFinite(contextTime) || contextTime < 0) return null;
