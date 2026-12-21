@@ -6,33 +6,38 @@ package. No test depends on a website checkout.
 | Folder | What it covers | How to run |
 | --- | --- | --- |
 | `runtime/` | Kernel, AppSDK, Webspring, windows, documents, policy, FX and package contracts | `npm test` (or `npm run test:runtime`) |
-| `nse/` | NSE controls, data views, appearance and toolbars | `npm test` |
+| `nse/` | NSE controls, data views, appearance and toolbars | `npm test` (browser files via `npm run test:browser-unit`) |
 | `integration/` | Multi-component NSE scenarios and the text system example | `npm test` |
-| `performance/` | Structural budgets for controllers, data views, overlays and windows | `npm test` |
+| `performance/` | Structural budgets for controllers, data views, overlays and windows | `npm run test:perf` |
 | `decoupling/` | Generic host identity and legal defaults | `npm test` |
 | `packaging/` | Asset portability and retired-entry checks for the published package | `node --test tests/packaging/*.test.mjs` |
-| `e2e/` | Browser acceptance across Chromium, Firefox and WebKit | `npm run test:e2e` |
+| `e2e/` | Browser acceptance across Chromium, Firefox and WebKit | `npm run test:e2e` (Chromium and mobile WebKit); `npm run test:e2e:full` (full matrix) |
 | `fixtures/`, `setup/`, `types/` | Shared fixtures, environment setup and compile-time contracts | `npm run typecheck:contracts` |
 
 ## Packed-package tests
 
-Tests whose names start with `packed`, plus `synapp-sdk-package` and
-`package-resources`, install the built archive into a temporary consumer. Run
-`npm run sdk:build` first; without `.artifacts/synapp-sdk/build-manifest.json`
-they fail with `ENOENT`. Run them apart from another SDK build, because both
-write package artefacts.
+Tests whose names start with `packed`, plus `synapp-sdk-package`,
+`package-resources`, and the other packaging tests listed in `vitest.config.ts`,
+install the built archive into a temporary consumer. Run `npm run sdk:build`
+first; without `.artifacts/synapp-sdk/build-manifest.json` they fail with
+`ENOENT`. Run them apart from another SDK build, because both write package
+artefacts.
 
 Use the CI sequence to keep the build and package checks serial:
 
 ```bash
 npm run sdk:build
-npm test -- --exclude tests/runtime/synapp-sdk-package.test.ts --exclude tests/runtime/managed-typography-packed-consumer.test.ts --exclude tests/runtime/chronosphere/chronosphere-packed-consumer.test.ts --exclude 'tests/runtime/fx/packed-*.test.ts' --maxWorkers=1
-npm test -- tests/runtime/synapp-sdk-package.test.ts --maxWorkers=1
+npm test
+npm run test:packaging -- --exclude tests/runtime/synapp-sdk-package.test.ts --exclude tests/runtime/managed-typography-packed-consumer.test.ts --exclude tests/runtime/chronosphere/chronosphere-packed-consumer.test.ts
+npm run test:packaging -- tests/runtime/synapp-sdk-package.test.ts --maxWorkers=1
 npm run sdk:build
-npm test -- tests/runtime/managed-typography-packed-consumer.test.ts tests/runtime/chronosphere/chronosphere-packed-consumer.test.ts --maxWorkers=1
+npm run test:packaging -- tests/runtime/managed-typography-packed-consumer.test.ts tests/runtime/chronosphere/chronosphere-packed-consumer.test.ts --maxWorkers=1
 node --test tests/packaging/*.test.mjs
 npm run fx:installed
 ```
+
+Static source, AST, and boundary audits run via `npm run test:static`, and
+browser-backed Vitest suites run via `npm run test:browser-unit`.
 
 ## Helpers
 
@@ -66,5 +71,5 @@ layout contention on the hosted runner.
 - `npm run boundaries:architecture` validates layer imports, runtime browser
   globals, keyboard listeners and identity-cookie confinement against
   `scripts/quality/architecture-boundaries.json`.
-- `npm run product:names` rejects private delivery identifiers and retired
-  product names in sources, scripts and the built package.
+- `node scripts/fx/boundary-audit.mjs` checks FX import boundaries and package
+  isolation.

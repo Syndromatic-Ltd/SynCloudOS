@@ -1,6 +1,6 @@
 # Developer MCP
 
-The SynCloudOS Developer MCP server gives AI coding agents tools to inspect your project, look up the SDK, validate and scaffold code, and explain errors, over stdio. It reads the SDK installed in your project, not a framework checkout or an online documentation service. It doesn't inspect a running application, act as a WebMCP server or audit resource lifetimes.
+The SynCloudOS Developer MCP server gives AI coding agents tools to inspect your project, look up the SDK, validate and scaffold code, explain errors, and drive live device sessions over stdio. It reads the SDK installed in your project, not a framework checkout or an online documentation service. It doesn't act as a WebMCP server or audit resource lifetimes.
 
 ## Install the matching companion
 
@@ -72,7 +72,7 @@ Every successful call returns the result twice: as JSON text and as the same obj
 
 ### `inspect_project`
 
-Input: `{ projectRoot?: string, appsDirectory?: string, webspringEntry?: string | false }`.
+Input: `{ projectRoot?: string, appsDirectory?: string, preferencesDirectory?: string, widgetsDirectory?: string, integrationsDirectory?: string, webspringEntry?: string | false }`.
 
 Output: `{ projectRoot, sdk: { version, path, buildReceipt }, vite: { config, pluginPresent, options, unresolved }, bundles: [{ directory, bundleIdentifier, displayName, manifest, resolvedManifest, entry, error }], folders: [{ directory, kind }], shell: { enabled, path, exists, info, infoExists }, dependencies, devDependencies }`.
 
@@ -94,9 +94,9 @@ Every NSE symbol carries `appkitCounterpart`, read from the installed `docs/fram
 
 ### `validate`
 
-Input: `{ projectRoot?: string, appsDirectory?: string, webspringEntry?: string | false, typescript?: boolean, idioms?: boolean, launch?: boolean }` (`typescript`, `idioms` and `launch` default to `true`).
+Input: `{ projectRoot?: string, appsDirectory?: string, preferencesDirectory?: string, widgetsDirectory?: string, integrationsDirectory?: string, webspringEntry?: string | false, typescript?: boolean, idioms?: boolean, launch?: boolean, browserLaunch?: boolean }` (`typescript`, `idioms` and `launch` default to `true`; `browserLaunch` defaults to `false`).
 
-Output: `{ ok: boolean, findings: [{ file, line, column?, rule, severity?, message }], bundles: [{ directory, kind, bundleIdentifier, manifest, ok, error? }], typescript: { ran, exitCode, projects }, launch: { ran, entry?, reason?, limits? }, host: { status: "checked" | "unresolved" | "not-found", reason?, file?, line?, application?: { bundleIdentifier, frame } | null, authentication? }, idiomatic: boolean | null, idiomAudit: { applications: [...], stylesheets: {...}, errors, warnings, idiomatic, optOuts, rendererExemptions } | null }`. `ok` is false if there's any error, including idiom findings with `severity: "error"`; warnings alone don't fail validation. `idiomatic` is false if there's an idiom finding of either severity, and `null` when the audit is skipped.
+Output: `{ ok: boolean, findings: [{ file, line, column?, rule, severity?, message }], bundles: [{ directory, kind, bundleIdentifier, manifest, ok, error? }], typescript: { ran, exitCode, projects }, launch: { ran, entry?, reason?, limits? }, browserLaunch: { ran, entry?, viewports?, reason? }, host: { status: "checked" | "unresolved" | "not-found", reason?, file?, line?, application?: { bundleIdentifier, frame } | null, authentication? }, idiomatic: boolean | null, idiomAudit: { applications: [...], stylesheets: {...}, errors, warnings, idiomatic, optOuts, rendererExemptions } | null }`. `ok` is false if there's any error, including idiom findings with `severity: "error"`; warnings alone don't fail validation. `idiomatic` is false if there's an idiom finding of either severity, and `null` when the audit is skipped.
 
 It uses **the same static manifest parser, import checks and folder validator as `npm run synware:validate`**, checked against the installed SDK's manifest schema and exports, and never runs `Info.ts`. It then runs your project's TypeScript compiler with `--noEmit --pretty false`. Missing TypeScript or a compiler failure is a finding, never a pass. Set `typescript: false` only when you want manifest and bundle checks without type checking. Schema and import findings currently point at line 1 of the file; TypeScript findings keep the compiler's line and column.
 
@@ -222,7 +222,7 @@ The profiles are `android` (Pixel 7 in Chromium), `android-small`, `iphone` (iPh
 
 ### `open_device`
 
-Input: `{ profile?: string, inApp?: boolean, colourScheme?: "light" | "dark", reducedMotion?: boolean, mode?: string, env?: Record<string, string>, url?: string, signIn?: "local", exposure?: "local" | "lan" }` (`profile` defaults to `android`).
+Input: `{ profile?: string, inApp?: boolean, colourScheme?: "light" | "dark", reducedMotion?: boolean, mode?: string, env?: Record<string, string>, url?: string, signIn?: "local", exposure?: "local" | "lan", cpuThrottle?: number }` (`profile` defaults to `android`; `cpuThrottle` is Chromium-only, from 1 to 20, to approximate a slower phone).
 
 Output: `{ sessionId, environment, url, signedIn? }`.
 
@@ -236,11 +236,11 @@ Input: `{ sessionId }`. Closes the page and, when no other session uses it, the 
 
 ### `look`
 
-Input: `{ sessionId, target?, name?, outline?: boolean }`.
+Input: `{ sessionId, target?, name?, outline?: boolean, scale?: "css" | "device" }` (`scale` defaults to `"css"`, one pixel per CSS pixel; `"device"` captures full resolution).
 
 Returns the screen, or one element, as an image, and saves it under `.syncloudos/runs/<session>/` (the folder ignores itself in git). `outline` draws every NSE control in blue and every part in orange, labelled, which shows which box a stray shadow or label belongs to.
 
-A `target` names one element: `{ selector }`, `{ control, part?, label? }` (an NSE control by its `data-nse-control` name, optionally one of its parts or its accessible name), `{ label }` or `{ text }`. Visible matches come first.
+A `target` names one element or point: `{ selector }`, `{ control, part?, label? }` (an NSE control by its `data-nse-control` name, optionally one of its parts or its accessible name), `{ label }`, `{ text }`, `{ app }`, or `{ x, y }` in CSS pixels. Visible matches come first.
 
 ### `inspect`
 
@@ -267,7 +267,7 @@ Runs steps in order and stops at the first failure, saying what was still pendin
 | `wait` | `for: "settled" \| "time" \| target`, `ms?`, `timeoutMs?` | `settled` waits for no running animations, loaded fonts, no launch in flight and no open requests, twice in a row. |
 | `setColourScheme` | `scheme` | Switches light or dark. |
 | `rotate` | `orientation` | Swaps the viewport to portrait or landscape. |
-| `release` | — | Lifts a held finger. |
+| `release` | (none) | Lifts a held finger. |
 
 ### `check`
 

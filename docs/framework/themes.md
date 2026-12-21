@@ -17,7 +17,7 @@ To tint Atmo with your application's brand colour without writing a full theme, 
 ```
 
 - `--nse-atmo-accent` drives every CSS-painted accent surface: list/table/outline selection rows, source-list section headers and divider lines, progress bars and spinners, level indicators, picker lenses, focus rings, collection selection halos, and the specular tint on selected tab bar icons.
-- `--nse-atmo-accent-filter` (default `none`) recolours Atmo's glossy blue SVG bezels — selected navigation tab pills (bezel only, leaving icons and labels untouched), selected textured-rounded segments, active toolbar toggles, and source-list divider arrows.
+- `--nse-atmo-accent-filter` (default `none`) recolours Atmo's glossy blue SVG bezels: selected navigation tab pills (bezel only, leaving icons and labels untouched), selected textured-rounded segments, active toolbar toggles, and source-list divider arrows.
 - `--nse-atmo-segment-selected-bg` (default `transparent`) paints an accent fill underneath Atmo's translucent inset glass on selected capsule segmented controls.
 
 ## What a theme is

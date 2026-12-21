@@ -128,7 +128,7 @@ The Developer MCP offers the same kinds through `scaffold({ kind, name, organisa
 
 For an existing app, replace `id` and `runtime.bundleId` with `bundleIdentifier`, `title` with `displayName`, and `SynWareManifestOverrides` with `SynWareInfo`, and write the app version explicitly. Saved app data and old launcher layouts are reset, not migrated. See the [identity migration table](synware-manifest.md#migration-from-the-previous-identity-fields).
 
-The unpublished `1.0.0-beta.2` candidate needs this clean cutover. Remove the previous identity
+Starting with `1.0.0-beta.2` (and continuing in `1.0.0-beta.3`), this clean cutover is required. Remove the previous identity
 fields and application-specific React service bridges instead of keeping aliases or fallback
 readers. React function apps can keep the supported hooks; class apps use the controller APIs below.
 

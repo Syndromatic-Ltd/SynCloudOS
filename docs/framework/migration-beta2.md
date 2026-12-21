@@ -1,8 +1,8 @@
 # Migrating to 1.0.0-beta.2
 
-This guide takes an application written for beta.1 through the breaking changes in beta.2: folder discovery, the app-bound `SCOS` facade, and class-based application, window and view controllers. Function-component applications are still supported. The removed identity fields, hooks and content-source API have no aliases, so every step below needs doing.
+This historical guide takes an application written for `1.0.0-beta.1` through the breaking changes introduced in `1.0.0-beta.2` (and retained in `1.0.0-beta.3`): folder discovery, the app-bound `SCOS` facade, and class-based application, window and view controllers. Function-component applications are still supported. The removed identity fields, hooks and content-source API have no aliases, so every step below needs doing.
 
-A framework checkout builds a beta.2 candidate, which doesn't mean beta.2 has been published. Install the SDK archive and the Developer MCP archive from the same build; their receipts record the commit and source fingerprint. See [Getting started](getting-started.md) for installation.
+Install the SDK archive and the matching Developer MCP archive from the same build; their receipts record the commit and source fingerprint. See [Getting started](getting-started.md) for installation.
 
 ## 1. Give every application one explicit identity
 

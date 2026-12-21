@@ -41,7 +41,7 @@ render(
 );
 ```
 
-In a framework checkout, `npm test` runs the suite in two Vitest projects, one after the other: `heavy` (CPU-heavy source scanners, counterpart checks and timing budgets) and then `unit` (everything else). Tests that install the packed SDK archive into a temporary project run separately: `npm run sdk:build`, then `npm run test:packaging`.
+In a framework checkout, `npm test` runs the default behavioural unit and jsdom suite. Repository-wide static audits run with `npm run test:static`, browser-backed Vitest suites with `npm run test:browser-unit`, and wall-clock performance benchmarks with `npm run test:perf`. Tests that install the packed SDK archive into a temporary project run separately: `npm run sdk:build`, then `npm run test:packaging`.
 
 ## A first test
 

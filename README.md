@@ -3,7 +3,7 @@
 SynCloudOS is a web application framework for TypeScript and React 19. Its design follows Apple's AppKit and Cocoa, and if you remember Cappuccino, you'll recognise what it's after: real desktop-class applications running in a browser tab. You get a runtime with a proper lifecycle, a responder chain with typed commands, undo for each document, a real windowing system, a kit of controls and controllers, twenty-two FX frameworks and a bundle format to ship it all in.
 
 > [!NOTE]
-> SynCloudOS 1.0 Public Beta (`v1.0.0-beta.2`). The architecture and public entry points are in place and covered by tests, but the API may change before 1.0. If something breaks, please [open an issue](https://github.com/Syndromatic-Ltd/SynCloudOS/issues).
+> SynCloudOS 1.0 Public Beta (`v1.0.0-beta.3`). The architecture and public entry points are in place and covered by tests, but the API may change before 1.0. If something breaks, please [open an issue](https://github.com/Syndromatic-Ltd/SynCloudOS/issues).
 
 ## Why it exists
 
@@ -51,7 +51,7 @@ npm ci --ignore-scripts
 npm run sdk:build
 ```
 
-That writes `.artifacts/synapp-sdk/archives/syndromatic-syncloudos-1.0.0-beta.2-<sha256>.tgz`, which you can install into a consumer project with `npm install /path/to/that.tgz`.
+That writes `.artifacts/synapp-sdk/archives/syndromatic-syncloudos-1.0.0-beta.3-<sha256>.tgz`, which you can install into a consumer project with `npm install /path/to/that.tgz`.
 
 ## A first application
 
@@ -206,12 +206,16 @@ npm run typecheck                  # strict TypeScript across the workspace
 npm run typecheck:contracts        # public compile-time type contracts
 npm run boundaries:architecture    # layer and import boundary checks
 npm run sdk:build                  # build and pack the SDK and Developer MCP archives
-npm test                           # unit suite on Vitest 5.1 (about 2½ minutes)
+npm test                           # behavioural unit and jsdom suite on Vitest 5.1
+npm run test:static                # static source, AST, and boundary audits
+npm run test:browser-unit          # browser-backed Vitest suites (Playwright/Vite)
+npm run test:perf                  # wall-clock performance benchmarks
 npm run test:packaging             # packed-SDK consumer tests (after npm run sdk:build)
-npm run test:e2e                   # Playwright acceptance tests (Chromium, Firefox, WebKit)
+npm run test:e2e                   # Playwright acceptance tests (Chromium and mobile WebKit)
+npm run test:e2e:full              # full Playwright matrix across all configured projects
 ```
 
-`npm test` runs in two groups. The CPU-heavy source scanners, counterpart checks and timing budgets go first with limited parallelism, then the unit, NSE, integration and decoupling tests follow. The packaging tests install the packed `.tgz` into a throwaway consumer project, so they need a fresh `npm run sdk:build` and run on their own with `npm run test:packaging`. See [tests/README.md](tests/README.md) and `.github/workflows/framework-boundaries.yml` for the full CI order.
+`npm test` runs the default behavioural unit and jsdom suite without launching browsers, running wall-clock performance benchmarks, or executing repository-wide AST scanners. Run those separately with `npm run test:browser-unit`, `npm run test:perf`, and `npm run test:static`. The packaging tests install the packed `.tgz` into a throwaway consumer project, so they need a fresh `npm run sdk:build` and run on their own with `npm run test:packaging`. See [tests/README.md](tests/README.md) and `.github/workflows/framework-boundaries.yml` for the full CI order.
 
 ```text
 src/
