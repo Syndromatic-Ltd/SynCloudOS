@@ -101,8 +101,10 @@ const sharedTest = { clearMocks: true, environment: "node" as const, setupFiles:
 export const heavyWorkers = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 4)));
 export const unitWorkers = Math.max(2, Math.floor(availableParallelism() * 0.75));
 
+export const packagingWorkers = process.env.CI ? 2 : Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
+
 export function syncloudosTestConfig(suite: "unit" | "packaging" | "browser" | "perf" | "static") {
-  if (suite === "packaging") return defineConfig({ ...shared, test: { ...sharedTest, include: packagingTests, maxWorkers: 4 } });
+  if (suite === "packaging") return defineConfig({ ...shared, test: { ...sharedTest, include: packagingTests, maxWorkers: packagingWorkers } });
   if (suite === "browser") return defineConfig({ ...shared, test: { ...sharedTest, include: browserUnitTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 60_000 } });
   if (suite === "perf") return defineConfig({ ...shared, test: { ...sharedTest, include: perfTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 30_000 } });
   if (suite === "static") return defineConfig({ ...shared, test: { ...sharedTest, include: staticAuditTests, exclude: [...configDefaults.exclude, ...packagingTests], maxWorkers: heavyWorkers, testTimeout: 90_000 } });

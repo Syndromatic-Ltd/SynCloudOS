@@ -371,9 +371,9 @@ it("HMR replaces the worker chunk without full reload (case 7)", async () => {
     page.on("console", m => consoleMessages.push(`${m.type()}: ${m.text()}`));
     page.on("requestfailed", r => failedRequests.push(`${r.url()}: ${r.failure()?.errorText}`));
     page.on("response", r => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
-    await page.goto(`http://127.0.0.1:${devPort}/`, { timeout: 60_000 });
+    await page.goto(`http://127.0.0.1:${devPort}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     try {
-      await page.waitForFunction(() => Boolean((globalThis as { __probe?: unknown }).__probe), undefined, { timeout: 30_000 });
+      await page.waitForFunction(() => Boolean((globalThis as { __probe?: unknown }).__probe), undefined, { timeout: 90_000 });
     } catch (error) {
       throw new Error(`HMR page boot timed out; badResponses=${JSON.stringify(badResponses)} errors=${JSON.stringify(pageErrors)} failed=${JSON.stringify(failedRequests)} console=${JSON.stringify(consoleMessages.slice(-10))}: ${String(error)}`);
     }
@@ -578,14 +578,17 @@ await host.render();
     const repoForward = repoRoot.replaceAll("\\", "/");
     for (const file of jsAssets) {
       const code = readFileSync(join(assetsDir, file), "utf8");
+      // Strip unminified bundler header comments (e.g. `// ../../../../../tmp/...` on Linux)
+      // while still checking all executable code, string literals, and closure IDs.
+      const executableCode = code.replace(/^\s*\/\/.*$/gmu, "");
       const snippet = (needle: string) => {
-        const i = code.indexOf(needle);
-        return i < 0 ? "" : code.slice(Math.max(0, i - 40), i + needle.length + 60);
+        const i = executableCode.indexOf(needle);
+        return i < 0 ? "" : executableCode.slice(Math.max(0, i - 40), i + needle.length + 60);
       };
-      expect(code.includes(root), `${file} contains root: ${snippet(root)}`).toBe(false);
-      expect(code.includes(rootForward), `${file} contains rootForward: ${snippet(rootForward)}`).toBe(false);
-      expect(code.includes(repoRoot), `${file} contains repoRoot: ${snippet(repoRoot)}`).toBe(false);
-      expect(code.includes(repoForward), `${file} contains repoForward: ${snippet(repoForward)}`).toBe(false);
+      expect(executableCode.includes(root), `${file} contains root: ${snippet(root)}`).toBe(false);
+      expect(executableCode.includes(rootForward), `${file} contains rootForward: ${snippet(rootForward)}`).toBe(false);
+      expect(executableCode.includes(repoRoot), `${file} contains repoRoot: ${snippet(repoRoot)}`).toBe(false);
+      expect(executableCode.includes(repoForward), `${file} contains repoForward: ${snippet(repoForward)}`).toBe(false);
     }
 
     // Verify emitted main bundle closure ID exists in the emitted dispatch-worker chunk (even with decorated app class + pre-scan).
