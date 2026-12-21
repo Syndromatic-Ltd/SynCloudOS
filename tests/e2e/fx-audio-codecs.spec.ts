@@ -256,9 +256,12 @@ test("audio/media correlation records browser output-clock drift without hiding 
   await page.goto("/");
   await page.mouse.click(8, 8);
   const result = await page.evaluate(async () => {
-    const [{ BrowserAudioGraphOutput }, { AUFXAudioFormat }, { AUFXAudioTime }, { AudioMediaClockBridge }, { MEFXMonotonicClock }] = await Promise.all([
+    const [{ BrowserAudioGraphOutput }, { AUFXAudioEngine }, { AUFXAudioFormat }, { AUFXAudioPCMBuffer }, { AUFXAudioPlayerNode }, { AUFXAudioTime }, { AudioMediaClockBridge }, { MEFXMonotonicClock }] = await Promise.all([
       import("/src/SynCloudOS/PlatformAdapters/BrowserAudioGraphOutput.ts"),
+      import("/src/FX/AudioFX/AUFXAudioEngine.ts"),
       import("/src/FX/AudioFX/AUFXAudioFormat.ts"),
+      import("/src/FX/AudioFX/AUFXAudioPCMBuffer.ts"),
+      import("/src/FX/AudioFX/AUFXAudioPlayerNode.ts"),
       import("/src/FX/AudioFX/AUFXAudioTime.ts"),
       import("/src/SynCloudOS/AudioFX/AudioMediaClockBridge.ts"),
       import("/src/FX/MediaFX/MEFXClock.ts"),
@@ -267,20 +270,21 @@ test("audio/media correlation records browser output-clock drift without hiding 
     await context.resume();
     if (context.state !== "running") throw new Error(`AudioContext did not enter running state: ${context.state}`);
     const format = new AUFXAudioFormat(context.sampleRate, 1);
-    const plan = Object.freeze({
-      version: 1,
-      sampleRate: format.sampleRate,
-      channelCount: format.channelCount,
-      outputId: 1,
-      nodes: Object.freeze([{ id: 1, kind: "mixer" as const, inputs: Object.freeze([]), muted: false, volume: Object.freeze({ initial: 1, events: Object.freeze([]) }) }]),
-      tapIds: Object.freeze([]),
-    });
-    const source = { snapshot: () => plan, subscribe: () => () => undefined, receive: () => undefined, renderFallback: () => { throw new Error("AudioWorklet expected."); } };
-    const output = new BrowserAudioGraphOutput(async () => context, new AbortController().signal, () => undefined);
+    const owner = new AbortController();
+    const output = new BrowserAudioGraphOutput(async () => context, owner.signal, () => undefined);
+    const engine = new AUFXAudioEngine(format, output);
+    const player = new AUFXAudioPlayerNode(format);
+    engine.attach(player);
+    engine.connect(player, engine.mainMixerNode);
+    const pcm = new AUFXAudioPCMBuffer(format, 4_800);
+    pcm.frameLength = 4_800;
+    for (let frame = 0; frame < pcm.frameLength; frame++) pcm.setSample(0, frame, Math.sin(2 * Math.PI * 440 * frame / format.sampleRate) * 0.05);
+    player.scheduleBuffer(pcm, 0, true);
+    player.play();
     const mediaClock = new MEFXMonotonicClock("browser:performance", 0.001, () => performance.now() / 1000);
     const bridge = new AudioMediaClockBridge({ sampleRate: format.sampleRate, mediaClock, observeAudioClock: () => output.observeClock() });
     try {
-      await output.start(format, source, () => undefined, new AbortController().signal);
+      await engine.start();
       // The first output timestamp can precede the browser's initial output buffer.
       for (let attempt = 0; attempt < 50 && (output.observeClock()?.hostAnchorSeconds == null || Math.max(context.currentTime, context.getOutputTimestamp().contextTime) < 0.1); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
       const correlation = bridge.reanchor();
@@ -305,6 +309,7 @@ test("audio/media correlation records browser output-clock drift without hiding 
     } finally {
       bridge.dispose();
       mediaClock.dispose();
+      engine.dispose();
       output.dispose();
       await context.close();
     }

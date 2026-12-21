@@ -212,8 +212,8 @@ test("VideoFX draws processed title-overlay frames while scheduled PCM reaches t
       titled.frame.close();
       const firstAttempt = await coordinator.tick();
       let first = firstAttempt;
-      for (let attempt = 0; attempt < 180 && first.action === "wait"; attempt += 1) {
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      for (let attempt = 0; attempt < 400 && first.action === "wait"; attempt += 1) {
+        await new Promise<void>(resolve => setTimeout(resolve, 4));
         first = await coordinator.tick();
       }
 
@@ -225,8 +225,8 @@ test("VideoFX draws processed title-overlay frames while scheduled PCM reaches t
       coordinator.enqueue(earlyFrame); earlyFrame.close();
       const early = await coordinator.tick();
       let afterWait = early;
-      for (let attempt = 0; attempt < 120 && afterWait.action === "wait"; attempt += 1) {
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      for (let attempt = 0; attempt < 250 && afterWait.action === "wait"; attempt += 1) {
+        await new Promise<void>(resolve => setTimeout(resolve, 4));
         afterWait = await coordinator.tick();
       }
 
