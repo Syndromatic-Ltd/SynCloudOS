@@ -90,8 +90,24 @@ function MeasuredToolbar() {
   useEffect(() => () => controller.dispose(), [controller]);
   useLayoutEffect(() => {
     const element = node.current!;
-    const measure = () => setWidth(Math.floor(element.getBoundingClientRect().width));
-    measure(); const observer = new ResizeObserver(measure); observer.observe(element);
+    const measure = () => {
+      const toolbarRow = element.closest<HTMLElement>("[data-window-titlebar-toolbar-row]");
+      if (toolbarRow) { setWidth(Math.floor(toolbarRow.getBoundingClientRect().width)); return; }
+      const row = element.closest<HTMLElement>("[data-window-titlebar-row]");
+      if (row) {
+        const rowRect = row.getBoundingClientRect();
+        const leading = row.querySelector<HTMLElement>('[data-nse-part="leading"]')?.getBoundingClientRect().width ?? 0;
+        const title = row.querySelector<HTMLElement>('[data-window-title]')?.getBoundingClientRect().width ?? 0;
+        const trailing = row.querySelector<HTMLElement>('[data-layout-attribute="trailing"]')?.getBoundingClientRect().width ?? 0;
+        setWidth(Math.max(40, Math.floor(rowRect.width - leading - title - trailing - 48)));
+        return;
+      }
+      setWidth(Math.floor(element.getBoundingClientRect().width));
+    };
+    measure(); const observer = new ResizeObserver(measure);
+    const bar = element.closest<HTMLElement>("[data-window-titlebar]");
+    if (bar) observer.observe(bar);
+    else observer.observe(element);
     return () => observer.disconnect();
   }, []);
   return <div ref={node} style={{ minWidth: 0, flex: "1 1 auto" }}>{width > 0 ? <ToolbarView composition="configured" controller={controller} width={width} interaction={{ parentResponderId: "layout" }} /> : null}</div>;

@@ -36,12 +36,13 @@ test("floating sidebar tracking stays aligned to the window edge", async ({ page
 for (const menu of [false, true]) test(`Cumulus glass follows the title row with menu ${menu}`, async ({ page }) => {
   await page.goto(`${fixture}?cumulus${menu ? "&menu" : ""}`);
   await expect(page.getByRole("toolbar")).toBeVisible();
+  const bar = (await page.locator("[data-window-titlebar-bar]").boundingBox())!;
   const row = (await page.locator("[data-window-titlebar-row]").boundingBox())!;
   const glass = (await page.locator(".nse-app-topbar-base").boundingBox())!;
   expect(glass.y).toBeGreaterThanOrEqual(row.y - 1);
   expect(glass.y).toBeLessThanOrEqual(row.y);
   expect(glass.y + glass.height).toBeGreaterThanOrEqual(row.y + row.height);
-  expect(glass.y + glass.height).toBeLessThanOrEqual(row.y + row.height + 1);
+  expect(glass.y + glass.height).toBeLessThanOrEqual(bar.y + bar.height + 1);
 });
 for (const style of ["automatic", "unified", "unifiedCompact", "expanded", "preference"]) test(`floating Cumulus constrains ${style} without changing toolbar ownership`, async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });

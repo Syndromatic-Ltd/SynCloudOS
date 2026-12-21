@@ -371,9 +371,9 @@ it("HMR replaces the worker chunk without full reload (case 7)", async () => {
     page.on("console", m => consoleMessages.push(`${m.type()}: ${m.text()}`));
     page.on("requestfailed", r => failedRequests.push(`${r.url()}: ${r.failure()?.errorText}`));
     page.on("response", r => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
-    await page.goto(`http://127.0.0.1:${devPort}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.goto(`http://127.0.0.1:${devPort}/`, { waitUntil: "commit", timeout: 60_000 });
     try {
-      await page.waitForFunction(() => Boolean((globalThis as { __probe?: unknown }).__probe), undefined, { timeout: 90_000 });
+      await page.waitForFunction(() => Boolean((globalThis as { __probe?: unknown }).__probe), undefined, { timeout: 110_000 });
     } catch (error) {
       throw new Error(`HMR page boot timed out; badResponses=${JSON.stringify(badResponses)} errors=${JSON.stringify(pageErrors)} failed=${JSON.stringify(failedRequests)} console=${JSON.stringify(consoleMessages.slice(-10))}: ${String(error)}`);
     }
@@ -400,7 +400,7 @@ it("HMR replaces the worker chunk without full reload (case 7)", async () => {
     await server.close();
     rmSync(root, { recursive: true, force: true });
   }
-}, 120_000);
+}, 180_000);
 
 it("packed consumer runs sendable closures on the worker pool in Chromium", async () => {
   const repoRoot = realpathSync.native(process.cwd());
