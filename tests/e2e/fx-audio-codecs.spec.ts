@@ -292,7 +292,8 @@ test("audio/media correlation records browser output-clock drift without hiding 
       const anchorOffset = correlation.mediaAnchor.position.toSeconds() - correlation.audioAnchor.hostAnchorSeconds;
       await new Promise(resolve => setTimeout(resolve, 150));
       let current = output.observeClock();
-      for (let attempt = 0; attempt < 25 && (!current?.hostAnchorSeconds || current.samplePosition <= correlation.audioAnchor.samplePosition); attempt++) {
+      // A virtual sink, such as CI's PulseAudio null sink, can hold its output timestamp still for more than a second.
+      for (let attempt = 0; attempt < 250 && (!current?.hostAnchorSeconds || current.samplePosition <= correlation.audioAnchor.samplePosition); attempt++) {
         await new Promise(resolve => setTimeout(resolve, 20));
         current = output.observeClock();
       }

@@ -82,7 +82,8 @@ export class BrowserAudioGraphOutput implements AUFXAudioGraphOutput {
       samplePosition: Math.round(contextTime * format.sampleRate),
       sampleRate: format.sampleRate,
       domain: "output",
-      hostAnchorSeconds: performanceTime,
+      // Context time holds at zero, while the host clock runs, until the first sample leaves the device.
+      hostAnchorSeconds: hasHardwarePair && contextTime === 0 ? null : performanceTime,
       uncertaintySeconds: 128 / format.sampleRate,
       discontinuityGeneration: this.#clockGeneration,
     });

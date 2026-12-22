@@ -68,6 +68,9 @@ it("does not anchor the output clock to a browser timestamp sentinel before outp
   await output.start(format, s.value, vi.fn(), new AbortController().signal);
   expect(output.observeClock()).toMatchObject({ domain: "output", hostAnchorSeconds: null, discontinuityGeneration: 1 });
   expect(output.observeClock()!.uncertaintySeconds).toBeGreaterThan(0.01);
+  // Context time holds at zero until the first sample leaves the device, so that moment is not an anchor.
+  Object.assign(h.context, { getOutputTimestamp: () => ({ contextTime: 0, performanceTime: 4_100 }) });
+  expect(output.observeClock()).toMatchObject({ samplePosition: 0, hostAnchorSeconds: null });
   Object.assign(h.context, { getOutputTimestamp: () => ({ contextTime: 0.125, performanceTime: 4_250 }) });
   expect(output.observeClock()).toMatchObject({ samplePosition: 6000, hostAnchorSeconds: 4.25 });
   output.dispose();
