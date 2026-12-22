@@ -68,7 +68,7 @@ The server writes only MCP protocol messages to stdout; configuration and startu
 
 ## Tool reference
 
-Every successful call returns the result twice: as JSON text and as the same object in MCP `structuredContent`. A failure returns `isError: true` with a text explanation. Paths in findings and lists of created files are relative to the project, while SDK locations and the project root are absolute.
+Every successful call returns the result twice: as JSON text and as the same object in MCP `structuredContent`. A failure returns `isError: true` with a text explanation. An argument the tool doesn't have, such as a misspelt name, is a failure too. Paths in findings and lists of created files are relative to the project, while SDK locations and the project root are absolute.
 
 ### `inspect_project`
 
@@ -84,7 +84,7 @@ The Vite configuration is parsed **without running it**. Literal `synCloudOS({ a
 
 Input: `{ projectRoot?: string, entry?: string, query?: string, limit?: number, full?: boolean }` (`limit` defaults to 8, range 1 to 100).
 
-With neither `entry` nor `query`, output is `{ version, entries: string[] }`. Otherwise output is `{ version, symbols: [{ entry, entries, name, signature, outlined, jsDoc, file, line, score, appkitCounterpart?, usage?, galleryExample? }], retired?, concept?, docs: [{ file, heading, text, truncated, score }] }`.
+With neither `entry` nor `query`, output is `{ version, entries: string[] }`. Otherwise output is `{ version, symbols: [{ entry, entries, name, signature, outlined, jsDoc, file, line, score, appkitCounterpart?, usage?, galleryExample? }], retired?, concept?, guidelines?, docs: [{ file, heading, text, truncated, score }] }`.
 
 Use entry names such as `sdk`, `nse` or `fx/animation`. An entry without a query lists its exports. A query fuzzy-matches exported names, follows re-exports, and returns signatures, their JSDoc and relevant sections of the installed framework docs. A query with no confident match returns no symbols instead of inventing one. Each symbol appears once: `entries` lists every package entry that exports it and `entry` is the one to import from. A class or interface longer than about 1,200 characters comes back as an outline, its header and public member signatures without bodies, with `outlined: true`; pass `full: true` for complete declarations. At most three documentation sections are returned, each capped at 1,500 characters with `truncated: true` when cut; read the named `file` for the rest.
 
@@ -98,7 +98,7 @@ Ask it about design in plain English too, such as `"phone layout"`, `"spacing"`,
 
 Input: `{ projectRoot?: string, appsDirectory?: string, preferencesDirectory?: string, widgetsDirectory?: string, integrationsDirectory?: string, webspringEntry?: string | false, application?: string, limit?: number, typescript?: boolean, idioms?: boolean, launch?: boolean, browserLaunch?: boolean }` (`limit` defaults to 50; `typescript`, `idioms` and `launch` default to `true`; `browserLaunch` defaults to `false`).
 
-Output: `{ ok: boolean, idiomatic, summary: { errors, warnings, shown, byRule, elsewhere? }, findings: [{ file, line, column?, rule, severity?, message }], bundles: [{ directory, kind, bundleIdentifier, manifest, ok, error? }], typescript: { ran, exitCode, projects }, launch: { ran, entry?, reason?, limits? }, browserLaunch: { ran, entry?, viewports?, reason? }, host: { status: "checked" | "unresolved" | "not-found", reason?, file?, line?, application?: { bundleIdentifier, frame } | null, authentication? }, idiomatic: boolean | null, idiomAudit: { applications: [...], stylesheets: {...}, errors, warnings, idiomatic, optOuts, rendererExemptions } | null }`. `ok` is false if there's any error, including idiom findings with `severity: "error"`; warnings alone don't fail validation. `idiomatic` is false if there's an idiom finding of either severity, and `null` when the audit is skipped.
+Output: `{ ok: boolean, summary: { errors, warnings, shown, byRule, elsewhere? }, findings: [{ file, line, column?, rule, severity?, message }], bundles: [{ directory, kind, bundleIdentifier, manifest, ok, error? }], typescript: { ran, exitCode, projects }, launch: { ran, entry?, reason?, limits? }, browserLaunch: { ran, entry?, viewports?, reason? }, host: { status: "checked" | "unresolved" | "not-found", reason?, file?, line?, application?: { bundleIdentifier, frame } | null, authentication? }, idiomatic: boolean | null, idiomAudit: { applications: [...], stylesheets: {...}, errors, warnings, idiomatic, optOuts, rendererExemptions } | null }`. `ok` is false if there's any error, including idiom findings with `severity: "error"`; warnings alone don't fail validation. `idiomatic` is false if there's an idiom finding of either severity, and `null` when the audit is skipped.
 
 `summary` counts every finding, by rule too, and `findings` lists up to `limit` of them with errors first. In a project with several applications, pass `application` (a bundle identifier, display name or folder) to check one: `ok`, `idiomatic` and `findings` then cover that application and any launch failure, and `summary.elsewhere` counts what the rest of the project has.
 
