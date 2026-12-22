@@ -250,49 +250,55 @@ test("object pointer preview cancels without history, commits once, and refuses 
   await page.getByTestId("undo").click();
 });
 
-test("public host saves memory native data and reacquires durable scoped image bytes in a fresh runtime", async ({ page }) => {
-  await page.evaluate(() => window.customTextSurface!.startFreshHost());
-  await expect.poll(() => page.evaluate(() => window.customTextSurface!.getSnapshot().geometryReady)).toBe(true);
-  await page.evaluate(() => window.customTextSurface!.insertImage());
-  const firstAsset = await page.evaluate(() => window.customTextSurface!.assetReceipt()); expect(firstAsset).not.toBeNull();
-  const assetReferences = (await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!)).model.assets;
-  expect(firstAsset).toMatchObject({ active: true, assetDurability: "durable", width: 2, height: 2 });
-  await expect.poll(() => page.getByTestId("undo").boundingBox().then(rect => rect?.width ?? 0)).toBeGreaterThanOrEqual(40);
-  expect(await page.locator(".webspring-apps-container").evaluate(element => getComputedStyle(element).position)).toBe("fixed");
-  expect(await page.locator(".webspring-app-view-frame").evaluate(element => getComputedStyle(element).position)).toBe("absolute");
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  // Fresh real-host controls must remain reachable, including native asset history.
-  await page.getByTestId("undo").click();
-  expect((await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!)).model.assets).toEqual([]);
-  await page.getByTestId("redo").click();
-  expect((await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!)).model.assets).toEqual(assetReferences);
-  await page.getByTestId("object-preview").click();
-  const refusals = await page.evaluate(async () => {
-    const api = window.customTextSurface!;
-    const save = await api.saveNative().then(() => null, error => String(error));
-    const pdf = await api.exportPDF().then(() => null, error => String(error));
-    return { save, pdf };
+test.describe("fresh host", () => {
+  // Playwright 1.61's Linux WebKit sometimes loses its network process while this test swaps hosts, which fails
+  // whatever request is in flight. One retry covers the browser crash; Playwright still reports the test as flaky.
+  test.describe.configure({ retries: 1 });
+
+  test("public host saves memory native data and reacquires durable scoped image bytes in a fresh runtime", async ({ page }) => {
+    await page.evaluate(() => window.customTextSurface!.startFreshHost());
+    await expect.poll(() => page.evaluate(() => window.customTextSurface!.getSnapshot().geometryReady)).toBe(true);
+    await page.evaluate(() => window.customTextSurface!.insertImage());
+    const firstAsset = await page.evaluate(() => window.customTextSurface!.assetReceipt()); expect(firstAsset).not.toBeNull();
+    const assetReferences = (await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!)).model.assets;
+    expect(firstAsset).toMatchObject({ active: true, assetDurability: "durable", width: 2, height: 2 });
+    await expect.poll(() => page.getByTestId("undo").boundingBox().then(rect => rect?.width ?? 0)).toBeGreaterThanOrEqual(40);
+    expect(await page.locator(".webspring-apps-container").evaluate(element => getComputedStyle(element).position)).toBe("fixed");
+    expect(await page.locator(".webspring-app-view-frame").evaluate(element => getComputedStyle(element).position)).toBe("absolute");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    // Fresh real-host controls must remain reachable, including native asset history.
+    await page.getByTestId("undo").click();
+    expect((await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!)).model.assets).toEqual([]);
+    await page.getByTestId("redo").click();
+    expect((await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!)).model.assets).toEqual(assetReferences);
+    await page.getByTestId("object-preview").click();
+    const refusals = await page.evaluate(async () => {
+      const api = window.customTextSurface!;
+      const save = await api.saveNative().then(() => null, error => String(error));
+      const pdf = await api.exportPDF().then(() => null, error => String(error));
+      return { save, pdf };
+    });
+    expect(refusals.save).toMatch(/object|editing|settle|preview/i);
+    expect(refusals.pdf).toMatch(/Output refused: Commit or cancel the object preview/);
+    await page.getByTestId("object-cancel").click();
+    await page.getByTestId("object-preview").click(); await page.getByTestId("object-commit").click();
+    const saved = await page.evaluate(() => window.customTextSurface!.saveNative()); expect(saved.state).toBe("clean");
+    const record = await page.evaluate(() => window.customNativeRecord!);
+    expect(record.content).toEqual(saved.model); expect(record.version).toEqual(saved.currentVersion);
+    const manifest = JSON.parse(record.metadata["syncloudos.document.assets.v1"]); expect(manifest.assets).toEqual(saved.model.assets);
+    await page.evaluate(() => window.customTextSurface!.startFreshHost(true));
+    await expect.poll(() => page.evaluate(() => window.customTextSurface!.getSnapshot().geometryReady)).toBe(true);
+    const reopened = await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!);
+    const freshAsset = await page.evaluate(() => window.customTextSurface!.assetReceipt()!);
+    expect(reopened.id).not.toBe(saved.id); expect(reopened.model).toEqual(saved.model); expect(reopened.currentVersion).toEqual(saved.currentVersion);
+    expect(freshAsset.bytes).toEqual(firstAsset!.bytes); expect(freshAsset.descriptor.leaseId).not.toBe(firstAsset!.descriptor.leaseId);
+    expect(await page.evaluate(lease => window.customTextSurface!.isAssetLeaseActive(lease), firstAsset!.descriptor)).toBe(false);
+    expect(await page.evaluate(() => window.customTextSurface!.exportPDF())).toMatchObject({ revision: reopened.dirtyRevision });
+    const host = await page.evaluate(() => window.customHostReceipt!);
+    expect(host).toMatchObject({ nativeDurability: "memory", assetDurability: "durable", crossStoreAtomicity: false, fullPageReload: false, hostsMounted: 2, storesCreated: 2, storesDisposed: 1 });
+    expect(new Set(host.runtimeIds).size).toBe(2);
+    expect(host.previousLease).toEqual({ leaseId: firstAsset!.descriptor.leaseId, wasActive: true, revoked: true, rejectedByFreshHost: true });
+    await page.evaluate(() => window.customTextSurface!.dispose());
+    expect((await page.evaluate(() => window.customHostReceipt!)).storesDisposed).toBe(2);
   });
-  expect(refusals.save).toMatch(/object|editing|settle|preview/i);
-  expect(refusals.pdf).toMatch(/Output refused: Commit or cancel the object preview/);
-  await page.getByTestId("object-cancel").click();
-  await page.getByTestId("object-preview").click(); await page.getByTestId("object-commit").click();
-  const saved = await page.evaluate(() => window.customTextSurface!.saveNative()); expect(saved.state).toBe("clean");
-  const record = await page.evaluate(() => window.customNativeRecord!);
-  expect(record.content).toEqual(saved.model); expect(record.version).toEqual(saved.currentVersion);
-  const manifest = JSON.parse(record.metadata["syncloudos.document.assets.v1"]); expect(manifest.assets).toEqual(saved.model.assets);
-  await page.evaluate(() => window.customTextSurface!.startFreshHost(true));
-  await expect.poll(() => page.evaluate(() => window.customTextSurface!.getSnapshot().geometryReady)).toBe(true);
-  const reopened = await page.evaluate(() => window.customTextSurface!.nativeSnapshot()!);
-  const freshAsset = await page.evaluate(() => window.customTextSurface!.assetReceipt()!);
-  expect(reopened.id).not.toBe(saved.id); expect(reopened.model).toEqual(saved.model); expect(reopened.currentVersion).toEqual(saved.currentVersion);
-  expect(freshAsset.bytes).toEqual(firstAsset!.bytes); expect(freshAsset.descriptor.leaseId).not.toBe(firstAsset!.descriptor.leaseId);
-  expect(await page.evaluate(lease => window.customTextSurface!.isAssetLeaseActive(lease), firstAsset!.descriptor)).toBe(false);
-  expect(await page.evaluate(() => window.customTextSurface!.exportPDF())).toMatchObject({ revision: reopened.dirtyRevision });
-  const host = await page.evaluate(() => window.customHostReceipt!);
-  expect(host).toMatchObject({ nativeDurability: "memory", assetDurability: "durable", crossStoreAtomicity: false, fullPageReload: false, hostsMounted: 2, storesCreated: 2, storesDisposed: 1 });
-  expect(new Set(host.runtimeIds).size).toBe(2);
-  expect(host.previousLease).toEqual({ leaseId: firstAsset!.descriptor.leaseId, wasActive: true, revoked: true, rejectedByFreshHost: true });
-  await page.evaluate(() => window.customTextSurface!.dispose());
-  expect((await page.evaluate(() => window.customHostReceipt!)).storesDisposed).toBe(2);
 });
