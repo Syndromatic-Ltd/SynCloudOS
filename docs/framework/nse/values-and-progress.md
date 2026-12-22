@@ -70,7 +70,7 @@ Two buttons, an increment and a decrement, in a single control with `role="spinb
 | `contract` | `NSEStepperValueContract<T>` | none | For other value types, in place of the numeric props. It supplies `minimum`, `maximum`, `compare(a, b)`, `step(value, direction)` and optional `wraps`. |
 | `pageStep` | `number` | ten steps | The Page Up and Page Down increment, for numeric steppers. |
 | `formatValue` | `(value: T) => string` | none | The spoken text (`aria-valuetext`). |
-| `size` | `"regular" \| "small" \| "mini"` | `"regular"` | |
+| `size`, `controlSize` | `"regular" \| "small" \| "mini" \| "large"` | `"regular"` | `"large"` is a touch-sized horizontal stepper. `controlSize` is the AppKit name for `size`. |
 | `name`, `isEnabled`, `readOnly`, `undoManager` | | | |
 | `onValueChange` | `(value: T, phase) => void` | required | |
 
@@ -160,6 +160,21 @@ As a pop-up button, `NSEPopUpButton` shows the selected item and opens a list of
 | `overlay`, `parentResponderId`, `presentation` | | | Where the list belongs in the overlay and responder hierarchy. With an overlay host these have working defaults. |
 
 Arrow Down and Arrow Up on the button open the list. Without an overlay host, a pop-up button falls back to the platform's native `<select>`; a pull-down button needs one and throws an error that says so.
+
+## NSEPickerView
+
+A wheel picker with one or more columns, from `@syndromatic/syncloudos/nse/controls`. Each entry in `components` has an `id`, an accessible `label`, its `rows` (strings or `{ label, value, isEnabled }` objects) and an optional `unit`, `width` and `alignment`. Control it with `selectedRows`, or start it with `defaultSelectedRows`. A single column can take a numeric `binding`.
+
+```tsx
+<NSEPickerView
+  aria-label="Duration"
+  components={[{ id: "minutes", label: "Minutes", unit: "min", rows: ["5", "10", "15", "20"] }]}
+  defaultSelectedRows={[1]}
+  onSelectRow={(row, component) => choose(component, row)}
+/>
+```
+
+`onSelectionChange` reports every column's selected row. `rowHeight` defaults to 40 px and `visibleRows` to 5. A ref (`NSEPickerViewHandle`) offers `selectRow` and `selectedRow`.
 
 ## Progress
 

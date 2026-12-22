@@ -29,7 +29,9 @@ import { NSEButton, NSESwitch } from "@syndromatic/syncloudos/nse";
 | --- | --- | --- | --- |
 | `title` | `ReactNode` | none | The button's text. For an `imageOnly` button, it's the name read to assistive technology. |
 | `buttonType` | `"momentaryPushIn" \| "pushOnPushOff" \| "toggle" \| "switch"` | `"momentaryPushIn"` | How the button behaves. A momentary button highlights while pressed and sends its action. `pushOnPushOff` and `toggle` show their `state` and alternate it on each click. `switch` is a checkbox. |
-| `bezelStyle` | `"rounded" \| "texturedRounded" \| "disclosure"` | `"rounded"` | The shape. `rounded` is the push button, `texturedRounded` the toolbar and inspector button, and `disclosure` the triangle that shows and hides a section (use it with `pushOnPushOff`). |
+| `isBordered` | `boolean` | `true` | `false` draws a borderless button at container height. |
+| `alignment` | `"natural" \| "left" \| "centre" \| "center" \| "right" \| "justified"` | none | Aligns the title and image. `"justified"` puts the title at the leading edge and the image at the trailing edge. |
+| `bezelStyle` | `"rounded" \| "texturedRounded" \| "disclosure" \| "inline"` | `"rounded"` | The shape. `rounded` is the push button, `texturedRounded` the toolbar and inspector button, and `disclosure` the triangle that shows and hides a section (use it with `pushOnPushOff`). `inline` is borderless. |
 | `bezelColour`, `contentTintColour` | CSS colour | the theme's | One colour for the bezel, and one for the title and any template image. |
 | `image` | `NSEImage \| ReactNode` | none | A named image (see [Named template images](../named-images.md)), an image URL or a drawn element. Template images take the content colour. |
 | `imagePosition` | `"noImage" \| "imageOnly" \| "imageLeading" \| "imageTrailing"` | `imageLeading` with an image, otherwise `noImage` | Where the image sits against the title. |

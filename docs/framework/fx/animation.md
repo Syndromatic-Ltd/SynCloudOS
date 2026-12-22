@@ -34,11 +34,11 @@ import { AFXBasicAnimation, AFXAnimation } from "@syndromatic/syncloudos/fx/anim
 
 | Area | Symbols |
 | --- | --- |
-| Animations | `AFXAnimation`, `AFXAnimationOptions`, `AFXBasicAnimation`, `AFXKeyframeAnimation`, `AFXSpringAnimation`, `AFXAnimationGroup`, `AFXSampledAnimation`, `AFXAnimationExecutor` |
+| Animations | `AFXAnimation`, `AFXAnimationOptions`, `AFXBasicAnimation`, `AFXKeyframeAnimation`, `AFXSpringAnimation`, `AFXSpringValue`, `AFXAnimationGroup`, `AFXSampledAnimation`, `AFXAnimationExecutor` |
 | Timing | `AFXTimingFunction`, `AFXAnimationTiming`, `AFXAnimationFill`, `AFXReducedMotionPolicy` |
 | Values and results | `AFXAnimationKeyPath`, `AFXAnimationScalar`, `AFXPropertyAnimation`, `AFXAnimationDefinition`, `AFXAnimationHandle`, `AFXAnimationSettlement`, `AFXAnimationSettlementState` |
 | Transactions and actions | `AFXTransaction`, `AFXAnimatableTarget`, `AFXTransactionOptions`, `AFXTransactionActionContext`, `AFXLayerAction`, `AFXLayerActionKey`, `AFXLayerActionMap`, `normaliseAFXLayerAction`, `normaliseAFXLayerActions` |
-| Layers | `AFXLayer`, `AFXShapeLayer`, `AFXGradientLayer`, `AFXTextLayer`, `AFXReplicatorLayer`, `AFXEmitterLayer`, `AFXParticleLayer`, `AFXTiledLayer` and their supporting types |
+| Layers | `AFXLayer`, `AFXShapeLayer`, `AFXGradientLayer`, `AFXTextLayer`, `AFXTransformLayer`, `AFXReplicatorLayer`, `AFXEmitterLayer`, `AFXParticleLayer`, `AFXTiledLayer` and their supporting types |
 | Geometry | `AFXTransform3D`, `AFXPoint3D`, `AFXSingularTransformError` |
 | Rendering | `AFXRenderer`, `AFXRendererViewport` |
 
@@ -59,9 +59,6 @@ An animation targets one property of one target, named by an `AFXAnimationKeyPat
 | `"scrollPosition"` | `{ x, y }` | For scrolling views. |
 | `"path"` | A `GFXPath` | `AFXShapeLayer` only. Both paths need the same commands. See [Layers](animation/layers.md). |
 | `"gradient"` | A `GFXGradient` | `AFXGradientLayer` only. Both gradients need the same kind, units and number of stops. |
-| `"path"` | A `GFXPath` | Shape layers only. Both paths need the same number and kinds of commands. |
-| `"gradient"` | A `GFXGradient` | Gradient layers only. Both gradients need the same number of stops, geometry kind and units. |
-| `"filter"`, `"height"` | CSS strings | Element animation definitions only. Layers reject them. |
 
 Which key paths an animation may use depends on the surface that plays it. A layer bound to a page element animates `"frame"`, `"opacity"`, `"transform"`, `"backgroundColour"`, `"boxShadow"` and `"scrollPosition"`, plus `"path"` on a shape layer and `"gradient"` on a gradient layer. A layer that a renderer owns animates `"frame"`, `"opacity"`, `"transform"` and `"sublayerTransform"`. `"filter"` and `"height"` appear only in the definitions that the client's `animate` method plays on page elements, and `AFXBasicAnimation` rejects them with `TypeError`. A layer rejects a key path its surface does not support with an `Error`.
 
@@ -229,6 +226,20 @@ const drop = new AFXSpringAnimation({
 export const settles = drop.settlingDuration; // seconds until the motion is imperceptible
 export const redirected = drop.retarget({ x: 0, y: -30, width: 200, height: 120 }); // continue from the visible position
 ```
+
+### `AFXSpringValue`
+
+One number driven by a damped spring that you step yourself, for gestures and per-frame drawing where no layer is involved.
+
+```ts
+import { AFXSpringValue } from "@syndromatic/syncloudos/fx/animation";
+
+const spring = new AFXSpringValue({ value: 0, target: 1, perceptualDuration: 0.4, bounce: 0.2 });
+spring.step(1 / 60); // true while still moving
+export const position = spring.value;
+```
+
+Tune it with `perceptualDuration` (0.07 to 10 seconds) and `bounce` (between -1 and 1), or with `mass`, `stiffness` and `damping`, but not both. `setTarget` keeps the current value and velocity, `setValue` places the value directly, `setParameters` retunes it, `settle` jumps to the target and `atRest` reports whether it has stopped. The trajectory is the same at any frame rate.
 
 ## Groups and handles
 

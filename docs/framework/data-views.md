@@ -81,7 +81,8 @@ Table features:
 - Set `editable` on a column and supply an `editor` to edit in place. `onEditCommit` receives the change.
 - Selection reports through `onSelectionChange`, and `onDoubleAction` fires when a row is activated.
 - Drag and drop works through `dragBinding`, `onValidateDrop` and `onAcceptDrop`. See [drag and pasteboard](drag-and-pasteboard.md).
-- The rows scroll inside a viewport 460 px tall by default. Set `viewportBlockSize` to a height in pixels, or to `"fill"` to take the container's height and follow it as it resizes. Use `"fill"` for a table that fills a pane, such as a source list between a pane header and footer.
+- The rows scroll inside a viewport 460 px tall by default. Set `viewportBlockSize` to a height in pixels, or to `"fill"` to take the container's height and follow it as it resizes. Use `"fill"` for a table that fills a pane, such as a source list between a pane header and footer, or `"content"` to show every row without an inner scroller.
+- `rowMenu` gives each row a menu, `trailingSwipeActions` reveals actions on a swipe, and `reorderable` with `onMove(fromIndex, toIndex)` lets the user drag rows or move them with Alt+Up and Alt+Down.
 
 ## View states
 
@@ -135,6 +136,7 @@ const showcase = createCoverFlowCollectionLayout({ isWrapped: true });
 | `cameraPitch` | `0.335` | How far the camera looks down on the items, in radians. `0` is a level camera. |
 | `itemAspectRatio` | `16 / 10` | Every item's width over its height; pictures are cropped to it. |
 | `itemHeightFraction` | `0.62` | The selected item's height as a fraction of the view's height. |
+| `itemWidthFraction` | `0.5` | The widest the selected item may be, as a fraction of the view's width. A narrow view shrinks the item to this. |
 | `itemCentreFraction` | `0.47` | Where the selected item's centre sits, from the top of the view. |
 | `isWrapped` | `false` | The items form an endless ring. |
 | `visibleItemsEachSide` | `4` | Items at full opacity on each side before the fan fades out. |
@@ -155,7 +157,7 @@ A list is a single-column `NSETableView` with `headerHidden`. The table draws on
 
 ```tsx
 import { useEffect } from "react";
-import { NSETableCellView, NSETableView, useNSEArrayController } from "@syndromatic/syncloudos/nse";
+import { NSETableCellView, NSETableView, useNSEArrayController, type NSETableColumn } from "@syndromatic/syncloudos/nse";
 
 interface Reminder {
   readonly id: string;
@@ -163,9 +165,9 @@ interface Reminder {
   readonly due: string;
 }
 
-const columns = [{
-  id: "name", title: "Name", value: (item: Reminder) => item.title, width: { min: 120, ideal: 320, max: 2000 },
-  render: (_value: string, item: Reminder) => <NSETableCellView primary={item.title} secondary={item.due} />,
+const columns: readonly NSETableColumn<Reminder, string, unknown>[] = [{
+  id: "name", title: "Name", value: (item) => item.title, width: { min: 120, ideal: 320, max: 2000 },
+  render: (_value, item) => <NSETableCellView primary={item.title} secondary={item.due} />,
 }];
 
 export function Reminders({ reminders }: { readonly reminders: readonly Reminder[] }) {

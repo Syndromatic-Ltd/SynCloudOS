@@ -110,6 +110,7 @@ Some components live only in focused entries: `NSEDrawer` in `nse/controls`, `NS
 | `NSESlider` | A slider: linear (horizontal or vertical, with ticks and detents) or circular (`sliderType`). |
 | `NSEStepper` | Increment and decrement, with hold to repeat, bounds and wrapping. |
 | `NSELevelIndicator` | Continuous, discrete, capacity and rating indicators with warning and critical thresholds. |
+| `NSEPickerView` | A wheel picker with one or more columns. See [NSEPickerView](nse/values-and-progress.md#nsepickerview). |
 | `NSESegmentedControl` | Momentary, select-one and select-any segments in the rounded, capsule and textured styles, with overflow handling. One-of-many choices and tab strips are segmented controls, and so is a joined row of tool buttons (`segmentStyle: "texturedRounded"`, momentary); a lone tool button is an `NSEButton` with the `texturedRounded` bezel. `className` styles the root, `haptic` sets each segment's haptic and an item's `toolTip` sets that segment's tooltip. |
 | `NSEProgressIndicator` | A determinate or indeterminate bar, or a spinning indicator. |
 
@@ -128,6 +129,7 @@ Some components live only in focused entries: `NSEDrawer` in `nse/controls`, `NS
 | `NSEStackView`, `NSEStackItem` | Views in a row or a column, with distribution, alignment, spacing and visibility priorities. Views below `mustHold` that no longer fit detach into an overflow menu, in priority order, and stay reachable from the keyboard. See [Stacks and grids](nse/stacks-and-grids.md). |
 | `NSEGridView`, `NSEGridRow` | Views in rows and columns. A trailing label column and a fill column make a form. |
 | `NSEBox` | Titled boxes, separators, and custom boxes with `fillColour`, `borderColour`, `borderWidth`, `cornerRadius`, `contentViewMargins`, `isTransparent` and `shadow`. See [Boxes and shadows](nse/boxes-and-shadows.md). |
+| `GroupedRows`, `GroupedRow` | A grouped list box with shared row bevels. A row has `leading`, `trailing`, `meta` and `selected`. The group takes a `title` and a `footer`, and collapses with `expanded` and `onToggle`. |
 | `NSESplitView` | Two resizable panes, a sidebar beside the main view. |
 | `NSEScrollView`, `NSEClipView` | Scrolling with momentum and rubber banding. |
 | `NSETabView`, `NSETabViewController` | Tabbed content and owned child view controllers; fixed or `sidebarAdaptable` placement. |
@@ -179,6 +181,7 @@ On a desktop (a fine pointer that can hover), choosing an item in any menu or po
 | `NSEImageView` | Displays an image fitted to the view or at natural size (`imageScaling`). A carousel is an `NSEPageController` of image views; to crop, use ImageFX's `IFXImageView`. |
 | `NSEView` | `draw(dirtyRect, context)` records GraphicsFX content at the view’s measured bounds; `layerContentsPlacement` places its layer contents. Also carries `menu`, `toolTip` and `appearance`. |
 | `snapshotNSEView` | Draws a view your app owns into a PNG data URL, for a version card, a drag image or a thumbnail. Canvas content is left out. |
+| `copyNSEView` | A still DOM copy of a live view, with its canvases' pixels, shown with `mountNSEViewCopy`. It is quicker than a PNG snapshot, and `exclude` leaves parts out. |
 | `NSEShadow` | `shadowColour`, `shadowOffset` and `shadowBlurRadius`, set as `shadow` on a view or box. Smooth corners are `cornerRadius` and `cornerCurve: "continuous"` on views and AnimationFX layers; material renderers are internal to the theme. |
 
 ## Navigation controllers

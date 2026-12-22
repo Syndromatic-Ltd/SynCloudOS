@@ -20,7 +20,7 @@ Native view controllers start from `view.layer` and add layers constructed with 
 | --- | --- | --- |
 | Content kinds | image, shape, gradient, text, emitter, tiled | video, image, emitter |
 | Animatable key paths | `frame`, `opacity`, `transform`, `backgroundColour`, `boxShadow`, `scrollPosition`, plus `path` and `gradient` on shape and gradient layers | `frame`, `opacity`, `transform`, `sublayerTransform` |
-| Layer classes | every class | `AFXLayer`, `AFXReplicatorLayer`, `AFXParticleLayer` |
+| Layer classes | every class | `AFXLayer`, `AFXTransformLayer`, `AFXReplicatorLayer`, `AFXParticleLayer` |
 | Draws through | the element's CSS and inline SVG | a canvas (WebGL 2, with a 2D canvas fallback) |
 
 Bind shape, gradient, text and tiled layers to elements. Use a renderer for large sets of moving sprites, video and particles.

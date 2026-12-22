@@ -36,7 +36,7 @@ The framework source includes `createNSETabSelectionRestoration({ key })`, which
 
 A window's root view controller can receive its window controller without a constructor factory:
 
-```ts
+```tsx
 class ReaderViewController extends NSEViewController {
   constructor(readonly readerWindow: ReaderWindowController) { super(); }
   renderView() { return <ReaderContent controller={this} />; }

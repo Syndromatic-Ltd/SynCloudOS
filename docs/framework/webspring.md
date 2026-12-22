@@ -232,6 +232,7 @@ export default class ExampleSite extends WSApplication {
 - `renderView()` (or `static view`) draws the view once the load has succeeded, reading `this.data`. A view that throws shows the error state; the rest of the Board is untouched.
 - `static whenEmpty` is `"hide"` (the widget disappears, and so does the shelf if every widget is hidden) or `{ message }` (the message shows in its place). Empty means an empty array, `null` or `undefined`; overriding `isEmpty(data)` replaces that rule.
 - The framework draws the other states. While loading it shows a placeholder, and a rejected load shows an error with Retry. A load that hasn't settled after `static timeout` milliseconds (10,000 by default) is aborted and shows a timeout error with Retry, so a widget can never be stuck loading.
+- `navigate(route)` opens a declared route from the widget. Use it instead of setting `location`, after calling `preventDefault()` on a link.
 - `static title` is a string, or `{ key, fallback }` looked up in the app's strings. `static icon` is a resource path, resolved through the shell's resources.
 
 The endpoint behind `load` decides what is public. Filter drafts, future dated items and deleted records there.

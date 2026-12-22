@@ -35,24 +35,6 @@ The schema rejects unknown keys, so a misspelt field name shows up as a validati
 
 Manifests and public displays keep the identifier's declared case. Registry lookups, `SCOS.open`, duplicate detection and storage keys ignore case, so `com.example.Notes` and `COM.EXAMPLE.notes` are the same identity and can't both be registered. The `.app` folder gives the bundle its name, not its identity.
 
-### Migration from the previous identity fields
-
-| Before | After |
-| --- | --- |
-| Manifest `id` and `runtime.bundleId` | One required top-level `bundleIdentifier`; remove both old fields |
-| Manifest `title` | Required `displayName` |
-| `SynWareManifestOverrides` | `SynWareInfo` |
-| Optional or identity-less `Info.ts` | Required `Info.ts` with explicit identity and version |
-| Version inherited from the project package | Explicit app `version` |
-| `SCOS.app.id` / `.title`, catalogue `id` / `title` | `bundleIdentifier` / `displayName` |
-| `application: { id }` | `application: { bundleIdentifier }` |
-| Runtime `AppInfo.id` / `.bundleId`, `AppManager.id` / `.appId` | `bundleIdentifier` |
-| Runtime `AppInfo.about.version` | Required top-level `AppInfo.version` |
-| `SCOS.open("notes")` | `SCOS.open("com.example.notes")` or `SCOS.open("/notes")` |
-| Old app persistence keys and Webspring layout v4 | Reset app storage under the new identity; Webspring layout v5 (`webspring.layout.v5`) |
-
-This is a clean cutover. Saved data is reset, not migrated, and the old IDs have no aliases or compatibility shims. Window, document, command, folder, pane and widget IDs, and window and command titles, don't change.
-
 ## Routes and presentations
 
 | Field | Type | Notes |

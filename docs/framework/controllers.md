@@ -247,7 +247,7 @@ For simple settings, `useSCOS().persistence` (or the `@preference` decorator) ne
 
 ## Navigation view controllers
 
-`NSETabViewController` owns `NSETabViewItem`s and their child view controllers. Select with `selectedTabViewItemIndex` or `selectTabViewItem(identifier)`, and override `shouldSelect`, `willSelect` and `didSelect` to take part. `segmentedControlOnTop`, `segmentedControlOnBottom`, `toolbar` and `unspecified` are fixed tab styles. `sidebarAdaptable` chooses a sidebar, bottom tabs or a rail (in short landscape layouts) from the trait collection and the space the view actually has. The standard About window uses fixed bottom tabs. Restoration stores the selected identifier, so renaming or translating a tab doesn't affect it.
+`NSETabViewController` owns `NSETabViewItem`s and their child view controllers. Select with `selectedTabViewItemIndex` or `selectTabViewItem(identifier)`, and override `shouldSelect`, `willSelect` and `didSelect` to take part. `tabTransition` animates a change of tab: `"none"` (the default), `"crossfade"` or `"slide"`. `segmentedControlOnTop`, `segmentedControlOnBottom`, `toolbar` and `unspecified` are fixed tab styles. `sidebarAdaptable` chooses a sidebar, bottom tabs or a rail (in short landscape layouts) from the trait collection and the space the view actually has. The standard About window uses fixed bottom tabs. Restoration stores the selected identifier, so renaming or translating a tab doesn't affect it.
 
 `NSESplitViewController` owns `NSESplitViewItem`s (`behavior`, `canCollapse`, `isCollapsed`, thickness constraints and holding priority). At a compact size it shows one item at a time: `compactItem` chooses which, and `showDetail(viewController)` moves to an existing detail. The theme draws the Back control, and going back returns focus to where it started. A subclass can override its static view for an app-specific look while the controller keeps managing traits, geometry and the compact selection.
 
@@ -259,7 +259,7 @@ Import `NSEPageController` and its options, snapshot, transition-style and spine
 
 `transitionStyle` is `"stackHistory"` (the default), `"horizontalStrip"` or `"pageCurl"`. `stackHistory` keeps a drill-in history: navigating forward to an object drops the history after the selected page and appends the object. `horizontalStrip` slides between adjacent pages. `pageCurl` prints the selected child controller's view on a turning sheet and reveals the next or previous page underneath; a drag from the leading or trailing edge, a horizontal swipe, or `navigateForward` and `navigateBack` turn the page.
 
-For `pageCurl`, `spineLocation: "min"` (the default) shows one page and `"mid"` shows two-page spreads.
+For `pageCurl`, `spineLocation: "min"` (the default) shows one page and `"mid"` shows two-page spreads. `curlStyle` is `"book"` (the default), which turns around a vertical spine, or `"notepad"`, which peels a single page diagonally off the top and lays it back in reverse. A notepad turns by swipe or button, not by dragging a corner.
 
 Override `identifierForObject`, `viewControllerForIdentifier` and `prepareViewController` to supply pages, and create children with `this.addChild(...)`. By default `prepareViewController` sets the child's `representedObject`. In `stackHistory` and `horizontalStrip`, pages with the same identifier reuse one child controller. In `pageCurl`, an identifier names the kind of page, and each arranged object keeps its own child, because several printed pages may need their `representedObject` and live view at once. Each live child view is mounted once; the repeated paper faces are inert copies.
 
@@ -267,9 +267,9 @@ The observable snapshot has `selectedIndex`, `count`, `turnProgress` (`0..1`) an
 
 Set `selectedIndex` to jump to a distant page without a turn, or call `setSelectedIndex(index, true)` to go there with the transition: in curl style one leaf turns straight to that page, past none of the pages between. Commands given while a leaf is turning aren't dropped: the leaf hurries, and the turns that follow run in order. In curl style, `navigateForwardToObject` accepts only the next arranged page (or spread) and rejects a distant or unarranged object. Navigation before the view loads completes immediately, since there's no sheet to animate.
 
-The curl renderer, its hook, geometry, presets and leaf types are internal, and the standalone `NSEPage` component and `NSE.Page` facade have been removed. The controller draws the curl with WebGL, falls back to CSS, and crossfades under reduced motion. See the [page implementation notes](../../src/NSE/Page/README.md) for the rendering model.
+The curl renderer and its geometry are internal. The controller draws the curl with WebGL 2. If a page can't be drawn that way, the turn completes at once, and reduced motion crossfades.
 
-See [source-list windows](nse/source-list-chrome.md) for outline groups, the host's rail seam and window bottom-bar accessories.
+See [source-list windows](nse/source-list-chrome.md) for outline groups, the window's sidebar rail and bottom-bar accessories.
 
 ## Where to go next
 

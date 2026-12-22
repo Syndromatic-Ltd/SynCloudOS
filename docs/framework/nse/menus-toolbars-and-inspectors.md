@@ -163,7 +163,7 @@ In a compact width the outermost split view shows one item at a time behind tabs
 
 ## What validation checks, and what it doesn't
 
-`syncloudos.validate` checks that the manifest is valid and that the code follows the [idiom rules](../developer-mcp/idiom-rules.md), such as no stray state hooks, no unmanaged lifecycles and theme colours instead of literals. It doesn't check how the interface is put together, so it can't tell you that:
+The Developer MCP `validate` tool checks that the manifest is valid and that the code follows the [idiom rules](../developer-mcp/idiom-rules.md), such as no stray state hooks, no unmanaged lifecycles and theme colours instead of literals. It doesn't check how the interface is put together, so it can't tell you that:
 
 - a pane boundary is fixed when it should be resizable;
 - a toolbar wraps instead of overflowing;

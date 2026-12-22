@@ -277,7 +277,7 @@ Category `stylize`. 24 filters.
 
 | Filter | Images | Parameters | What it does |
 | --- | --- | --- | --- |
-| `blendWithMask` | 3 | `channel?` ("luminance" | "alpha" | "red" | "blue") | Blends a foreground over a background through a mask. Inputs are foreground, background and mask. |
+| `blendWithMask` | 3 | `channel?` ("luminance" \| "alpha" \| "red" \| "blue") | Blends a foreground over a background through a mask. Inputs are foreground, background and mask. |
 | `bloom` | 1 | `intensity` (number, 0 to 4); `radius` (number, 0 to 1000) | Softens and glows the bright areas. |
 | `cannyEdgeDetector` | 1 | `gaussianSigma?` (number, 0 to 10, default 1.6); `perceptual?` (boolean, default false); `thresholdLow?` (number, 0 to 0.05, default 0.02); `thresholdHigh?` (number, 0.02 to 1, default 0.05); `hysteresisPasses?` (number, 0 to 20, default 1) | Detects thin edges with hysteresis thresholds. |
 | `comicEffect` | 1 | none | A comic-book look with outlines. |

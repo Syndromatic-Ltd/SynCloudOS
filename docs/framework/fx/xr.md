@@ -72,4 +72,4 @@ If the browser ends the session on its own, XRFX frees its slot, clears the curr
 
 ## Not included
 
-XRFX does not cover VR, face or body tracking, scene reconstruction, world maps, collaboration or persistent anchors, and it has not been accepted on native hardware. Older client and factory, capability and status, mode and reference-space, and browser-options APIs have been removed with no aliases; use the classes above or `useXR()`.
+XRFX does not cover VR, face or body tracking, scene reconstruction, world maps, collaboration or persistent anchors, and it has not been accepted on native hardware.

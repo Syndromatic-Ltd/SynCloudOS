@@ -31,7 +31,6 @@ Declaring `documentTypes` in `Info.ts` registers manifest metadata (file extensi
 import { defineIntegration } from "@syndromatic/syncloudos/webspring";
 
 export default defineIntegration({
-  id: "com.example.notes.documents",
   owners: ["com.example.notes"],
   applicationDocuments: {
     initialTypes: [
@@ -48,7 +47,7 @@ export default defineIntegration({
         create: (initialModel) => initialModel ?? { title: "Untitled", body: "" },
         read: (serialized) => serialized,
         write: (model) => model,
-        validate: (model) => Boolean(model && typeof model === "object"),
+        validate: (value): value is unknown => Boolean(value && typeof value === "object"),
       },
     ],
   },
@@ -56,6 +55,8 @@ export default defineIntegration({
 ```
 
 `synCloudOS()` discovers every `src/Integrations/*.integration.ts` file automatically and passes it to `mountSynCloudOS`. Without an integration registering the `DocumentType`, `openDocument` and `newDocument` reject with a `SecurityError` reporting that the document type is not provisioned for the application.
+
+`owners` lists the applications the integration extends, compared without regard to case. Only those applications receive what it provides, and listing one doesn't register its bundle. A build that selects none of them leaves the integration out.
 
 ## Models
 

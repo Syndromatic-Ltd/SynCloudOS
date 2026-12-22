@@ -16,7 +16,7 @@ import { AFXEmitterCell, AFXEmitterLayer, AFXReplicatorLayer } from "@syndromati
 | `AFXTiledLayer` | Very large content drawn in tiles on demand | An element (`bindTiledLayer`) |
 | `AFXRenderer` | Drawing a layer tree of images, video and particles to a canvas | A canvas (`createRenderer`) |
 
-Every class here is a subclass of `AFXLayer`, apart from the renderer, so it has all the geometry, appearance, sublayer and animation members from [Layers](layers.md). This page lists only what each class adds.
+Every class here is a subclass of `AFXLayer`, apart from `AFXEmitterCell` and the renderer, so each layer has all the geometry, appearance, sublayer and animation members from [Layers](layers.md). This page lists only what each class adds.
 
 ## AFXReplicatorLayer
 

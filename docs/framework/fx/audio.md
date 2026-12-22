@@ -613,7 +613,7 @@ export function VoiceMemo() {
     const active = recorder.current;
     if (!active) return;
     const recording = await active.stop();
-    setUrl(URL.createObjectURL(recording.data));
+    setUrl(URL.createObjectURL(new Blob([recording.data.bytes], { type: recording.mimeType })));
     setStatus(`Saved ${recording.elapsedRecordingTime.toFixed(1)} s`);
   }
 

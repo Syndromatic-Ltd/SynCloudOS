@@ -25,9 +25,9 @@ npm install /absolute/path/to/the-sdk-archive.tgz
 npm install --save-dev /absolute/path/to/the-mcp-archive.tgz
 ```
 
-Only the companion depends on `@modelcontextprotocol/sdk`, TypeScript, Zod and Ajv, so the browser SDK gains no MCP dependency. The SDK itself contains `docs/framework/`, `tooling/manifest.schema.json`, a generated `tooling/error-catalogue.json` and `tooling/build-receipt.json`. The receipt records the source commit and fingerprint, and the build manifest also records the archives' integrity. Once dependencies are installed, the tools need no network access.
+Only the companion depends on `@modelcontextprotocol/sdk` and Zod, so the SDK gains no MCP dependency. The SDK itself contains `docs/framework/`, `tooling/manifest.schema.json`, a generated `tooling/error-catalogue.json` and `tooling/build-receipt.json`. The receipt records the source commit and fingerprint, and the build manifest also records the archives' integrity. Once dependencies are installed, the tools need no network access.
 
-The companion package also ships its own `README.md` with the install, `--project` and client-configuration steps on this page. If `npm install` reports blocked install scripts for `esbuild`, see [Install in Getting started](getting-started.md#install).
+The companion package also ships its own `README.md` with the install, `--project` and client-configuration steps on this page.
 
 ## Configure a TOML-configured client
 

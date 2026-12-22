@@ -170,7 +170,7 @@ If the test needs durable drafts or conditional saves, allow the backing storage
 
 Documents saved through a document store adapter are owned by the system, and the codec's declared owners decide which applications can open them, so don't put an application ID on them. Kinds specific to one application, such as published notes, keep their own declared owner.
 
-The `install` callback receives a `SynWareTestDocumentInstallContext` with `documents`, `seed`, `environment` and `signal`, and finishes before the application launches or renders. `seed` can write only the kinds listed in `trustedDocumentKinds`, for the application's own bundle and for the owners named by `initialTypes[].creatingApplicationId`. List `application.document` explicitly to seed adapter documents.
+The `install` callback receives a `SynWareTestDocumentInstallContext` with `documents`, `seed`, `environment` and `signal`, and finishes before the application launches or renders. The context stops working if the host is disposed or the callback fails. `seed` can write only the kinds listed in `trustedDocumentKinds`, for the application's own bundle and for the owners named by `initialTypes[].creatingApplicationId`. List `application.document` explicitly to seed adapter documents.
 
 Seeding doesn't grant service access or skip the manifest's document types, codec validation or application policy. The default draft policy still needs `documentStore.drafts.read` and `documentStore.draft.write` before the application can read or save drafts, whatever the seed wrote.
 

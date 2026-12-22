@@ -477,7 +477,7 @@ Resources released early also give their budget back. Call `dispose()` or `close
 
 ## Working with the other frameworks
 
-- [AudioFX](audio.md) converts between sample counts and MediaFX time with `toMediaTime` and `fromMediaTime`,.
+- [AudioFX](audio.md) converts between sample counts and MediaFX time with `toMediaTime` and `fromMediaTime`.
 - [VideoFX](video.md) frames and encoded chunks carry `MEFXTime` timestamps and durations.
 
 Use one timebase as the shared clock for every output that should stay aligned, and derive per-stream timebases from it when a stream needs its own rate or offset.

@@ -497,7 +497,7 @@ new LUFXQueryPlanner()
 Both methods are synchronous and take a `LUFXQuery` or a `LUFXQueryDescriptor`.
 
 ```ts
-import { LUFXIndex, LUFXQueryPlanner } from "@syndromatic/syncloudos/fx/lumina";
+import { LUFXQueryPlanner } from "@syndromatic/syncloudos/fx/lumina";
 import type { LUFXIndexSession } from "@syndromatic/syncloudos/fx/lumina";
 
 export async function searchOffline(index: LUFXIndexSession, text: string) {
@@ -505,8 +505,6 @@ export async function searchOffline(index: LUFXIndexSession, text: string) {
   const planner = new LUFXQueryPlanner();
   return planner.execute(snapshot, { text, prefix: true }).results.map((entry) => entry.item.id);
 }
-
-export type Wrapped = LUFXIndex;
 ```
 
 ## The storage port

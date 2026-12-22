@@ -20,7 +20,9 @@ this.window.toolbarStyle = "expanded";
 this.window.subtitle = "";
 ```
 
-The theme draws each style. For a section description under the title, use an ordinary `NSETextField` label with `textColour="secondaryLabelColour"` in the scroll content. While compact adaptive tabs show their More list, the window displays the localised title "More"; `window.title` isn't changed, and your title returns when the list closes or the window leaves compact presentation.
+The theme draws each style. For a section description under the title, use an ordinary `NSETextField` label with `textColour="secondaryLabelColour"` in the scroll content.
+
+While compact adaptive tabs show their More list, the window displays the localised title "More"; `window.title` isn't changed, and your title returns when the list closes or the window leaves compact presentation.
 
 Title bar accessories use `NSETitlebarAccessoryViewController.layoutAttribute` (`leading`, `trailing` or `bottom`), `window.addTitlebarAccessoryViewController(controller)` and `window.removeTitlebarAccessoryViewController(index)`. The window owns and disposes its accessories. See [Title bars and accessories](nse/menus-toolbars-and-inspectors.md#the-title-bar-title-subtitle-and-accessories).
 
@@ -193,7 +195,7 @@ sheet.preferredContentSize = { width: 480, height: 0 };
 this.dismiss(sheet);   // or, inside the sheet, this.dismiss()
 ```
 
-The sheet slides down from the top of the window's content, below the title bar, toolbar and accessory row, and is drawn on the alert panel. While it is attached the rest of the window takes no input (the toolbar, accessories and content are inert), and the close button and Close command are refused. Actions go to the sheet first, then its presenter. Its `title`, if set, is drawn above it, and `preferredContentSize.width` sets its width (up to the window's width). Escape and clicking the backdrop call the sheet's `cancelOperation()` if it defines one, and otherwise dismiss it. The presenter owns its sheets: `dismiss` disposes the sheet, and disposing the presenter disposes its sheets too. `presentedViewControllers` and `presentingViewController` report the relationship.
+On a window at least 600 px wide, the sheet slides down from the top of the window's content, below the title bar, toolbar and accessory row, and is drawn on the alert panel. On a narrower one it is a stack sheet: it rises full width from the bottom over the scaled, dimmed window and can be dragged down to dismiss. To choose, set `sheetPresentationStyle` on the controller before presenting it: `"automatic"` (the default), `"attached"` or `"stack"`. While it is attached the rest of the window takes no input (the toolbar, accessories and content are inert), and the close button and Close command are refused. Actions go to the sheet first, then its presenter. Its `title`, if set, is drawn above it, and `preferredContentSize.width` sets its width (up to the window's width). Escape and clicking the backdrop call the sheet's `cancelOperation()` if it defines one, and otherwise dismiss it. The presenter owns its sheets: `dismiss` disposes the sheet, and disposing the presenter disposes its sheets too. `presentedViewControllers` and `presentingViewController` report the relationship.
 
 ### Modal windows
 

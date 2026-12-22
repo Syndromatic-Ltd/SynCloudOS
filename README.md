@@ -182,7 +182,7 @@ Start with [the framework guide index](docs/framework/README.md), which links ev
 | --- | --- |
 | [Getting started](docs/framework/getting-started.md) | Creating a project, mounting an app, or adding Webspring |
 | [Overview](docs/framework/overview.md) | Layers, shared conventions, and package entries |
-| [Beta.2 migration](docs/framework/migration-beta2.md) | Updating from beta.1 manifests, hooks, and component apps |
+| [Beta migration](docs/framework/migration.md) | Breaking changes from the previous beta |
 | [Applications](docs/framework/applications.md) and [Class authoring](docs/framework/cocoa-authoring.md) | `NSEApplication`, window/view controllers, bindings, and actions |
 | [SynWare SDK](docs/framework/synware-sdk.md) and [Manifest reference](docs/framework/synware-manifest.md) | Sessions, hooks, routing, services, and `Info.ts` |
 | [Commands, responders and undo](docs/framework/commands-responders-undo.md) | Responder chain, command validation, and undo |

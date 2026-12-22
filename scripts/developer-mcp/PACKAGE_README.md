@@ -1,6 +1,6 @@
 # SynCloudOS Developer MCP
 
-`@syndromatic/syncloudos-developer-mcp` is an offline Model Context Protocol server for AI coding agents. It reads the `@syndromatic/syncloudos` SDK installed in your project and offers project inspection, SDK lookup, validation, SynWare scaffolding and error explanations over stdio. It makes no network requests.
+`@syndromatic/syncloudos-developer-mcp` is an offline Model Context Protocol server for AI coding agents. It reads the `@syndromatic/syncloudos` SDK installed in your project and offers project inspection, SDK lookup, validation, SynWare and theme scaffolding, error explanations and live device sessions over stdio. It uses no online service.
 
 ## Install
 
@@ -63,7 +63,7 @@ Start from `scaffold`: it generates an `NSEApplication` subclass with an `NSEVie
 - Use NSE appearance values in light and dark. Atmo is the default, and custom themes are legitimate: a theme is a `.scostheme` bundle. `scaffold_theme` creates a complete bundle that draws through the public theme contract; `validate_theme` checks it and lists the parts it does not yet draw.
 - Use NSE controls rather than raw `<button>`, `<input>`, `<select>` and `<textarea>` controls or interactive lists built from `<table>`; static content tables are legitimate. Use documents rather than preferences for primary state, `managedTask` for asynchronous work, `this.fx.animation.manageDisplayLink` for Three.js, WebGL2 or WebGPU, and `NSEView.draw` for plots.
 
-`validate` reports definite misuse as `idiom.*` errors and heuristics as warnings. Errors make `ok` false; either severity makes `idiomatic` false. Findings name public replacements and exact imports. Reasoned `// syncloudos-allow <rule-id>: <reason>` comments apply to their own or the next line and are all listed in `idiomAudit.optOuts`. Renderer-owned subtrees/calls and ordinary APIs without equivalents are exempt; neighbouring HUD controls in the same file are still checked. Explicit overflow is a warning, so code samples and scroll-view document content do not fail validation. Read the installed `docs/framework/developer-mcp/idiom-rules.md` for the reconciliation and static-analysis limits.
+`validate` reports definite misuse as `idiom.*` errors and heuristics as warnings. Errors make `ok` false; either severity makes `idiomatic` false. Findings name public replacements and exact imports. Reasoned `// syncloudos-allow <rule-id>: <reason>` comments apply to their own or the next line and are all listed in `idiomAudit.optOuts`. Renderer-owned subtrees/calls and ordinary APIs without equivalents are exempt; neighbouring HUD controls in the same file are still checked. Explicit overflow is a warning, so code samples and scroll-view document content do not fail validation. Read the installed `docs/framework/developer-mcp/idiom-rules.md` for every rule and the limits of static analysis.
 
 ## Seeing it on a phone
 

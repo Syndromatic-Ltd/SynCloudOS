@@ -56,7 +56,6 @@
     "NSEAccessibilityNodeDescriptor": "NSAccessibilityElement",
     "NSEBackGestureCoordinator": "NSGestureRecognizer",
     "NSEBackGestureEntryOptions": "NSGestureRecognizer",
-    "NSEPageControllerCurlStyle": "NSPageController.TransitionStyle",
     "NSEScrollerHandle": "NSScroller"
   },
   "members": {
@@ -544,7 +543,7 @@
     "NSENavigationIcon": "NSTabViewItem.image",
     "NSENavigationIconPresentation": "NSTabViewItem.image",
     "NSENavigationPresentationState": {
-      "none": "Phase 7 removes this UIKit-shaped navigation API.",
+      "none": "A UIKit-shaped navigation state with no AppKit class. New code uses NSTabViewController.",
       "replacement": "NSTabViewController"
     },
     "NSENavigationRestorationDescriptor": "NSWindowRestoration",
@@ -571,8 +570,9 @@
       "none": "SynCloudOS object lifetimes. AppKit relies on reference counting and parent-child ownership instead."
     },
     "NSEPageController": "NSPageController",
+    "NSEPageControllerCurlStyle": "NSPageController.TransitionStyle",
     "NSEPageControllerSpineLocation": {
-      "none": "Owner-approved UIKit naming exception (decision 8, 2026-11-07): UIPageViewController.SpineLocation supplies min for a single page and mid for two-page spreads."
+      "none": "Named after UIPageViewController.SpineLocation, which AppKit has no equivalent of: min shows a single page and mid shows two-page spreads."
     },
     "NSEPageControllerTransitionStyle": "NSPageController.TransitionStyle",
     "NSEParagraphAttributes": "NSParagraphStyle",
@@ -761,7 +761,7 @@
     "NSEToolbarSizeMode": "NSToolbar.SizeMode",
     "NSETrackingEvent": "NSTrackingArea",
     "NSETraitCollection": {
-      "none": "AppKit spreads these traits over NSAppearance, NSWorkspace's accessibility display options and the window's size (D2)."
+      "none": "AppKit spreads these traits over NSAppearance, NSWorkspace's accessibility display options and the window's size."
     },
     "NSETransparency": "NSWorkspace.accessibilityDisplayShouldReduceTransparency",
     "NSETreeController": "NSTreeController",

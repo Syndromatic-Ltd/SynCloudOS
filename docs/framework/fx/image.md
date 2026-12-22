@@ -257,7 +257,7 @@ The interface a backend implements:
 | `render(image, destination, options?)` | Renders. |
 | `dispose()` | Releases the backend. |
 
-Graphs render on a browser worker by default. An explicit WebGPU backend accelerates a reviewed subset of operations, and every graph still has a portable path. Float sources keep their precision through the worker, and clipping to bytes happens at the byte render destination. `IFXBackendRenderOptions` has `signal` and `interpolation`.
+On the web, `createBrowserImageProcessingPipeline()` from `@syndromatic/syncloudos/browser` renders graphs on a worker. An explicit WebGPU backend accelerates a reviewed subset of operations, and every graph still has a portable path. Float sources keep their precision through the worker, and clipping to bytes happens at the byte render destination. `IFXBackendRenderOptions` has `signal` and `interpolation`.
 
 The browser entry's `BrowserImageProcessingWorker.renderEncoded(image, options)` returns `Promise<{ data: NSEData; metadata: IFXEncodedImageMetadata }>`. Options select `"image/png"` or `"image/webp"`, with optional `colourSpace: "srgb"`, `orientation: "up"`, `signal` and `interpolation`. The metadata carries the MIME type and dimensions; use `data.count` for the encoded size and `data.blob(metadata.mimeType)` for a native upload or download.
 

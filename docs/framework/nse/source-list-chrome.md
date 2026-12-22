@@ -4,7 +4,7 @@ A source-list window has a sidebar of sections beside a detail view, and adapts 
 
 Use an `NSESplitViewController` as the window's content view controller. The sidebar item can show an `NSEOutlineView` with `selectionHighlightStyle="sourceList"`. The split controller manages the sidebar's size and how the window looks when it's compact.
 
-```ts
+```tsx
 const split = new NSESplitViewController({ id: "catalogue" });
 split.addSplitViewItem(new NSESplitViewItem({
   identifier: "sections", behavior: "sidebar", viewController: sectionList,
@@ -22,7 +22,7 @@ The split view and the source-list frame share one sidebar width, including when
 
 `window.bottomBarAccessory` holds ordinary views in the window's bottom border, whose height you set separately with `setContentBorderThickness(56, "minY")`; only the bottom edge is drawn. This status area is separate from bottom navigation tabs. The window renders the accessory in your application's context, and it becomes inert with the rest of the window while a sheet is attached. Hide the border and accessory when your compact navigation uses the bottom edge.
 
-For switching between peer sections, use `NSETabViewController` with `tabStyle: "sidebarAdaptable"`. It puts the theme's tab control in a sidebar when the content is at least 768 px wide and below the content when it's narrower. In a short landscape space (at most 480 px high, with at least 360 px left for content), it becomes a 104 px vertical rail. The other styles, `segmentedControlOnTop`, `segmentedControlOnBottom`, `toolbar` and `unspecified`, stay where they are on every layout. Every item stays directly reachable; there's no overflow "More" list.
+For switching between peer sections, use `NSETabViewController` with `tabStyle: "sidebarAdaptable"`. It puts the theme's tab control in a sidebar when the content is at least 768 px wide and below the content when it's narrower. In a short landscape space (at most 480 px high, with at least 360 px left for content), it becomes a 104 px vertical rail. The other styles, `segmentedControlOnTop`, `segmentedControlOnBottom`, `toolbar` and `unspecified`, stay where they are on every layout. The sidebar lists every item. The bottom bar and rail have five slots, so with more than five items they show four and a "More" tab that lists the rest. The other styles show every item.
 
 An application with a richer outline can put a tab view controller inside an outer split. At regular sizes the outline does the navigating and the tab controller uses `unspecified`. In compact and rail layouts, the sidebar collapses and the same tab controller switches to `sidebarAdaptable`. Selection, mounted content and editor focus all survive the switch.
 

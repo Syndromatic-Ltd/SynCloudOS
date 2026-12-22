@@ -81,7 +81,7 @@ The shaped TextFX projection doesn't support lists, headings or paragraph spacin
 
 ```tsx
 const documents = SCOS.documents.workspaceDocuments;
-const owner = createSynWareNSETextOwner({ documents, documentId, flowId: "body", readContent: model => model.body, writeContent: (model, body) => ({ ...model, body }) });
+const owner = createSynWareNSETextOwner<PostModel>({ documents, documentId, flowId: "body", readContent: model => model.body, writeContent: (model, body) => ({ ...model, body }) });
 const session = new TextEditingSession({ id: "body-view", documentId, textOwner: owner, history: documents.getUndoManager(documentId) });
 const participant = bindSynWareNSETextEditingSession({ documents, documentId, session });
 // Dispose the participant, session and owner when the view goes away.

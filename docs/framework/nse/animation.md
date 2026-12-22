@@ -33,4 +33,14 @@ View controllers read `traitCollection.reducedMotion` and hear about changes in 
 
 The effects in `NSEViewController.TransitionOptions` (also exported as `NSEViewControllerTransitionOptions`) are `crossfade`, `slideUp`, `slideDown`, `slideLeft`, `slideRight`, `slideForward` and `slideBackward`. `slideForward` and `slideBackward` follow the writing direction. Pick one effect, optionally combined with `allowUserInteraction` using `|`; without it, the moving content ignores input during the transition. Reduced motion replaces the effect with a short crossfade. The completion handler runs once, and a transition that starts while another is running is refused.
 
+## Navigation transitions
+
+A function view that swaps pages in a hierarchy can use the system's push and pop motion, from `@syndromatic/syncloudos/nse`:
+
+- `useNSENavigationTransition(pageKey, directionFor)` returns the running transition and a `finish` function. `directionFor(from, to)` returns `"push"`, `"pop"` or `null` for no motion.
+- While a transition runs, render both the `from` and `to` panes. Spread `nseNavigationTransitionAttributes(transition)` on their container and `nseNavigationPaneAttributes(transition, key)` on each pane.
+- `useNSENavigationTransitionAnimation(transition, resolve, finish, reducedMotion)` animates the two elements that `resolve(key)` returns.
+
+`nseNavigationTransitionSpecs` returns the same tracks and timing if you drive the animation yourself.
+
 The framework's internal presence, layout and presentation helpers drive the system's own animations. They aren't a model for structuring your application.

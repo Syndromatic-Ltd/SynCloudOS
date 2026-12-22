@@ -96,7 +96,7 @@ export const TimelineView: ChronosphereViewComponent = ({ model, actions, render
 | Model field | Meaning |
 | --- | --- |
 | `subject`, `entries` | The subject and its history, newest first. |
-| `presentImage`, `foregroundImage`, `presentRect` | The captures and where the present sat, or null when the application captured none. |
+| `presentImage`, `foregroundImage`, `presentRect` | The captures and where the present sat, or null when the application captured none. A capture (`ChronosphereShot`) is an image URL or an `NSEViewCopy` from `copyNSEView`. Show a copy with `mountNSEViewCopy`. |
 | `labels` | The resolved words. |
 | `prepared` | Whatever the view's `prepare` returned. |
 

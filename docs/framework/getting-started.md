@@ -147,10 +147,6 @@ Importing `@syndromatic/syncloudos/browser` does not need a virtual module. To e
 
 Bundles supplied from outside the project still pass through the trusted-source allowlist. Applications discovered in the project receive their declared permissions without a first-party trusted-source table.
 
-### Updating an existing application
-
-Replace the manifest's `id` and `runtime.bundleId` with a single `bundleIdentifier`, the manifest `title` with `displayName`, and `SynWareManifestOverrides` with `SynWareInfo`. Add an explicit app `version`, and update public app metadata and `application: { bundleIdentifier }` selectors. Window titles and unrelated entity IDs don't change. Saved app data and Webspring layouts from the old identity are reset, not migrated, and the old names have no aliases. The [migration table](synware-manifest.md#migration-from-the-previous-identity-fields) lists every identity change.
-
 ## Check and measure
 
 The matching [Developer MCP companion](developer-mcp.md) provides `inspect_project`, `validate`, `lookup_sdk` and folder templates for the installed SDK. In the framework checkout, `npm run synware:create` and `npm run synware:validate` run `scripts/synware/create-synware.mjs` and `validate-synware.mjs`.

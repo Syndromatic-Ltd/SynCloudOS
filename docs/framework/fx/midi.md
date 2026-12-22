@@ -1,6 +1,6 @@
 # MIDIFX
 
-MIDIFX (`MIFX`) lets your app talk to MIDI keyboards, controllers and software instruments. It connects an application to MIDI hardware and software instruments, turns raw bytes into typed messages and back, speaks the Universal MIDI Packet (UMP) format of MIDI 2.0, converts MIDI 2.0 messages down to MIDI 1.0 without hiding what that costs, and sends events at precise times against a shared clock.
+MIDIFX (`MIFX`) lets your app talk to MIDI keyboards, controllers and software instruments. It turns raw bytes into typed messages and back, speaks the Universal MIDI Packet (UMP) format of MIDI 2.0, converts MIDI 2.0 messages down to MIDI 1.0 without hiding what that costs, and sends events at precise times against a shared clock.
 
 The framework separates three concerns.
 

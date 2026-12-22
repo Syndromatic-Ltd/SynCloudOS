@@ -42,7 +42,7 @@ class NotesWindow extends NSEWindowController<NotesApp> {
 
 export default class NotesApp extends NSEApplication {
   static mainWindow = NotesWindow;
-  readonly notes = new NSEArrayController<Note>({ id: "notes", getId: (note) => note.id });
+  readonly notes = new NSEArrayController<Note, string>({ id: "notes", getId: (note) => note.id });
 
   async applicationWillFinishLaunching() {
     this.notes.setContent(await loadNotes());
@@ -216,7 +216,7 @@ class-based application is running, and the check applies to the whole page, not
 `ownerSignal` when an abort signal defines its lifetime, and `owner: nseUnowned` (from
 `@syndromatic/syncloudos/nse`) only for a controller you will dispose yourself. Without one of these,
 construction throws `NSE_CONTROLLER_UNOWNED`. The same rule covers view controllers, including the
-split, tab-bar and navigation-stack controllers.
+split and tab view controllers.
 Function-component apps can keep using `useNSEArrayController` and the related hooks.
 
 ```ts
@@ -392,7 +392,7 @@ Setting a property to a different value publishes one change, and React batches 
 
 SynCloudOS uses standard (TC39 Stage 3) decorators (`@observable accessor`, `@action`, `@observes`). TypeScript compiles them without a flag as long as the project doesn't set `experimentalDecorators`. Because Vite 8's OXC transformer does not yet lower TC39 Stage 3 decorators or `accessor` fields, the `synCloudOS()` Vite plugin lowers decorated modules cleanly in a pre-transform pass via TypeScript's compiler API while preserving JSX for `@vitejs/plugin-react` Fast Refresh.
 
-If your application uses a custom Vite or Vitest setup without `synCloudOS()`, apply `standardDecoratorsPlugin()` from `scripts/synware/decorators.mjs` in `plugins`.
+The `synCloudOS()` plugin compiles standard decorators, so include it in the `plugins` of a custom Vite or Vitest configuration.
 
 ## Hot reload
 

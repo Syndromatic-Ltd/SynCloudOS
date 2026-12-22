@@ -146,7 +146,8 @@ A controller can also cache a `GFXDisplayList` and export the same figure to SVG
 
 ```tsx
 const context = GFXContext.recording({ size: { width: 480, height: 240 }, identifiers: SCOS.images.createGraphicsIdentifierIssuer() });
-context.fillPath(GFXPath.ellipse({ x: 8, y: 8, width: 64, height: 64 }), GFXColour.rgba(0.2, 0.5, 0.8));
+context.setFill(GFXColour.rgba(0.2, 0.5, 0.8));
+context.fill(GFXPath.ellipse({ x: 8, y: 8, width: 64, height: 64 }));
 const figure = context.displayList;
 
 <NSEView
