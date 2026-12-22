@@ -115,6 +115,28 @@ for (const side of ["left", "right"]) test(`native ${side} controls retain their
   }
 });
 
+for (const material of ["cumulus", "metal"]) for (const width of [900, 390]) test(`the ${material} title keeps its descenders at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width: width + 40, height: 700 });
+  await page.goto(`${fixture}?width=${width}&${material}`);
+  const title = page.locator("[data-window-title]").first();
+  await expect(title).toBeVisible();
+  const cut = await title.evaluate(element => {
+    element.textContent = "Ugly jpq";
+    // What a host that declares no typography gets; Segoe UI and Roboto are taller than the site's own font.
+    (element as HTMLElement).style.fontFamily = "system-ui, sans-serif";
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const context = document.createElement("canvas").getContext("2d")!;
+    const style = getComputedStyle(element);
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const ink = context.measureText("Ugly jpq");
+    // The range is the font's own box, so its top plus the font's ascent is the baseline.
+    const baseline = range.getBoundingClientRect().top + ink.fontBoundingBoxAscent;
+    return baseline + ink.actualBoundingBoxDescent - element.getBoundingClientRect().bottom;
+  });
+  expect(cut).toBeLessThanOrEqual(0);
+});
+
 test("interactive titlebar items do not start dragging", async ({ page }) => {
   await page.goto(fixture);
   await page.getByRole("button", { name: "Leading" }).click();

@@ -18,7 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { useContext, useSyncExternalStore } from "react";
+import { useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { WindowApplicationMenuContext } from "../NSE/applicationHostInterop";
 
 export interface ApplicationMenuTriggerPort {
@@ -30,7 +30,10 @@ export interface ApplicationMenuTriggerPort {
 
 /** The window's application menu, for an app that draws its own trigger in its own chrome. */
 export function useApplicationMenuTrigger(): ApplicationMenuTriggerPort | null {
-  return useContext(WindowApplicationMenuContext);
+  const menu = useContext(WindowApplicationMenuContext);
+  const registerTrigger = menu?.registerTrigger;
+  useLayoutEffect(() => registerTrigger?.(), [registerTrigger]);
+  return menu;
 }
 
 /** Open state and anchor for one window application menu. */

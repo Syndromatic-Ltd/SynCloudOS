@@ -176,7 +176,7 @@ The framework automatically wires `<bundleIdentifier>.showPreferences` into the 
 
 ## Scaffolds and validation
 
-`npm run synware:create -- src/SynWare/Search.app` generates the separate-view pattern by default, with `Contents/Views/SearchView.tsx`; `--authoring inline` keeps the view in `index.tsx`. Add `--application-menu-toolbar` to create an `NSEWindowController` with `NSEToolbarItem.applicationMenu("gear")`. `--authoring function` opts into a function-component app, and it's the default for the hook-based `--fx` recipe scaffolds. Class views can use those recipe components, but asking for a class scaffold together with `--fx` is reported as an error before any file is written. The Developer MCP `scaffold` tool uses the same templates.
+`npm run synware:create -- src/SynWare/Search.app` generates the separate-view pattern by default, with `Contents/Views/SearchView.tsx`; `--authoring inline` keeps the view in `index.tsx`. The main window is an `NSEWindowController` whose toolbar has `NSEToolbarItem.applicationMenu("gear")`; `--menu-bar` gives the application a `mainMenu` instead, for a desktop application with menus of its own. `--authoring function` opts into a function-component app, and it's the default for the hook-based `--fx` recipe scaffolds. Class views can use those recipe components, but asking for a class scaffold together with `--fx` is reported as an error before any file is written. The Developer MCP `scaffold` tool uses the same templates.
 
 The [authoring contract](authoring-contract.md) lists which API to use for each job, and the Developer MCP `validate` tool reports `idiom.*` warnings where an application departs from it.
 

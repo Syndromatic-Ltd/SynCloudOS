@@ -43,9 +43,9 @@ When a menu opens, each command item is validated along the responder chain: the
 
 ## Application menus
 
-Set `NSEApplication.mainMenu` to provide your File, Edit and View menus. The key window draws the menu bar above its title bar, and the host adds the application menu at the start. At compact widths the bar collapses into a single Menu control.
+Set `NSEApplication.mainMenu` to provide your File, Edit and View menus. The key window draws the menu bar above its title bar, and the host adds the application menu at the start. A menu bar is a desktop control: a compact window, such as any window on a phone, never draws one. Its menus join the application menu instead, which opens from the window's application-menu button. If the window has no such toolbar item and no `useApplicationMenuTrigger` button of its own, the framework adds a gear button at the trailing end of the title bar.
 
-To offer the same application menu from a toolbar button, add `NSEToolbarItem.applicationMenu("gear")` (the default glyph) or `NSEToolbarItem.applicationMenu("person")` to the window's toolbar. You can use the menu bar, the button or both.
+To offer the same application menu from a toolbar button, add `NSEToolbarItem.applicationMenu("gear")` (the default glyph) or `NSEToolbarItem.applicationMenu("person")` to the window's toolbar. Most applications need only the button. Add a menu bar as well when a desktop application has File, Edit and View menus of its own.
 
 ## Responder provenance for toolbars and menus
 

@@ -102,7 +102,7 @@ export async function runBrowserLaunchCheck(root) {
           await new Promise(done => setTimeout(done, 100));
         }
         await new Promise(done => setTimeout(done, 500));
-        const snapshot = await session.page.evaluate(LAUNCH_SNAPSHOT);
+        const snapshot = await launchSnapshot(session.page);
         const errors = session.page.driverErrors();
         viewports.push({ name: target.name, width: target.width, height: target.height, primaryRect: snapshot.primaryRect, stageInfo: snapshot.stageInfo, errors: errors.length });
         for (const error of errors) findings.push({ file, line: 1, rule: "browser.launch.error", message: `${label} ${error}` });
@@ -132,12 +132,18 @@ const ROOT_READY = `() => {
   return Boolean(rootEl && (rootEl.childElementCount > 0 || (rootEl.textContent ?? "").trim().length > 0));
 }`;
 
+/** What the launched page shows: its system alert, its primary content's size and its stage. */
+export const launchSnapshot = page => page.evaluate(LAUNCH_SNAPSHOT);
+
 const LAUNCH_SNAPSHOT = `() => {
   const squash = (value) => (value ?? "").replace(/\\s+/gu, " ").trim();
   const alertEl = document.querySelector(".syncloudos-system-alert");
   const alertText = alertEl ? squash(alertEl.textContent).slice(0, 500) : "";
   const rootEl = document.getElementById("root");
-  const primaryEl = document.querySelector('[data-nse-control="window"], .syncloudos-stage-viewport, .syncloudos-stage-surface, #root > *') ?? rootEl;
+  // In order of preference: one combined selector would return the first in the document, which is the host's in-flow
+  // wrapper. That has no height around a fixed window. A window's header is a window control too, but not the window.
+  const primaryEl = ['[data-nse-control="window"]:not([data-nse-part="header"])', ".syncloudos-stage-viewport", ".syncloudos-stage-surface", "#root > *"]
+    .map(selector => document.querySelector(selector)).find(Boolean) ?? rootEl;
   const primaryRect = primaryEl ? primaryEl.getBoundingClientRect() : { width: 0, height: 0 };
   const stageEl = document.querySelector(".syncloudos-stage-viewport, .syncloudos-stage-shell");
   const stageInfo = stageEl ? (() => {

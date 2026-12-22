@@ -21,7 +21,7 @@
 import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useId, useMemo, useState, useSyncExternalStore, type PropsWithChildren } from "react";
 import { NSEMenuBar, createApplicationMenuModel, nseMenuModel, orderMenuEntries, type MenuSection } from "../../NSE/NSE";
-import { ActionResponderContext, WindowApplicationMenuContext, createReactOwnedNSEMenu, useMenuLifetime, useObserve, type MenuEntryInput, type NSEApplication } from "../../NSE/applicationHostInterop";
+import { ActionResponderContext, ApplicationMenuToolbarButton, WindowApplicationMenuContext, createReactOwnedNSEMenu, useMenuLifetime, useObserve, type MenuEntryInput, type NSEApplication } from "../../NSE/applicationHostInterop";
 import { SynWareRuntimeContext, createApplicationMenuStore, useApplicationMenuSnapshot, useRuntimeNSEMenuPort } from "../../SynCloudOSReact";
 import type { SynCloudOSRuntime } from "../Runtime/runtimeInstanceTypes";
 import { useSynWareContext } from "../AppSDK/SynWareContext";
@@ -30,9 +30,11 @@ import { applicationMenuLabels, ApplicationMenuOverlayHost } from "./application
 
 export const WindowApplicationMenuHostContext = createContext<SynCloudOSRuntime | null>(null);
 
-export function WindowApplicationMenu({ app, destination, hasApplicationMenuToolbarItem = false, children }: PropsWithChildren<{
+export function WindowApplicationMenu({ app, destination, buttonDestination, hasApplicationMenuToolbarItem = false, children }: PropsWithChildren<{
   readonly app: NSEApplication;
   readonly destination?: HTMLElement | null;
+  /** The title bar's trailing end, where a compact window puts its application menu button. */
+  readonly buttonDestination?: HTMLElement | null;
   /** Whether the window's toolbar already exposes an `NSEToolbarItem.applicationMenu(...)` button. */
   readonly hasApplicationMenuToolbarItem?: boolean;
 }>) {
@@ -85,7 +87,15 @@ export function WindowApplicationMenu({ app, destination, hasApplicationMenuTool
   const state = useApplicationMenuSnapshot(store);
   const instance = useId();
   const compact = presentation?.horizontalSizeClass === "compact";
-  const foldMainMenuIntoSheet = Boolean(mainMenu) && compact && hasApplicationMenuToolbarItem;
+  // A menu bar is a desktop control. A compact window never draws one: its menus join the application menu, and a
+  // window with no trigger of its own gets the toolbar item's button.
+  const foldMainMenuIntoSheet = Boolean(mainMenu) && compact;
+  const [ownTriggers, setOwnTriggers] = useState(0);
+  const registerTrigger = useCallback(() => {
+    setOwnTriggers(count => count + 1);
+    return () => setOwnTriggers(count => count - 1);
+  }, []);
+  const needsButton = foldMainMenuIntoSheet && !hasApplicationMenuToolbarItem && ownTriggers === 0;
   const model = useMemo(() => {
     const labels = applicationMenuLabels(name, (_key, fallback, values) => fallback.replace("{app}", String(values?.app ?? name)));
     const createPayload = runtime?.commands.createPayload;
@@ -112,13 +122,10 @@ export function WindowApplicationMenu({ app, destination, hasApplicationMenuTool
     if (!mainMenu || foldMainMenuIntoSheet) return null;
     const applicationItem: MenuEntryInput = { kind: "submenu", id: "nse-application", label: name,
       entries: orderMenuEntries(model.entries, model.sections) };
-    const entries = compact
-      ? [{ kind: "submenu" as const, id: "nse-compact-menu", label: "Menu", entries: [applicationItem, ...mainMenu.model.entries] }]
-      : [applicationItem, ...mainMenu.model.entries];
     return createReactOwnedNSEMenu({ ownerSignal: port.signal, runtime: port, [nseMenuModel]: {
-      id: `window-menu-bar:${instance}`, label: name, entries,
+      id: `window-menu-bar:${instance}`, label: name, entries: [applicationItem, ...mainMenu.model.entries],
     } });
-  }, [compact, foldMainMenuIntoSheet, instance, mainMenu, model, name, port]);
+  }, [foldMainMenuIntoSheet, instance, mainMenu, model, name, port]);
   useMenuLifetime(menu);
   const barMenus = useMemo(() => composed ? [composed] : [], [composed]);
   useMenuLifetime(barMenus);
@@ -127,13 +134,14 @@ export function WindowApplicationMenu({ app, destination, hasApplicationMenuTool
     const opening = !store.getSnapshot().open;
     store.setOpen(opening);
   }, [store]);
-  const value = useMemo(() => ({ label: `${name} Menu`, open: state.open, activate, setAnchor: store.setAnchor, toggle: store.toggle }), [activate, name, state.open, store]);
+  const value = useMemo(() => ({ label: `${name} Menu`, open: state.open, activate, setAnchor: store.setAnchor, toggle: store.toggle, registerTrigger }), [activate, name, registerTrigger, state.open, store]);
   return <WindowApplicationMenuContext.Provider value={value}>
     {children}
     {responder ? <ApplicationMenuOverlayHost menuStore={store} model={model} controller={menu}
       overlay={{ id: `window-application-menu:${instance}`, parentResponderId: responder }} anchorTitle={name} /> : null}
     {destination && composed && isKeyWindow && responder ? createPortal(
       <NSEMenuBar menu={composed} overlay={{ parentResponderId: responder }} />, destination) : null}
+    {buttonDestination && needsButton ? createPortal(<ApplicationMenuToolbarButton glyph="gear" />, buttonDestination) : null}
   </WindowApplicationMenuContext.Provider>;
 }
 

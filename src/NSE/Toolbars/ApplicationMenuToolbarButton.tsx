@@ -31,6 +31,8 @@ export const WindowApplicationMenuContext = createContext<{
   activate(anchor: HTMLElement): void;
   setAnchor(element: HTMLElement | null): void;
   toggle(): void;
+  /** Says the application draws its own trigger, so the window does not add a button; returns the release. */
+  registerTrigger(): () => void;
 } | null>(null);
 
 export function ApplicationMenuToolbarButton({ glyph }: { readonly glyph: ApplicationMenuGlyph }) {

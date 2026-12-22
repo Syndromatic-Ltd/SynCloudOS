@@ -45,6 +45,7 @@ export async function inspectProject(input={}) {
 export async function validateProject(input={}) {
   const context=projectContext(input.projectRoot),{root,sdkRoot,sdk,manifest}=context;
   const vite=optionsFor(context,input), findings=[];
+  const limit=input.limit ?? 50;
   const validator=createSynWareValidator({schema:json(resolve(sdkRoot,"tooling/manifest.schema.json")),allowedImports:["react","react/jsx-runtime","react/jsx-dev-runtime",...Object.keys(sdk.exports ?? {}).filter(key=>key!=="./sdk/testing").map(key=>sdkName+key.slice(1))],dependencies:{...manifest.dependencies,...manifest.devDependencies}});
   let bundles=[];
   try {
@@ -55,6 +56,7 @@ export async function validateProject(input={}) {
   catch (error) {findings.push({file:vite.options.appsDirectory ?? "src/SynWare",line:1,rule:"synware.structure",message:error.message});}
   findings.push(...bundles.flatMap(bundle=>bundle.findings.map(finding=>({...finding,file:slash(relative(root,finding.file))}))));
   findings.push(...unprovisionedDocumentTypeWarnings(root, bundles));
+  const scope=input.application===undefined ? null : applicationNamed(bundles,input.application);
   let host=applicationHostHints(root);
   if (host.status==="checked" && host.application) {
     const primaries=bundles.filter(bundle=>bundle.bundleIdentifier && normalizeBundleIdentifier(bundle.bundleIdentifier)===normalizeBundleIdentifier(host.application.bundleIdentifier));
@@ -115,7 +117,40 @@ export async function validateProject(input={}) {
   if (shellEntry) for (const file of [shellEntry,resolve(dirname(shellEntry),"Info.ts")]) if (existsSync(file)) findings.push(...retiredWebspringNameFindings(file).map(finding=>({...finding,file:slash(relative(root,finding.file))})));
   const audit=input.idioms===false ? {findings:[],idiomAudit:null} : auditSynWareIdioms({root,sdkRoot:context.sdkRoot,applications:bundles.filter(bundle=>bundle.kind==="application" && bundle.ok),entries});
   findings.push(...audit.findings);
-  return {ok:findings.every(finding=>finding.severity==="warning"),idiomatic:audit.idiomAudit?.idiomatic ?? null,findings,bundles:bundles.map(({findings,...bundle})=>bundle),typescript,launch,browserLaunch,host,idiomAudit:audit.idiomAudit};
+  const folder=scope && slash(relative(root,scope.directory))+"/";
+  // A launch problem is reported against the host entry, but it stops the application just the same.
+  const inScope=finding=>!folder || finding.file.startsWith(folder) || /^(?:browser\.)?launch\./u.test(finding.rule);
+  const scoped=findings.filter(inScope);
+  const {applications,...audited}=audit.idiomAudit ?? {};
+  const idiomAudit=audit.idiomAudit && scope
+    ? {...audited,applications:applications.filter(application=>application.bundleIdentifier===scope.bundleIdentifier),optOuts:audited.optOuts.filter(entry=>entry.file.startsWith(folder)),rendererExemptions:audited.rendererExemptions.filter(entry=>entry.file.startsWith(folder))}
+    : audit.idiomAudit;
+  return {
+    ok:scoped.every(finding=>finding.severity==="warning"),
+    idiomatic:!audit.idiomAudit ? null : scope ? !audit.findings.some(inScope) : audit.idiomAudit.idiomatic,
+    ...summariseFindings(scoped,limit,scope ? findings.filter(finding=>!inScope(finding)) : null),
+    bundles:(scope ? [scope] : bundles).map(({findings,...bundle})=>bundle),typescript,launch,browserLaunch,host,idiomAudit,
+  };
+}
+/** The application a caller named by bundle identifier, display name or folder. */
+function applicationNamed(bundles,name) {
+  const applications=bundles.filter(bundle=>bundle.kind==="application");
+  const folderName=bundle=>slash(bundle.directory).split("/").at(-1).replace(/\.app$/u,"");
+  const wanted=name.toLowerCase().replace(/\.app$/u,"");
+  const found=applications.find(bundle=>[bundle.bundleIdentifier,bundle.manifest?.displayName,folderName(bundle)].some(value=>value?.toLowerCase()===wanted));
+  if (!found) throw new Error(`No application is named ${name}. Applications: ${applications.map(folderName).join(", ") || "none"}.`);
+  return found;
+}
+/** Counts every finding and returns at most `limit`, errors first, so a large project's result stays readable. */
+function summariseFindings(findings,limit,elsewhere) {
+  const count=list=>{const warnings=list.filter(finding=>finding.severity==="warning").length;return {errors:list.length-warnings,warnings};};
+  const byRule={};
+  for (const {rule} of findings) byRule[rule]=(byRule[rule] ?? 0)+1;
+  const shown=findings.length<=limit ? findings : [...findings.filter(finding=>finding.severity!=="warning"),...findings.filter(finding=>finding.severity==="warning")].slice(0,limit);
+  return {
+    summary:{...count(findings),shown:shown.length,byRule:Object.fromEntries(Object.entries(byRule).sort((a,b)=>b[1]-a[1])),...(elsewhere ? {elsewhere:count(elsewhere)} : {})},
+    findings:shown,
+  };
 }
 /** Warn when an app opens or creates a document typeId not registered by any project integration. */
 function unprovisionedDocumentTypeWarnings(root, bundles) {
@@ -213,17 +248,14 @@ export async function scaffold(input) {
   if (input.applicationMenuToolbar!==undefined && typeof input.applicationMenuToolbar!=="boolean") throw new Error("applicationMenuToolbar must be a boolean.");
   const validateManifest=new Ajv2020({allErrors:true,strict:false}).compile(json(resolve(context.sdkRoot,"tooling/manifest.schema.json")));
   if (kind === "application" && !validateManifest(deriveSynWareManifest({folderName:name+".app",info:manifest}))) throw new Error("Scaffold manifest is invalid: "+validateManifest.errors.map(error=>(error.instancePath || "/")+" "+error.message).join("; "));
-  const header="/* SynCloudOS — Copyright © 2026 Syndromatic Ltd. All rights reserved.\n * Designed by Kavish Krishnakumar in Manchester.\n * SPDX-License-Identifier: AGPL-3.0-or-later\n */\n";
   if (input.authoring!==undefined && !["separate","inline","function"].includes(input.authoring)) throw new Error("authoring must be separate, inline or function.");
   if (kind !== "application" && input.authoring!==undefined) throw new Error("authoring applies to application scaffolds only.");
   // Class authoring (NSEApplication + NSEViewController + NSE controls) is the default. The CLI
   // and this tool share one template, so the code an agent is handed cannot drift from create-synware.
   let testFallback=false;
-  const files=Object.fromEntries(scaffoldProjectFiles({kind,name,id,bundleIdentifier,organisation:input.organisation,owners:input.owners,...(kind==="application"?{authoring:input.authoring,applicationMenuToolbar:input.applicationMenuToolbar===true}:{})}));
-  if (kind === "webspring") for (const path of Object.keys(files)) files[path]=header+files[path];
+  const files=Object.fromEntries(scaffoldProjectFiles({kind,name,id,bundleIdentifier,organisation:input.organisation,owners:input.owners,...(kind==="application"?{authoring:input.authoring,applicationMenuToolbar:input.applicationMenuToolbar}:{})}));
   if (kind === "application") {
-    files["Contents/Info.ts"]=header+'import type { SynWareInfo } from "@syndromatic/syncloudos/sdk";\n\nexport default '+JSON.stringify(manifest,null,2)+" satisfies SynWareInfo;\n";
-    files["Contents/index.tsx"]=header+files["Contents/index.tsx"];
+    files["Contents/Info.ts"]='import type { SynWareInfo } from "@syndromatic/syncloudos/sdk";\n\nexport default '+JSON.stringify(manifest,null,2)+" satisfies SynWareInfo;\n";
     // The class scaffold's host test runs under Vitest with jsdom and Testing Library. A project
     // missing any of them gets a dependency-free smoke test instead, so the scaffold type-checks.
     const deps={...context.manifest.dependencies,...context.manifest.devDependencies};

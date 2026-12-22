@@ -252,7 +252,8 @@
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 0;
-  line-height: 1.1;
+  /* The title clips sideways for its ellipsis, so the line must hold a tall system font from accent to descender. */
+  line-height: 1.4;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -428,7 +429,6 @@
   .nse-app-topbar-title,
 :where(:scope):is(.nse-app-topbar-title) {
     font-size: clamp(17px, 5.4vw, 21px);
-    line-height: 1.08;
   }
 
   .nse-app-topbar-title-button,
@@ -648,7 +648,7 @@
   font-family: inherit;
   font-size: 20px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.4;
   text-align: center;
 }
 

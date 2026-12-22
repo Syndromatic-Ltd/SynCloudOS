@@ -67,13 +67,13 @@ export function defaultAuthoring(selected = []) {
   return selected.length ? "function" : "separate";
 }
 
-export function scaffoldFiles(bundleIdentifier, selected = [], title = titleFromFolderName(bundleIdentifier), authoring = defaultAuthoring(selected), { applicationMenuToolbar = false } = {}) {
+export function scaffoldFiles(bundleIdentifier, selected = [], title = titleFromFolderName(bundleIdentifier), authoring = defaultAuthoring(selected), { applicationMenuToolbar } = {}) {
   if (!BUNDLE_IDENTIFIER.test(bundleIdentifier)) throw new TypeError("Use a reverse-DNS bundleIdentifier with at least two dots.");
   if (!["function", "inline", "separate"].includes(authoring)) throw new TypeError("Authoring must be function, inline or separate.");
-  if (typeof applicationMenuToolbar !== "boolean") throw new TypeError("applicationMenuToolbar must be a boolean.");
+  if (applicationMenuToolbar !== undefined && typeof applicationMenuToolbar !== "boolean") throw new TypeError("applicationMenuToolbar must be a boolean.");
   if (authoring !== "function") {
     if (selected.length) throw new TypeError("FX recipe scaffolds use function authoring; compose their hook-based components from a class view explicitly.");
-    return scaffoldClassFiles(bundleIdentifier, title, authoring, applicationMenuToolbar);
+    return scaffoldClassFiles(bundleIdentifier, title, authoring, applicationMenuToolbar ?? true);
   }
   if (applicationMenuToolbar) throw new TypeError("The application-menu toolbar requires class authoring.");
   const entitlements = [...new Set(selected.flatMap(name => fxRecipes[name].entitlements ?? []))];
@@ -190,7 +190,7 @@ function pascalClassName(title, suffix) {
 }
 
 /** The same folder templates are used by the CLI and developer MCP. */
-export function scaffoldProjectFiles({ kind = "application", name, organisation = "com.example", bundleIdentifier, id = kebabCase(name), owners = [], authoring = defaultAuthoring(), applicationMenuToolbar = false }) {
+export function scaffoldProjectFiles({ kind = "application", name, organisation = "com.example", bundleIdentifier, id = kebabCase(name), owners = [], authoring = defaultAuthoring(), applicationMenuToolbar }) {
   const title = titleFromFolderName(name);
   if (kind === "application") return scaffoldFiles(bundleIdentifier ?? scaffoldBundleIdentifier(name, organisation), [], title, authoring, { applicationMenuToolbar });
   if (kind === "preferencePane") return new Map([["index.tsx", `import { NSEPreferencePane } from "@syndromatic/syncloudos";\n\nexport default class ${pascalClassName(title, "PreferencePane")} extends NSEPreferencePane {\n  static id = ${JSON.stringify(id)};\n  static title = ${JSON.stringify(title)};\n  static order = 100;\n\n  override renderView() {\n    return <p>${title}</p>;\n  }\n}\n`]]);
@@ -212,7 +212,7 @@ function scaffoldWebspringFiles(bundleIdentifier, title) {
 function main() {
   const [targetArgument, ...options] = process.argv.slice(2);
   if (!targetArgument) {
-    fail("Usage: create-synware <Name.app|Name.prefPane|Name.widget|Name.integration.ts|Webspring> [--name \"Site Name\"] [--organisation com.example] [--owners bundle-identifier,...] [--fx recipe,...] [--authoring separate|inline|function] [--application-menu-toolbar]");
+    fail("Usage: create-synware <Name.app|Name.prefPane|Name.widget|Name.integration.ts|Webspring> [--name \"Site Name\"] [--organisation com.example] [--owners bundle-identifier,...] [--fx recipe,...] [--authoring separate|inline|function] [--application-menu-toolbar|--menu-bar]");
     return;
   }
   const webspring = basename(targetArgument) === "Webspring";
@@ -230,10 +230,11 @@ function main() {
   let owners = [];
   let organisation = "com.example";
   let authoring;
-  let applicationMenuToolbar = false;
+  let applicationMenuToolbar;
   const selected = [];
   for (let index = 0; index < options.length; index += 2) {
     if (options[index] === "--application-menu-toolbar") { applicationMenuToolbar = true; index -= 1; continue; }
+    if (options[index] === "--menu-bar") { applicationMenuToolbar = false; index -= 1; continue; }
     if (options[index] === "--owners" && options[index + 1]) { owners = options[index + 1].split(","); continue; }
     if (options[index] === "--organisation" && options[index + 1]) { organisation = options[index + 1]; continue; }
     if (options[index] === "--authoring" && ["function", "inline", "separate"].includes(options[index + 1])) { authoring = options[index + 1]; continue; }
@@ -248,7 +249,7 @@ function main() {
     fail("Refusing to scaffold into a non-empty target directory.");
     return;
   }
-  if (kind !== "application" && (authoring !== undefined || applicationMenuToolbar)) { fail("--authoring and --application-menu-toolbar apply to .app scaffolds only."); return; }
+  if (kind !== "application" && (authoring !== undefined || applicationMenuToolbar !== undefined)) { fail("--authoring, --application-menu-toolbar and --menu-bar apply to .app scaffolds only."); return; }
   if (authoring !== undefined && authoring !== "function" && selected.length) { fail("--fx recipes use function authoring; compose hook-based recipe components in class views explicitly."); return; }
   const files = kind === "application" ? scaffoldFiles(scaffoldBundleIdentifier(name, organisation), selected, titleFromFolderName(name), authoring ?? defaultAuthoring(selected), { applicationMenuToolbar }) : scaffoldProjectFiles({ kind, name, organisation, id: appId, owners });
   if (kind !== "integration") mkdirSync(target, { recursive: true });

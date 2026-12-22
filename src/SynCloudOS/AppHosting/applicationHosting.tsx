@@ -663,7 +663,8 @@ export function WindowControllerView({ controller }: WindowControllerViewProps) 
     <WindowTitleSlotContext.Provider value={titleSlotHost}>
     <ActionScopeProvider appId={appRuntime.app.bundleIdentifier}>
       <ControllerResponder target={controller} kind="controller">
-        <WindowApplicationMenu app={controller.app} destination={titlebarHost?.menuBar} hasApplicationMenuToolbarItem={hasApplicationMenuToolbarItem}>
+        <WindowApplicationMenu app={controller.app} destination={titlebarHost?.menuBar}
+          buttonDestination={titlebarHost?.applicationMenu ?? titlebarHost?.trailingAccessories} hasApplicationMenuToolbarItem={hasApplicationMenuToolbarItem}>
         {accessories.length ? <WindowTitlebarAccessories accessories={accessories} renderController={renderAccessory} host={accessoryHost} placement="titlebar" /> : null}
           <WindowControllerFrame projectAppearance={localAppearance !== null}>
             {toolbar ? titlebarHost?.toolbar

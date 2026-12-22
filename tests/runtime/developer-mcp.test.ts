@@ -384,6 +384,49 @@ describe("developer MCP tools", () => {
     await expect(scaffold({ projectRoot: project, bundleIdentifier: "org.example.notes", name: "Notes", route: "/notes" })).rejects.toThrow(/exist/i);
     await expect(scaffold({ projectRoot: project, bundleIdentifier: "org.example.bad", name: "../Escape", route: "/bad" })).rejects.toThrow();
   });
+  it("leaves the developer's own files free of SynCloudOS's copyright and licence", async () => {
+    const application = await scaffold({ projectRoot: project, bundleIdentifier: "org.example.notes", name: "Notes", route: "/notes" });
+    put("vite.config.ts", 'import { synCloudOS } from "@syndromatic/syncloudos/vite"; export default {plugins:[synCloudOS({appsDirectory:"applications"})]};');
+    const webspring = await scaffold({ projectRoot: project, kind: "webspring", bundleIdentifier: "org.example.site", name: "Site" });
+    for (const path of [...application.createdPaths, ...webspring.createdPaths]) {
+      expect(readFileSync(resolve(project, path), "utf8"), path).not.toMatch(/Copyright|SPDX|Designed by/u);
+    }
+  });
+  it("scaffolds the application menu as a toolbar button unless a menu bar is asked for", async () => {
+    await scaffold({ projectRoot: project, bundleIdentifier: "org.example.notes", name: "Notes", route: "/notes" });
+    const entry = readFileSync(resolve(project, "applications/Notes.app/Contents/index.tsx"), "utf8");
+    expect(entry).toContain("NSEToolbarItem.applicationMenu");
+    expect(entry).not.toContain("mainMenu");
+    await scaffold({ projectRoot: project, bundleIdentifier: "org.example.desk", name: "Desk", route: "/desk", applicationMenuToolbar: false });
+    expect(readFileSync(resolve(project, "applications/Desk.app/Contents/index.tsx"), "utf8")).toContain("mainMenu");
+  });
+  it("counts every finding but returns a capped list with errors first", async () => {
+    await scaffold({ projectRoot: project, bundleIdentifier: "org.example.loud", name: "Loud", route: "/loud" });
+    put("applications/Loud.app/Contents/Views/LoudView.tsx", `export const LoudView = () => <>${Array.from({ length: 70 }, () => '\n  <p style={{ overflow: "auto", color: "#ff0000" }} />').join("")}\n</>;\n`);
+    const all = await validateProject({ projectRoot: project, typescript: false, launch: false, limit: 1000 });
+    const errors = all.findings.filter((finding: any) => finding.severity !== "warning").length;
+    expect(errors).toBeGreaterThanOrEqual(70);
+    expect(all.summary).toMatchObject({ errors, warnings: all.findings.length - errors, shown: all.findings.length });
+    expect(all.summary.byRule["idiom.ui-colour"]).toBe(70);
+    const capped = await validateProject({ projectRoot: project, typescript: false, launch: false });
+    expect(capped.findings).toHaveLength(50);
+    expect(capped.findings.every((finding: any) => finding.severity !== "warning")).toBe(true);
+    expect(capped.summary).toMatchObject({ errors, warnings: all.summary.warnings, shown: 50 });
+    expect(capped.ok).toBe(false);
+  });
+  it("validates one application without its neighbours' findings", async () => {
+    await scaffold({ projectRoot: project, bundleIdentifier: "org.example.loud", name: "Loud", route: "/loud" });
+    await scaffold({ projectRoot: project, bundleIdentifier: "org.example.quiet", name: "Quiet", route: "/quiet" });
+    put("applications/Loud.app/Contents/Views/LoudView.tsx", 'export const LoudView = () => <p style={{ color: "#ff0000" }} />;\n');
+    const quiet = await validateProject({ projectRoot: project, typescript: false, launch: false, application: "org.example.quiet" });
+    expect(quiet).toMatchObject({ ok: true, idiomatic: true, findings: [] });
+    expect(quiet.bundles.map((bundle: any) => bundle.bundleIdentifier)).toEqual(["org.example.quiet"]);
+    expect(quiet.summary.elsewhere).toEqual({ errors: 1, warnings: 0 });
+    const loud = await validateProject({ projectRoot: project, typescript: false, launch: false, application: "Loud" });
+    expect(loud).toMatchObject({ ok: false, idiomatic: false });
+    expect(loud.findings).toHaveLength(1);
+    await expect(validateProject({ projectRoot: project, typescript: false, launch: false, application: "Missing" })).rejects.toThrow(/Missing.*Loud.*Quiet/u);
+  });
   it("reports manifest, missing bundle entry and TypeScript findings structurally", async () => {
     await scaffold({ projectRoot: project, bundleIdentifier: "org.example.notes", name: "Notes", route: "/notes" });
     put("applications/Notes.app/Contents/Info.ts", 'export default { bundleIdentifier: "INVALID ID", displayName: "Notes", version: "1.0.0" };');
@@ -484,6 +527,10 @@ describe("developer MCP tools", () => {
       expect(listed.tools.find(tool=>tool.name==="scaffold")?.inputSchema.properties?.applicationMenuToolbar).toMatchObject({ type: "boolean" });
       const invalidLimit = await client.callTool({ name: "lookup_sdk", arguments: { limit: 101 } });
       expect(invalidLimit.isError).toBe(true);
+      const misnamed = await client.callTool({ name: "open_device", arguments: { device: "desktop" } });
+      expect(misnamed.isError).toBe(true);
+      expect(JSON.stringify(misnamed.content)).toContain("device");
+      expect(listed.tools.filter(tool => tool.inputSchema.additionalProperties !== false).map(tool => tool.name)).toEqual([]);
       const invalidPolicy = await client.callTool({ name: "scaffold", arguments: { name: "Rejected", policy: { allowEverything: true } } });
       expect(invalidPolicy.isError).toBe(true);
       expect((await inspectProject({ projectRoot: project })).bundles).toHaveLength(0);

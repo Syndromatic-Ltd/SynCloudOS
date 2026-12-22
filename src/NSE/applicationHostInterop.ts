@@ -59,4 +59,4 @@ export { MountedWindowContext } from "./Application/NSEWindowContext";
 export { createReactOwnedNSEMenu } from "./Menus/NSEMenu";
 export type { MenuEntryInput } from "./Menus/menuTypes";
 export { useMenuLifetime } from "./Menus/useMenuLifetime";
-export { WindowApplicationMenuContext } from "./Toolbars/ApplicationMenuToolbarButton";
+export { ApplicationMenuToolbarButton, WindowApplicationMenuContext } from "./Toolbars/ApplicationMenuToolbarButton";

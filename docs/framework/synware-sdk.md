@@ -350,7 +350,7 @@ A checkout of the framework repository has three commands for working with bundl
 
 | Command | What it does |
 | --- | --- |
-| `npm run synware:create -- <target>` | Scaffolds a `.app`, `.prefPane`, `.widget`, `.integration.ts` or `Webspring` target. For `.app` bundles, add `--organisation com.example`, `--authoring separate\|inline\|function`, `--application-menu-toolbar`, or `--fx animation,graphics` (chosen from the thirteen FX recipes: `animation`, `graphics`, `image`, `text`, `audio`, `haptics`, `motion`, `media`, `video`, `midi`, `location`, `lumina`, `compression`). |
+| `npm run synware:create -- <target>` | Scaffolds a `.app`, `.prefPane`, `.widget`, `.integration.ts` or `Webspring` target. For `.app` bundles, add `--organisation com.example`, `--authoring separate\|inline\|function`, `--menu-bar` (a `mainMenu` instead of the application-menu toolbar button), or `--fx animation,graphics` (chosen from the thirteen FX recipes: `animation`, `graphics`, `image`, `text`, `audio`, `haptics`, `motion`, `media`, `video`, `midi`, `location`, `lumina`, `compression`). |
 | `npm run synware:validate -- [directory]` | Checks a bundle's manifest against the schema and its imports against the public entries. Without an argument it validates every bundle in the repository. |
 | `npm run sdk:build` | Builds the distributable SDK package, one entry for each subpath listed in the [overview](overview.md#the-package). |
 
