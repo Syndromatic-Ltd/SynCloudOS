@@ -285,15 +285,23 @@ test("audio/media correlation records browser output-clock drift without hiding 
     const bridge = new AudioMediaClockBridge({ sampleRate: format.sampleRate, mediaClock, observeAudioClock: () => output.observeClock() });
     try {
       await engine.start();
-      // The first output timestamp can precede the browser's initial output buffer.
-      for (let attempt = 0; attempt < 50 && (output.observeClock()?.hostAnchorSeconds == null || Math.max(context.currentTime, context.getOutputTimestamp().contextTime) < 0.1); attempt++) await new Promise(resolve => setTimeout(resolve, 20));
+      // A starting device can hold its first timestamps still: CI's PulseAudio null sink does for up to a second or so.
+      // Drift only means something once the output runs, so wait for it to keep pace with the host clock over 200 ms.
+      const pace = () => { const clock = output.observeClock(); return clock?.hostAnchorSeconds == null ? null : clock.samplePosition / format.sampleRate - clock.hostAnchorSeconds; };
+      let steady = false;
+      for (const deadline = performance.now() + 15_000; !steady && performance.now() < deadline;) {
+        const before = pace();
+        await new Promise(resolve => setTimeout(resolve, 200));
+        const after = pace();
+        steady = before !== null && after !== null && Math.abs(after - before) < 0.01;
+      }
+      if (!steady) throw new Error("The audio output clock never kept pace with the host clock.");
       const correlation = bridge.reanchor();
       if (correlation.audioAnchor.hostAnchorSeconds === null) throw new Error("Output host anchor unavailable.");
       const anchorOffset = correlation.mediaAnchor.position.toSeconds() - correlation.audioAnchor.hostAnchorSeconds;
       await new Promise(resolve => setTimeout(resolve, 150));
       let current = output.observeClock();
-      // A virtual sink, such as CI's PulseAudio null sink, can hold its output timestamp still for more than a second.
-      for (let attempt = 0; attempt < 250 && (!current?.hostAnchorSeconds || current.samplePosition <= correlation.audioAnchor.samplePosition); attempt++) {
+      for (let attempt = 0; attempt < 25 && (!current?.hostAnchorSeconds || current.samplePosition <= correlation.audioAnchor.samplePosition); attempt++) {
         await new Promise(resolve => setTimeout(resolve, 20));
         current = output.observeClock();
       }
