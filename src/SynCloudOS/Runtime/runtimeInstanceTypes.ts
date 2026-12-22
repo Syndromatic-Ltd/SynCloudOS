@@ -629,7 +629,8 @@ export interface SynCloudOSStatechart extends RuntimeOwnedService {
   inspect(stateName?: SynCloudOSStateName): SynCloudOSStatechartInspection;
   getStateDefinition(stateName: SynCloudOSStateName): SynCloudOSStateDefinition | null;
   getStateDefinitions(): Record<SynCloudOSStateName, SynCloudOSStateDefinition>;
-  gotoState(state: SynCloudOSStateName, options?: SynCloudOSStateTransitionOptions): unknown;
+  /** `active.springboard`, the CloudOS name, is accepted for `active.webspring`. */
+  gotoState(state: SynCloudOSStateName | "active.springboard", options?: SynCloudOSStateTransitionOptions): unknown;
 }
 
 export interface SynCloudOSRouteManager extends RuntimeOwnedService {

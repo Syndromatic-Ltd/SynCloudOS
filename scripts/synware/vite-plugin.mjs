@@ -1288,7 +1288,7 @@ export function synCloudOS(options) {
         const source = createFXAppModuleSource(normalizedBundle, family, fxRuntimeModuleId);
         return family === "dispatch" ? `${source}${createDispatchWorkerRegistrySnippet(this, normalizedBundle)}` : source;
       }
-      if (id === resolvedBrowserModuleId) return 'export * from "@syndromatic/syncloudos/browser";\nimport { mountSynCloudOS as mount } from "@syndromatic/syncloudos/browser";\nimport * as project from "virtual:syncloudos/project";\nexport function mountSynCloudOS(options) { return mount({ ...options, composition: options.composition ?? project }); }';
+      if (id === resolvedBrowserModuleId) return 'export * from "@syndromatic/syncloudos/browser";\nimport { mountSynCloudOS as mount } from "@syndromatic/syncloudos/browser";\nimport * as project from "virtual:syncloudos/project";\nexport function mountSynCloudOS(options) { return mount({ developmentBuild: import.meta.env.DEV, ...options, composition: options.composition ?? project }); }';
       if (id === resolvedTypographyModuleId) return typographyCode();
       if (id !== resolvedProjectModuleId) return null;
       return (discovery ?? refresh()).code;

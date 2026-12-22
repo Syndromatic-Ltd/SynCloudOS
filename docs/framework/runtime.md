@@ -55,11 +55,26 @@ The options are:
 | `fonts` | A host-owned [font declaration](managed-fonts.md) and its resource URLs. |
 | `about` | Host-owned legal attribution (`copyright`, `trademark`, `tagline`) for each application's standard About panel. |
 | `push` | Public push registration configuration. Private VAPID keys stay on the server. |
+| `developerConsole` | The [console globals](#developer-console). On in development; pass `true` to offer the small public version on a live site, or `false` to turn them off everywhere. |
 | `deploymentBasePath` | A URL prefix when the site lives below the domain root, such as `/product/`. Routes inside the runtime stay rooted at `/`. |
 
 `dispose(reason)` resolves with a report of the teardown. Disposal is idempotent. The runtime aborts its signal first, so every registered task can stop before its resources are released. During hot module replacement, call `host.dispose()` from `import.meta.hot?.dispose`.
 
 When an application closes, the runtime revokes its mounted capability signals before observers see the terminal `closed` state. Revocation happens only after the close is approved: a refused close, or a suspension, leaves the application's mounts in place. An exit animation may keep hidden content on screen, but its old capabilities stay revoked, and reopening the application gets fresh mounts.
+
+## Developer console
+
+SynCloudOS puts itself in the browser's console as `SynCloudOS`, or `SCOS` for short, as Apple's CloudOS did with `CloudOS` and `COS`. From the Vite development server you get the whole runtime:
+
+```js
+SynCloudOS.statechart.gotoState("active.webspring");
+SCOS.statechart.getCurrentState();
+SCOS.apps;
+```
+
+`active.springboard`, the CloudOS name, also works for `active.webspring`. In development these commands can move past the login window.
+
+A production build has no console globals unless you mount with `developerConsole: true`. Visitors then get only `version` and `statechart`, with `getCurrentState()` and `gotoState(state, { appId, pathname })`, and `gotoState` refuses to run until they sign in. As with every check in the page, this is not a security boundary; your server must still protect its own endpoints.
 
 ## Ownership
 

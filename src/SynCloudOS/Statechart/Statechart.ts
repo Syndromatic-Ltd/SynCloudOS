@@ -357,7 +357,9 @@ function returnToWebspring(from: SynCloudOSStateName, options: SynCloudOSStateTr
 }
 
 const statechart = {
-  gotoState(stateName: SynCloudOSStateName, options: SynCloudOSStateTransitionOptions = {}) {
+  gotoState(requestedState: SynCloudOSStateName | "active.springboard", options: SynCloudOSStateTransitionOptions = {}) {
+    // CloudOS, which SynCloudOS follows, called this state active.springboard.
+    const stateName = requestedState === "active.springboard" ? "active.webspring" : requestedState;
     const from = this.getCurrentState();
     onTransition?.(from, stateName, options);
     const transition = explainTransitionFrom(from, stateName);

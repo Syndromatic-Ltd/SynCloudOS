@@ -115,6 +115,10 @@ interface BrowserHostOptions {
   readonly composition?: SynCloudOSProjectComposition;
   /** Mount the OS notification banner presenter in standalone single-application mode. Defaults to true. */
   readonly mountNotificationBanner?: boolean;
+  /** The `SynCloudOS` and `SCOS` browser console globals. The Vite development server has the full
+   * runtime there unless this is false. A production build has none unless this is true, and then
+   * only the version and a statechart that cannot leave the login window. */
+  readonly developerConsole?: boolean;
 }
 
 /** Present the primary full screen or use its declared presentation. */
@@ -135,7 +139,11 @@ export interface MountedSynCloudOSHost {
   dispose(reason?: string): Promise<RuntimeDisposalResult>;
 }
 
-type InternalMountOptions = MountSynCloudOSOptions & { readonly persistenceNamespace?: string };
+type InternalMountOptions = MountSynCloudOSOptions & {
+  readonly persistenceNamespace?: string;
+  /** Set by the Vite plugin. The SDK is prebuilt, so its own import.meta.env.DEV says nothing about the project. */
+  readonly developmentBuild?: boolean;
+};
 
 /** The options after the project composition filled in what the host omitted. */
 interface ResolvedHostOptions extends BrowserHostOptions {
@@ -850,7 +858,10 @@ async function mountInternal(options: ResolvedMountOptions, projectBundles: bool
         prepare: () => ({ status: "ready", commit: () => probe.dispose() }),
       });
     }
-    const exposure = exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime));
+    const developmentBuild = import.meta.env.DEV || options.developmentBuild === true;
+    const consoleAccess = options.developerConsole === false ? false
+      : developmentBuild ? "full" : options.developerConsole === true ? "public" : false;
+    const exposure = exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime), consoleAccess);
     if (exposure) {
       runtime.registerDisposalParticipant({
         id: "developer-exposure",

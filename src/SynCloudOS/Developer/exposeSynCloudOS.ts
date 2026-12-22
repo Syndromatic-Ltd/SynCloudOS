@@ -26,12 +26,42 @@ import {
 } from "../Runtime/defaultRuntime";
 
 type SynCloudOSDeveloperWindow = Window & {
-  SynCloudOS?: Record<string, any>;
+  SynCloudOS?: unknown;
+  SCOS?: unknown;
   NSE?: unknown;
 };
 
 export interface SynCloudOSDeveloperExposure {
   dispose(): void;
+}
+
+/** `full` is the canonical facade, for development. `public` is safe to leave on a live site. */
+export type SynCloudOSConsoleAccess = "full" | "public" | false;
+
+type ConsoleStateOptions = Readonly<{ appId?: string; pathname?: string }>;
+
+/** What a live site's visitors get: where SynCloudOS is, and moves it would let them make anyway. */
+function createPublicConsole(runtime: SynCloudOSRuntime, version: string) {
+  const { statechart } = runtime;
+  const publicStatechart = Object.freeze({
+    getCurrentState: () => statechart.getCurrentState(),
+    gotoState(state: Parameters<typeof statechart.gotoState>[0], { appId, pathname }: ConsoleStateOptions = {}) {
+      if (statechart.getCurrentState().startsWith("locked")) throw new Error("Sign in to SynCloudOS first.");
+      statechart.gotoState(state, { source: "developer", appId, pathname });
+    },
+  });
+  return Object.freeze({ version, statechart: publicStatechart, Statechart: publicStatechart });
+}
+
+/** Installs `SynCloudOS` and its short name `SCOS`, and returns what puts the page back. */
+function installGlobals(target: SynCloudOSDeveloperWindow, value: object) {
+  const previous = { SynCloudOS: target.SynCloudOS, SCOS: target.SCOS };
+  target.SynCloudOS = value;
+  target.SCOS = value;
+  return () => {
+    if (target.SynCloudOS === value) target.SynCloudOS = previous.SynCloudOS;
+    if (target.SCOS === value) target.SCOS = previous.SCOS;
+  };
 }
 
 /**
@@ -42,15 +72,16 @@ export interface SynCloudOSDeveloperExposure {
 export function exposeSynCloudOS(
   runtime: SynCloudOSRuntime,
   suppliedFacade: Record<string, any> = createSynCloudOSFacade(runtime),
+  access: SynCloudOSConsoleAccess = import.meta.env.DEV ? "full" : false,
   target: SynCloudOSDeveloperWindow | null = runtime.environment.browser.getWindow() as SynCloudOSDeveloperWindow | null,
 ): SynCloudOSDeveloperExposure | null {
-  if (!(import.meta.env.DEV || import.meta.env.VITE_SYNCLOUDOS_CONSOLE === "true") || !target) return null;
+  if (!access || !target) return null;
 
   const facade = createSynCloudOSFacade(runtime) as Record<string, any>;
   if (suppliedFacade !== facade) {
     throw new Error("SynCloudOS developer exposure requires the canonical runtime facade.");
   }
-  const previousGlobal = target.SynCloudOS;
+  if (access === "public") return { dispose: installGlobals(target, createPublicConsole(runtime, facade.version)) };
   const previousDeveloper = facade.Developer;
   let nsePromise: Promise<unknown> | null = null;
   const loadNSE = () => {
@@ -70,13 +101,13 @@ export function exposeSynCloudOS(
     }),
   };
   if (getDefaultSynCloudOSRuntime() !== runtime) setDefaultSynCloudOSRuntime(runtime);
-  target.SynCloudOS = facade;
+  const removeGlobals = installGlobals(target, facade);
   let disposed = false;
   return {
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (target.SynCloudOS === facade) target.SynCloudOS = previousGlobal;
+      removeGlobals();
       if (previousDeveloper === undefined) delete facade.Developer;
       else facade.Developer = previousDeveloper;
       clearDefaultSynCloudOSRuntime(runtime);

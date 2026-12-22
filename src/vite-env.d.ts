@@ -20,10 +20,6 @@
 
 /// <reference types="vite/client" />
 
-interface ImportMetaEnv {
-  readonly VITE_SYNCLOUDOS_CONSOLE?: string;
-}
-
 interface Window {
   SynCloudOS?: {
     Developer?: {
@@ -33,6 +29,7 @@ interface Window {
     };
     [key: string]: unknown;
   } | unknown;
+  SCOS?: unknown;
   Webspring?: unknown;
   NSE?: unknown;
   requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;

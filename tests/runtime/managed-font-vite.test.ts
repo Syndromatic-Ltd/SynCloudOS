@@ -52,6 +52,11 @@ describe("managed fonts in Vite", () => {
     const plugin = synCloudOS({ webspringEntry: false });
     expect(plugin.transformIndexHtml).toBeDefined();
   });
+  // The published SDK is prebuilt, so only the project's own build knows that it is running in development.
+  it("lets the project's build, not the SDK's, say that this is development", () => {
+    const plugin = synCloudOS({ webspringEntry: false });
+    expect(plugin.load(plugin.resolveId("virtual:syncloudos/browser"))).toContain("developmentBuild: import.meta.env.DEV");
+  });
   it("emits font CSS and only critical preloads in the head with nested dev URLs", async () => {
     writeDeclaration(); const plugin = synCloudOS({ webspringEntry: false, typography: "Typography.mjs" });
     await plugin.configResolved({ root, base: "/nested/product/", command:"serve", mode:"test" });

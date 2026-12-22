@@ -33,6 +33,7 @@ import { createTestRuntime } from "./helpers";
 describe("developer runtime exposure", () => {
   afterEach(() => {
     window.SynCloudOS = undefined;
+    window.SCOS = undefined;
     clearDefaultSynCloudOSRuntime();
   });
 
@@ -82,5 +83,50 @@ describe("developer runtime exposure", () => {
     setDefaultSynCloudOSRuntime(successor);
     exposure?.dispose();
     expect(getDefaultSynCloudOSRuntime()).toBe(successor);
+  });
+
+  const lockAt = (runtime: ReturnType<typeof createTestRuntime>, state: "locked.loginWindow" | "active.application.active") =>
+    runtime.store.mutate((draft) => { draft.booted = true; draft.statechart.currentState = state; });
+
+  it("offers one object under both names and removes both", () => {
+    const runtime = createTestRuntime();
+    const exposure = exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime), "full");
+    expect(window.SCOS).toBe(window.SynCloudOS);
+    exposure?.dispose();
+    expect(window.SCOS).toBeUndefined();
+    expect(window.SynCloudOS).toBeUndefined();
+  });
+
+  it.each(["active.webspring", "active.springboard"])("goes to %s from the login window in development", (state) => {
+    const runtime = createTestRuntime();
+    lockAt(runtime, "locked.loginWindow");
+    exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime), "full");
+    (window.SCOS as any).statechart.gotoState(state);
+    expect(runtime.statechart.getCurrentState()).toBe("active.webspring");
+  });
+
+  it("exposes nothing when the console is off", () => {
+    const runtime = createTestRuntime();
+    expect(exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime), false)).toBeNull();
+    expect(window.SynCloudOS).toBeUndefined();
+  });
+
+  it("gives a live site a frozen statechart that cannot leave the login window", () => {
+    const runtime = createTestRuntime();
+    exposeSynCloudOS(runtime, createSynCloudOSFacade(runtime), "public");
+    const console = window.SynCloudOS as any;
+    expect(window.SCOS).toBe(console);
+    expect(Object.keys(console).sort()).toEqual(["Statechart", "statechart", "version"]);
+    expect(Object.isFrozen(console) && Object.isFrozen(console.statechart)).toBe(true);
+    expect(getDefaultSynCloudOSRuntime()).not.toBe(runtime);
+
+    lockAt(runtime, "locked.loginWindow");
+    for (const state of ["active.webspring", "active.springboard", "offline", "booting", "active.error"])
+      expect(() => console.statechart.gotoState(state)).toThrow(/sign in/i);
+    expect(runtime.statechart.getCurrentState()).toBe("locked.loginWindow");
+
+    lockAt(runtime, "active.application.active");
+    console.statechart.gotoState("active.springboard");
+    expect(console.statechart.getCurrentState()).toBe("active.webspring");
   });
 });
