@@ -52,6 +52,19 @@ describe("drawn Open panel", () => {
     fireEvent.click(screen.getByText("sunset.png")); fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(session.accept).toHaveBeenCalledWith([expect.objectContaining({ kind: "file-handle", name: "sunset.png" })], expect.any(Function)));
   });
+  it("keeps a click on a file that lands as soon as its folder's list is drawn", async () => {
+    const { session } = fixture(); render(<OpenPanelContent session={session} />);
+    const sources = await screen.findByText("Projects");
+    let clicked = false;
+    // The observer runs once the row is in the document, before React runs that render's passive effects.
+    const observer = new MutationObserver(() => { const row = screen.queryByText("sunset.png"); if (row && !clicked) { clicked = true; row.click(); } });
+    observer.observe(document.body, { childList: true, subtree: true });
+    sources.click();
+    await waitFor(() => expect(clicked).toBe(true)); observer.disconnect();
+    await waitFor(() => expect((screen.getByRole("button", { name: "Open" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(session.accept).toHaveBeenCalledTimes(1));
+  });
   it("starts compact on Sources and drills into a collection with a back action", async () => {
     const { session } = fixture(true); render(<OpenPanelContent session={session} />);
     expect(screen.getByText("Sources", { selector: "strong" })).toBeTruthy();

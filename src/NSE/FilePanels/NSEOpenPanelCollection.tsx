@@ -1,5 +1,5 @@
 /* SynCloudOS — Copyright © 2026 Syndromatic Ltd. AGPL-3.0-or-later. */
-import React, { useEffect, useId, useMemo } from "react";
+import React, { useId, useLayoutEffect, useMemo } from "react";
 import { useNSEArrayController } from "../Controllers";
 import { NSECollectionView, createAdaptiveCollectionLayout, type NSEDataViewAdapter } from "../DataViews";
 import type { FilePanelDirectory } from "../../SynCloudOS/nseRuntimeContracts";
@@ -18,7 +18,8 @@ export function OpenPanelCollection({ items, selectedIds, multiple, compact, wid
   const displayed = useMemo(() => items.map(item => ({ id: item.id, name: item.name, kind: item.kind })), [items]);
   type DisplayItem = (typeof displayed)[number];
   const controller = useNSEArrayController<DisplayItem, string>({ id: `open-panel:${id}`, content: displayed, getId: item => item.id, selection: { mode: multiple ? "multiple" : "single", allowsEmpty: true } }, [multiple]);
-  useEffect(() => { controller.setContent(displayed); controller.select(new Set([...selectedIds].filter(id => items.some(item => item.id === id)))); }, [controller, displayed, items, selectedIds]);
+  // Before paint: a passive effect could run after a click on the new list, and undo it.
+  useLayoutEffect(() => { controller.setContent(displayed); controller.select(new Set([...selectedIds].filter(id => items.some(item => item.id === id)))); }, [controller, displayed, items, selectedIds]);
   const adapter = useMemo<NSEDataViewAdapter<DisplayItem, string>>(() => ({ controller, idForItem: item => item.id, labelForItem: item => item.name }), [controller]);
   const columns = compact ? 3 : Math.max(1, Math.min(5, Math.floor(width / 100)));
   const gap = compact ? 8 : 12;
