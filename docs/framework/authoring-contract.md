@@ -15,6 +15,8 @@ An app can mount and pass validation and still work against the framework. If it
 | Three.js, raw WebGL2 or WebGPU | `this.fx.animation.manageDisplayLink(outlet, { drawableSizeDidChange })`, `onFrame` and `setNeedsDisplay()`. The display link paces frames, pauses while the view is hidden or off screen, follows reduced motion and reports the drawable size; your engine owns the canvas context. | `requestAnimationFrame`, `ResizeObserver` and `devicePixelRatio` wired by hand in an effect. |
 | 2D vector figures and plots | `GFXContext` recording a `GFXDisplayList`, drawn on screen by `NSEView.draw(dirtyRect, context)` (replay cached figures with `context.drawDisplayList`, use `layerContentsPlacement` and an `@outlet` of `NSEViewOutlet<HTMLDivElement>`) and exported to SVG or PDF from the same display list. | A second, hand-written `<svg>` component that duplicates the exported figure. |
 
+This page is about which API to use. For where things go on a phone and a desktop, how they behave and what to call them, read the [human interface guidelines](human-interface-guidelines.md) before you lay out a screen. They leave your application's look to you.
+
 ## NSE names follow AppKit
 
 NSE classes, properties and methods keep the names, shape and meaning of their AppKit counterparts, so if you know AppKit you can usually guess the NSE API. When you need something:

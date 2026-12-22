@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { createRequire } from "node:module";
 import ts from "typescript";
 import { inspectProject, lookupSdk, validateProject, scaffold, explainError } from "../../scripts/developer-mcp/tools.mjs";
+import { guidelineTopics } from "../../scripts/developer-mcp/guidelines.mjs";
 import { hostEntryFor, runLaunchCheck } from "../../scripts/developer-mcp/launch-check.mjs";
 import { errorCatalogue } from "../../src/SynCloudOS/ErrorManager/errorCatalogue";
 import { parseManifest } from "../../scripts/synware/validation-core.mjs";
@@ -606,6 +607,53 @@ describe("developer MCP tools", () => {
       galleryExample: "Wrapping angle dial",
     });
     expect(result.docs[0].file).toBe("docs/framework/values-and-progress.md");
+  });
+  describe("human interface guidelines", () => {
+    const guide = "docs/framework/human-interface-guidelines.md";
+    const install = () => cpSync(resolve(repository, guide), resolve(project, "node_modules/@syndromatic/syncloudos", guide));
+    it.each([
+      ["phone layout", "## Phone screen layout"],
+      ["how should I lay out a phone screen", "## Phone screen layout"],
+      ["menu bar on mobile", "## Menu bars and application menus"],
+      ["spacing", "## Spacing and alignment"],
+      ["button order", "## Buttons"],
+      ["delete confirmation", "## Deleting and losing work"],
+      ["brand color", "## Your brand colour"],
+      ["empty state", "## Empty, loading and failed"],
+      ["touch target size", "## Touch and pointer targets"],
+      ["sidebar or tabs", "## Navigation"],
+      ["sheet or popover", "## Sheets, popovers and alerts"],
+      ["tab bar", "## Navigation"],
+      ["font size", "## Text and reading"],
+      ["where do I put the settings button on iPhone", "## Menu bars and application menus"],
+      ["make my app look like Journal", "## Your look is yours"],
+      ["how big should list rows be", "## Touch and pointer targets"],
+      ["can I use my own font", "## Your look is yours"],
+      ["should I use Atmo", "## Your look is yours"],
+      ["add a leather texture", "## Your look is yours"],
+      ["HIG", "# Human interface guidelines"],
+      ["design guidelines", "# Human interface guidelines"],
+    ])("lookup_sdk answers %s with the guideline %s", async (query, heading) => {
+      install();
+      const result = await lookupSdk({ projectRoot: project, query });
+      expect(result.guidelines[0]).toMatchObject({ file: guide, heading, truncated: false });
+      expect(result.guidelines[0].text.startsWith(heading)).toBe(true);
+    });
+    it("leaves guidelines out of a symbol lookup, and out of an SDK that has no guide", async () => {
+      expect(await lookupSdk({ projectRoot: project, query: "phone layout" })).not.toHaveProperty("guidelines");
+      install();
+      for (const query of ["createSynWare", "NSEButton", "NSPopUpButton"])
+        expect(await lookupSdk({ projectRoot: project, query })).not.toHaveProperty("guidelines");
+    });
+    it("can find every section of the guide, and returns each one whole", async () => {
+      const headings = [...readFileSync(resolve(repository, guide), "utf8").matchAll(/^#{1,6} .+$/gmu)].map(match => match[0]!.trim());
+      expect(Object.keys(guidelineTopics)).toEqual(headings);
+      install();
+      for (const heading of headings) {
+        const { guidelines } = await lookupSdk({ projectRoot: project, query: heading.replace(/^#+ /u, "") });
+        expect(guidelines[0]).toMatchObject({ heading, truncated: false });
+      }
+    }, 60_000);
   });
   it("lookup_sdk reverse-indexes AppKit class names from appkit-counterparts.json", async () => {
     put("node_modules/@syndromatic/syncloudos/nse.d.ts", [

@@ -92,6 +92,8 @@ Every NSE symbol carries `appkitCounterpart`, read from the installed `docs/fram
 
 `lookup_sdk` also accepts those counterpart names (such as `NSPopUpButton`) and plain-English descriptions (such as `"circular slider"`, `"angle dial"`, `"knob"`, `"status bar"`, `"source list"` or `"application menu"`). It returns the matching NSE symbol, a `usage` hint (for example `NSESlider sliderType="circular"`) and, where there is one, the Control Gallery example name (such as `"Wrapping angle dial"`). Exact exported names always rank first.
 
+Ask it about design in plain English too, such as `"phone layout"`, `"spacing"`, `"button order"` or `"delete confirmation"`. When a question matches the [human interface guidelines](human-interface-guidelines.md), the result has `guidelines`: up to two whole sections, each `{ file, heading, text }`. A lookup by symbol name leaves the field out.
+
 ### `validate`
 
 Input: `{ projectRoot?: string, appsDirectory?: string, preferencesDirectory?: string, widgetsDirectory?: string, integrationsDirectory?: string, webspringEntry?: string | false, application?: string, limit?: number, typescript?: boolean, idioms?: boolean, launch?: boolean, browserLaunch?: boolean }` (`limit` defaults to 50; `typescript`, `idioms` and `launch` default to `true`; `browserLaunch` defaults to `false`).

@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import ts from "typescript";
+import { guidelineSections } from "./guidelines.mjs";
 import { inside, projectContext, slash } from "./project.mjs";
 import { retiredWebspringNames } from "../synware/validation-core.mjs";
 export function similarity(query, candidate) {
@@ -517,11 +518,13 @@ export async function lookupSdk({projectRoot,entry,query,limit=8,full=false}={})
   const docQuery=applicationMenuQuery(query)
     ? query
     : topConcept?.docKeywords?.join(" ") ?? matches[0]?.name ?? query ?? entry;
+  const guidelines=guidelineSections(sdkRoot,query);
   return {
     version:sdk.version,
     symbols:matches,
     ...(retired ? {retired:{name:query,replacements:retired.replacements,message:retired.message}} : {}),
     ...(topConcept ? {concept:{usage:topConcept.usage,symbols:topConcept.symbols,...(topConcept.galleryExample ? {galleryExample:topConcept.galleryExample} : {}),...(topConcept.appkitCounterpart ? {appkitCounterpart:topConcept.appkitCounterpart} : {})}} : {}),
+    ...(guidelines.length ? {guidelines} : {}),
     docs:docSections(sdkRoot,docQuery),
   };
 }

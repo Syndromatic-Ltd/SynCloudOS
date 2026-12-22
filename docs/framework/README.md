@@ -9,6 +9,7 @@ SynCloudOS is an application framework for building desktop-class applications o
 | [Getting started](getting-started.md) | Build a site with a launcher and one application |
 | [Overview](overview.md) | See how the layers fit together and which package entries exist |
 | [Beta migration](migration.md) | Update from the previous beta |
+| [Human interface guidelines](human-interface-guidelines.md) | Lay out screens, menus, buttons and words so people can find their way, in any style |
 | [Developer MCP](developer-mcp.md) | Give AI coding agents version-matched offline SDK tools |
 | [Errors and outcomes](errors.md) | Handle typed outcomes, lifecycle diagnostics and stable error codes |
 
